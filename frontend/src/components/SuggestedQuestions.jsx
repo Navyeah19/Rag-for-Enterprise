@@ -1,0 +1,26 @@
+import { motion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
+
+const SuggestedQuestions = ({ questions, onSelect }) => {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
+      {questions.map((question, i) => (
+        <motion.button
+          key={question}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 + i * 0.1 }}
+          whileHover={{ scale: 1.02, borderColor: 'rgba(139, 92, 246, 0.4)' }}
+          whileTap={{ scale: 0.98 }}
+          onClick={() => onSelect(question)}
+          className="flex items-center justify-between gap-3 p-4 glass-card text-left text-sm text-secondary-text hover:text-white transition-colors group"
+        >
+          <span>{question}</span>
+          <ArrowRight className="w-4 h-4 text-muted group-hover:text-primary transition-colors flex-shrink-0" />
+        </motion.button>
+      ))}
+    </div>
+  );
+};
+
+export default SuggestedQuestions;

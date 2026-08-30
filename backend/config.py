@@ -1,0 +1,248 @@
+"""Application settings loaded from the environment.
+
+All retrieval and model tuning belongs here so deployments can tune behaviour
+without modifying service code.
+"""
+
+from dataclasses import dataclass
+import os
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _int(name: str, default: int) -> int:
+    return int(os.getenv(name, str(default)))
+
+
+def _float(name: str, default: float) -> float:
+    return float(os.getenv(name, str(default)))
+
+
+def _float_or_none(name: str) -> float | None:
+    value = os.getenv(name)
+    return float(value) if value is not None and value.strip() else None
+
+
+def _int_or_none(name: str) -> int | None:
+    value = os.getenv(name)
+    return int(value) if value is not None and value.strip() else None
+
+
+@dataclass(frozen=True)
+class Settings:
+    # Provider selection (ollama | gemini | ...)
+    llm_provider: str
+    embedding_provider: str
+    vision_provider: str
+    vision_model: str
+    vision_enabled: bool
+    vision_timeout_seconds: int
+    vision_max_retries: int
+    vision_num_predict: int | None
+    vision_cache_path: str
+    ollama_base_url: str
+    ollama_timeout_seconds: int
+    ollama_num_ctx: int
+    ollama_num_predict: int | None
+    ollama_temperature: float | None
+    ollama_max_num_predict: int
+    ollama_think_enabled: bool
+    llm_max_retries: int
+    llm_retry_delay_seconds: float
+    embedding_max_retries: int
+    embedding_retry_delay_seconds: float
+    google_api_key: str | None
+    pinecone_api_key: str | None
+    pinecone_index: str | None
+    embedding_model: str
+    embedding_dimensions: int
+    embedding_batch_size: int
+    chunk_size: int
+    chunk_overlap: int
+    generation_model: str
+    llm_rate_limit_message: str
+    llm_error_message: str
+    reranker_model: str
+    semantic_top_k: int
+    keyword_top_k: int
+    rrf_k: int
+    fusion_candidate_limit: int
+    rerank_top_k: int
+    context_character_limit: int
+    evidence_relevance_floor: float
+    evidence_relevance_relative: float
+    evidence_semantic_endorse_floor: float
+    evidence_semantic_low_floor: float
+    evidence_grounding_threshold: float
+    evidence_min_citations: int
+    bm25_cache_path: str
+    upload_namespace_prefix: str
+    retrieval_log_max_results: int
+    self_rag_confidence_threshold: float
+    self_rag_relevance_threshold: float
+    self_rag_max_retries: int
+    knowledge_base_path: str
+    employee_directory_path: str
+    structure_boost_weight: float
+    structured_expansion_rows: int
+    data_dir: str
+    database_path: str
+    memory_top_k: int
+    memory_intent_top_k: int
+    memory_entry_text_limit: int
+    history_turns: int
+    memory_expiry_days: int
+    memory_min_score: float
+    jwt_secret_key: str | None
+    jwt_algorithm: str
+    access_token_minutes: int
+    refresh_token_days: int
+    auto_seed_users: bool
+    seed_users_file: str
+    cors_allow_origins: list[str]
+    connector_namespace_prefix: str
+    connector_work_dir: str
+    connector_supported_extensions: list[str]
+    # Generation robustness (Phase 1/2/13)
+    ollama_max_num_predict: int
+    ollama_think_enabled: bool
+    word_count_tolerance: float
+    missing_source_message: str
+    # Context budgeting (Phase 3)
+    context_document_share: float
+    context_visual_guarantee: bool
+    context_max_chunks: int
+    # Requirement-aware retrieval (Phase 4/5/8)
+    requirement_max: int
+    requirement_retrieval_k: int
+    requirement_visual_semantic_floor: float
+    # Diagnostics (Phase 16)
+    diagnostics_enabled: bool
+    diagnostics_max_preview_chars: int
+    # Relational entity grounding (master fix)
+    grounding_enabled: bool
+
+
+settings = Settings(
+    llm_provider=os.getenv("LLM_PROVIDER", "ollama"),
+    embedding_provider=os.getenv("EMBEDDING_PROVIDER", "ollama"),
+    vision_provider=os.getenv("VISION_PROVIDER", "ollama"),
+    vision_model=os.getenv("VISION_MODEL", "qwen2.5vl:3b"),
+    vision_enabled=os.getenv("VISION_ENABLED", "true").lower() == "true",
+    vision_timeout_seconds=_int("VISION_TIMEOUT_SECONDS", 300),
+    vision_max_retries=_int("VISION_MAX_RETRIES", 2),
+    vision_num_predict=_int_or_none("VISION_NUM_PREDICT"),
+    vision_cache_path=os.getenv("VISION_CACHE_PATH", "data/vision_cache.json"),
+    ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
+    ollama_timeout_seconds=_int("OLLAMA_TIMEOUT_SECONDS", 300),
+    ollama_num_ctx=_int("OLLAMA_NUM_CTX", 8192),
+    ollama_num_predict=_int_or_none("OLLAMA_NUM_PREDICT"),
+    ollama_temperature=_float_or_none("OLLAMA_TEMPERATURE"),
+    llm_max_retries=_int("LLM_MAX_RETRIES", 2),
+    llm_retry_delay_seconds=_float("LLM_RETRY_DELAY_SECONDS", 1.0),
+    ollama_max_num_predict=_int("OLLAMA_MAX_NUM_PREDICT", 2048),
+    ollama_think_enabled=os.getenv("OLLAMA_THINK_ENABLED", "false").lower() == "true",
+    word_count_tolerance=_float("WORD_COUNT_TOLERANCE", 0.25),
+    missing_source_message=os.getenv("MISSING_SOURCE_MESSAGE", ""),
+    context_document_share=_float("CONTEXT_DOCUMENT_SHARE", 0.60),
+    context_visual_guarantee=os.getenv("CONTEXT_VISUAL_GUARANTEE", "true").lower() == "true",
+    context_max_chunks=_int("CONTEXT_MAX_CHUNKS", 12),
+    requirement_max=_int("REQUIREMENT_MAX", 4),
+    requirement_retrieval_k=_int("REQUIREMENT_RETRIEVAL_K", 4),
+    requirement_visual_semantic_floor=_float("REQUIREMENT_VISUAL_SEMANTIC_FLOOR", 0.45),
+    diagnostics_enabled=os.getenv("DIAGNOSTICS_ENABLED", "true").lower() == "true",
+    diagnostics_max_preview_chars=_int("DIAGNOSTICS_MAX_PREVIEW_CHARS", 400),
+    grounding_enabled=os.getenv("ENTITY_GROUNDING_ENABLED", "true").lower() == "true",
+    embedding_max_retries=_int("EMBEDDING_MAX_RETRIES", 3),
+    embedding_retry_delay_seconds=_float("EMBEDDING_RETRY_DELAY_SECONDS", 1.0),
+    google_api_key=os.getenv("GOOGLE_API_KEY"),
+    pinecone_api_key=os.getenv("PINECONE_API_KEY"),
+    pinecone_index=os.getenv("PINECONE_INDEX"),
+    embedding_model=os.getenv("EMBEDDING_MODEL", "nomic-embed-text"),
+    embedding_dimensions=_int("EMBEDDING_DIMENSIONS", 768),
+    embedding_batch_size=_int("EMBEDDING_BATCH_SIZE", 64),
+    chunk_size=_int("CHUNK_SIZE", 800),
+    chunk_overlap=_int("CHUNK_OVERLAP", 150),
+    generation_model=os.getenv("LLM_MODEL", os.getenv("GENERATION_MODEL", "nemotron-3-nano:30b-cloud")),
+    llm_rate_limit_message=os.getenv(
+        "LLM_RATE_LIMIT_MESSAGE",
+        "The AI response service has reached its request limit. Please wait a few minutes and try again, or check the configured Ollama service and model settings.",
+    ),
+    llm_error_message=os.getenv(
+        "LLM_ERROR_MESSAGE",
+        "The AI response service is temporarily unavailable. Please try again shortly.",
+    ),
+    reranker_model=os.getenv("RERANKER_MODEL", "cross-encoder/ms-marco-MiniLM-L-6-v2"),
+    semantic_top_k=_int("HYBRID_SEMANTIC_TOP_K", 20),
+    keyword_top_k=_int("HYBRID_KEYWORD_TOP_K", 20),
+    rrf_k=_int("HYBRID_RRF_K", 60),
+    fusion_candidate_limit=_int("HYBRID_FUSION_CANDIDATE_LIMIT", 30),
+    rerank_top_k=_int("HYBRID_RERANK_TOP_K", 8),
+    context_character_limit=_int("HYBRID_CONTEXT_CHARACTER_LIMIT", 12000),
+    evidence_relevance_floor=_float("EVIDENCE_RELEVANCE_FLOOR", 0.10),
+    evidence_relevance_relative=_float("EVIDENCE_RELEVANCE_RELATIVE", 0.25),
+    evidence_semantic_endorse_floor=_float("EVIDENCE_SEMANTIC_ENDORSE_FLOOR", 0.60),
+    evidence_semantic_low_floor=_float("EVIDENCE_SEMANTIC_LOW_FLOOR", 0.50),
+    evidence_grounding_threshold=_float("EVIDENCE_GROUNDING_THRESHOLD", 0.10),
+    evidence_min_citations=_int("EVIDENCE_MIN_CITATIONS", 1),
+    bm25_cache_path=os.getenv("BM25_CACHE_PATH", "cache/bm25_corpus.json"),
+    upload_namespace_prefix=os.getenv("UPLOAD_NAMESPACE_PREFIX", "upload-"),
+    retrieval_log_max_results=_int("RETRIEVAL_LOG_MAX_RESULTS", 10),
+    self_rag_confidence_threshold=_float("SELF_RAG_CONFIDENCE_THRESHOLD", 0.55),
+    self_rag_relevance_threshold=_float("SELF_RAG_RELEVANCE_THRESHOLD", 0.50),
+    self_rag_max_retries=_int("SELF_RAG_MAX_RETRIES", 2),
+    knowledge_base_path=os.getenv("KNOWLEDGE_BASE_PATH", "knowledge_base"),
+    employee_directory_path=os.getenv("EMPLOYEE_DIRECTORY_PATH", "knowledge_base/employee_directory.json"),
+    structure_boost_weight=_float("STRUCTURE_BOOST_WEIGHT", 0.6),
+    structured_expansion_rows=_int("STRUCTURED_EXPANSION_ROWS", 100),
+    data_dir=os.getenv("DATA_DIR", "data"),
+    database_path=os.getenv("DATABASE_PATH", "data/querya.db"),
+    memory_top_k=_int("MEMORY_TOP_K", 3),
+    memory_intent_top_k=_int("MEMORY_INTENT_TOP_K", 3),
+    memory_entry_text_limit=_int("MEMORY_ENTRY_TEXT_LIMIT", 6000),
+    history_turns=_int("HISTORY_TURNS", 4),
+    memory_expiry_days=_int("MEMORY_EXPIRY_DAYS", 90),
+    memory_min_score=_float("MEMORY_MIN_SCORE", 0.18),
+    jwt_secret_key=os.getenv("JWT_SECRET_KEY"),
+    jwt_algorithm=os.getenv("JWT_ALGORITHM", "HS256"),
+    access_token_minutes=_int("JWT_ACCESS_TOKEN_MINUTES", 30),
+    refresh_token_days=_int("JWT_REFRESH_TOKEN_DAYS", 7),
+    auto_seed_users=os.getenv("AUTO_SEED_USERS", "true").lower() == "true",
+    seed_users_file=os.getenv("SEED_USERS_FILE", "data/seed_users.json"),
+    cors_allow_origins=[o.strip() for o in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()],
+    connector_namespace_prefix=os.getenv("CONNECTOR_NAMESPACE_PREFIX", "conn-"),
+    connector_work_dir=os.getenv("CONNECTOR_WORK_DIR", "data/connectors"),
+    connector_supported_extensions=[
+        ext.strip().lower()
+        for ext in os.getenv(
+            "CONNECTOR_SUPPORTED_EXTENSIONS",
+            ".pdf,.docx,.txt,.csv,.xlsx,.md,.rst,.pptx,.png,.jpg,.jpeg,.webp,.py,.js,.ts,.jsx,.tsx,.java,.go,.rs,.cpp,.c,.h,.hpp,.cs,.rb,.php,.sql,.json,.yaml,.yml,.toml,.xml,.sh,.html,.css",
+        ).split(",")
+        if ext.strip()
+    ],
+)
+
+# Compatibility exports for existing modules and deployments.
+LLM_PROVIDER = settings.llm_provider
+EMBEDDING_PROVIDER = settings.embedding_provider
+VISION_PROVIDER = settings.vision_provider
+VISION_MODEL = settings.vision_model
+VISION_ENABLED = settings.vision_enabled
+OLLAMA_BASE_URL = settings.ollama_base_url
+LLM_MODEL = settings.generation_model
+EMBEDDING_MODEL = settings.embedding_model
+GOOGLE_API_KEY = settings.google_api_key
+PINECONE_API_KEY = settings.pinecone_api_key
+PINECONE_INDEX = settings.pinecone_index
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
+EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
+SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
+SMTP_PORT = _int("SMTP_PORT", 587)
+SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
+COMPANY_NAME = os.getenv("COMPANY_NAME", "Querya Enterprise")
+EMAIL_SIGNATURE = os.getenv("EMAIL_SIGNATURE", "")
+KNOWLEDGE_BASE_PATH = settings.knowledge_base_path
+EMPLOYEE_DIRECTORY_PATH = settings.employee_directory_path

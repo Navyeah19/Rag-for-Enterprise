@@ -1,0 +1,427 @@
+"""Connector framework.
+
+Connectors ingest files from an external/local source (a local folder or a git
+repository) into a workspace-scoped Pinecone namespace and BM25 collection so
+the content is searchable with the existing hybrid pipeline. The framework is
+fully generic: every connector carries its own name, type and JSON config, and
+no document, repository, employee, company or query is hardcoded anywhere.
+"""
+
+from __future__ import annotations
+
+import logging
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+from typing import Any
+
+from langchain_core.documents import Document
+
+from backend.config import settings
+from backend.services.chunking import chunk_documents
+from backend.services.embedding_service import generate_embeddings
+from backend.services.evidence_filter import filter_by_relevance
+from backend.services.hybrid_search import hybrid_search_service
+from backend.services.ingestion_service import load_file
+from backend.services.pinecone_service import upload_chunks
+from backend.services.storage_service import storage
+
+logger = logging.getLogger(__name__)
+
+CONNECTOR_WORK_DIR = Path(settings.connector_work_dir)
+
+# Directories that are never crawled for any connector (generic, not
+# project-specific).
+EXCLUDED_DIRS = {
+    ".git",
+    ".svn",
+    ".hg",
+    "node_modules",
+    "venv",
+    ".venv",
+    "__pycache__",
+    ".tox",
+    ".idea",
+    ".vscode",
+    "dist",
+    "build",
+    ".next",
+    "target",
+    ".pytest_cache",
+    ".mypy_cache",
+}
+
+
+def _workspace_collection(workspace: str) -> str:
+    return f"{settings.connector_namespace_prefix}{workspace}"
+
+
+def _extension_allowed(ext: str) -> bool:
+    return ext.lower() in {allowed.lower() for allowed in settings.connector_supported_extensions}
+
+
+def _scan_folder(root: Path) -> list[Path]:
+    files: list[Path] = []
+    for path in root.rglob("*"):
+        if path.is_dir():
+            continue
+        relative_parts = path.relative_to(root).parts
+        if any(part in EXCLUDED_DIRS for part in relative_parts):
+            continue
+        if _extension_allowed(path.suffix):
+            files.append(path)
+    return files
+
+
+def _git_available() -> bool:
+    return shutil.which("git") is not None
+
+
+def _sync_git_repo(connector_id: str, config: dict) -> Path:
+    """Clone or update a git repository into a per-connector working directory."""
+    repo_url = (config.get("repo") or "").strip()
+    if not repo_url:
+        raise ValueError("Git connector requires a repo URL in its config.")
+    branch = (config.get("branch") or "").strip() or None
+    target = CONNECTOR_WORK_DIR / connector_id
+    if target.exists() and (target / ".git").exists():
+        subprocess.run(
+            ["git", "-C", str(target), "fetch", "--all"],
+            check=True, capture_output=True, text=True, timeout=600,
+        )
+        if branch:
+            subprocess.run(
+                ["git", "-C", str(target), "checkout", branch],
+                check=True, capture_output=True, text=True, timeout=120,
+            )
+        subprocess.run(
+            ["git", "-C", str(target), "reset", "--hard", f"origin/{branch}" if branch else "origin/HEAD"],
+            check=True, capture_output=True, text=True, timeout=600,
+        )
+    else:
+        if target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+        target.mkdir(parents=True, exist_ok=True)
+        args = ["git", "clone", "--depth", "1"]
+        if branch:
+            args += ["--branch", branch]
+        args += [repo_url, str(target)]
+        subprocess.run(args, check=True, capture_output=True, text=True, timeout=1200)
+    return target
+
+
+def collect_source_files(connector_id: str, connector_type: str, config: dict) -> tuple[list[Path], Path]:
+    """Resolve the files a connector points at. Pure scanning + git sync."""
+    if connector_type == "local_folder":
+        folder = (config.get("path") or "").strip()
+        if not folder:
+            raise ValueError("Local folder connector requires a path in its config.")
+        base = Path(folder)
+        if not base.exists():
+            raise ValueError(f"Local folder does not exist: {base}")
+        return _scan_folder(base), base
+    if connector_type == "git":
+        if not _git_available():
+            raise ValueError("Git is not installed on this host; a git connector cannot run.")
+        base = _sync_git_repo(connector_id, config)
+        return _scan_folder(base), base
+    raise ValueError(f"Unsupported connector type: {connector_type}")
+
+
+def _load_connector_file(file: Path, base_dir: Path, workspace: str = "enterprise") -> list[Document]:
+    """Load one connector file through the central ingestion dispatcher."""
+    return load_file(file, base_dir=base_dir, workspace=workspace)
+
+
+def _embed_chunks(
+    chunks: list[dict],
+    connector_id: str | None = None,
+    job_manager: ConnectorJobManager | None = None,
+) -> list[dict]:
+    """Generate embeddings in batches while reporting progress and logging."""
+    if not chunks:
+        return chunks
+    total = len(chunks)
+    logger.info(f"[CONNECTOR] Embedding progress: 0/{total}")
+    if connector_id:
+        storage.set_connector_progress(connector_id, 0, total, "embedding")
+        if job_manager:
+            job_manager._update_progress(connector_id, 0, total, "embedding", "running")
+
+    texts = [chunk["text"] for chunk in chunks]
+    batch_size = max(1, getattr(settings, "embedding_batch_size", 64))
+    all_embeddings: list[list[float]] = []
+
+    for start in range(0, total, batch_size):
+        if job_manager and job_manager.is_shutting_down():
+            raise InterruptedError("Embedding interrupted by server shutdown.")
+        batch_texts = texts[start : start + batch_size]
+        batch_embs = generate_embeddings(batch_texts)
+        all_embeddings.extend(batch_embs)
+        processed = len(all_embeddings)
+        logger.info(f"[CONNECTOR] Embedding progress: {processed}/{total}")
+        if connector_id:
+            storage.set_connector_progress(connector_id, processed, total, "embedding")
+            if job_manager:
+                job_manager._update_progress(connector_id, processed, total, "embedding", "running")
+
+    for index, chunk in enumerate(chunks):
+        chunk["embedding"] = all_embeddings[index]
+    return chunks
+
+
+class ConnectorJobManager:
+    """Thread-safe manager for long-running connector ingestion jobs."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._active_threads: dict[str, threading.Thread] = {}
+        self._job_progress: dict[str, dict[str, Any]] = {}
+        self._shutdown_event = threading.Event()
+
+    def is_shutting_down(self) -> bool:
+        return self._shutdown_event.is_set()
+
+    def is_running(self, connector_id: str) -> bool:
+        with self._lock:
+            thread = self._active_threads.get(connector_id)
+            if thread is not None:
+                if thread.is_alive():
+                    return True
+                # Thread finished; clean up
+                self._active_threads.pop(connector_id, None)
+            return False
+
+    def _update_progress(
+        self,
+        connector_id: str,
+        processed_chunks: int,
+        total_chunks: int,
+        step: str,
+        status: str,
+        error: str | None = None,
+    ) -> None:
+        with self._lock:
+            self._job_progress[connector_id] = {
+                "connector_id": connector_id,
+                "status": status,
+                "processed_chunks": processed_chunks,
+                "total_chunks": total_chunks,
+                "current_step": step,
+                "error": error,
+            }
+
+    def get_progress(self, connector_id: str) -> dict[str, Any]:
+        with self._lock:
+            if connector_id in self._job_progress:
+                return dict(self._job_progress[connector_id])
+        connector = storage.get_connector(connector_id)
+        if not connector:
+            return {"status": "not_found", "error": "Connector not found."}
+        return {
+            "connector_id": connector_id,
+            "status": connector.get("status", "pending"),
+            "processed_chunks": connector.get("processed_chunks", 0),
+            "total_chunks": connector.get("total_chunks", 0),
+            "current_step": connector.get("current_step", ""),
+            "error": connector.get("error"),
+        }
+
+    def start_job(self, connector_id: str, background: bool = True) -> dict:
+        connector = storage.get_connector(connector_id)
+        if not connector:
+            return {"status": "error", "message": "Connector not found."}
+
+        with self._lock:
+            thread = self._active_threads.get(connector_id)
+            if thread is not None and thread.is_alive():
+                return {
+                    "status": "already_running",
+                    "message": "Connector ingestion is already running.",
+                    "connector_id": connector_id,
+                }
+
+        # Reset status in storage
+        storage.set_connector_run_result(
+            connector_id,
+            "running",
+            processed_chunks=0,
+            total_chunks=0,
+            current_step="started",
+            error=None,
+        )
+        self._update_progress(connector_id, 0, 0, "started", "running")
+
+        if background:
+            thread = threading.Thread(
+                target=self._execute_job,
+                args=(connector_id,),
+                name=f"connector-worker-{connector_id}",
+                daemon=True,
+            )
+            with self._lock:
+                self._active_threads[connector_id] = thread
+            thread.start()
+            return {
+                "status": "started",
+                "message": "Connector ingestion started in background.",
+                "connector_id": connector_id,
+            }
+        else:
+            return self._execute_job(connector_id)
+
+    def _execute_job(self, connector_id: str) -> dict:
+        connector = storage.get_connector(connector_id)
+        if not connector:
+            return {"status": "error", "message": "Connector not found."}
+
+        name = connector.get("name", connector_id)
+        logger.info(f"[CONNECTOR] Started connector_id={connector_id} name={name}")
+        self._update_progress(connector_id, 0, 0, "scanning", "running")
+
+        try:
+            files, base_dir = collect_source_files(
+                connector_id, connector["type"], connector["config"]
+            )
+            logger.info(f"[CONNECTOR] Files discovered: {len(files)}")
+            self._update_progress(connector_id, 0, 0, "chunking", "running")
+
+            documents: list[Document] = []
+            for file in files:
+                if self._shutdown_event.is_set():
+                    raise InterruptedError("Ingestion was interrupted by server shutdown.")
+                try:
+                    documents.extend(_load_connector_file(file, base_dir, connector["workspace"]))
+                except Exception as exc:  # one bad file must not abort the run
+                    logger.warning(
+                        "connector_file_load_failed",
+                        extra={"file": str(file), "error": str(exc)},
+                    )
+
+            chunks = chunk_documents(documents)
+            total_chunks = len(chunks)
+            logger.info(f"[CONNECTOR] Chunks created: {total_chunks}")
+            self._update_progress(connector_id, 0, total_chunks, "embedding", "running")
+
+            embedded_chunks = _embed_chunks(
+                chunks, connector_id=connector_id, job_manager=self
+            )
+
+            self._update_progress(connector_id, total_chunks, total_chunks, "indexing", "running")
+            collection = _workspace_collection(connector["workspace"])
+            try:
+                upload_chunks(embedded_chunks, namespace=collection, replace_namespace=True)
+            except Exception:
+                upload_chunks(embedded_chunks, namespace=collection)
+
+            hybrid_search_service.index_chunks(collection, embedded_chunks)
+            logger.info(f"[CONNECTOR] Index persisted namespace={collection}")
+
+            storage.set_connector_run_result(
+                connector_id,
+                "success",
+                file_count=len(files),
+                chunk_count=len(embedded_chunks),
+                processed_chunks=len(embedded_chunks),
+                total_chunks=len(embedded_chunks),
+                current_step="completed",
+                error=None,
+            )
+            self._update_progress(
+                connector_id,
+                len(embedded_chunks),
+                len(embedded_chunks),
+                "completed",
+                "success",
+            )
+            logger.info(f"[CONNECTOR] Completed connector_id={connector_id}")
+            return {
+                "status": "success",
+                "connector_id": connector_id,
+                "workspace": connector["workspace"],
+                "files_indexed": len(files),
+                "chunks_indexed": len(embedded_chunks),
+            }
+        except Exception as exc:
+            logger.error(
+                f"[CONNECTOR] Failed: {exc}",
+                extra={"connector_id": connector_id, "error": str(exc)},
+                exc_info=True,
+            )
+            storage.set_connector_run_result(
+                connector_id,
+                "failed",
+                current_step="failed",
+                error=str(exc),
+            )
+            self._update_progress(connector_id, 0, 0, "failed", "failed", error=str(exc))
+            return {"status": "error", "message": str(exc)}
+        finally:
+            with self._lock:
+                self._active_threads.pop(connector_id, None)
+
+    def wait_for_job(self, connector_id: str, timeout: float | None = None) -> bool:
+        """Wait for a background job to finish (primarily for testing)."""
+        thread = None
+        with self._lock:
+            thread = self._active_threads.get(connector_id)
+        if thread is not None:
+            thread.join(timeout=timeout)
+            return not thread.is_alive()
+        return True
+
+    def shutdown_all(self, timeout: float = 3.0) -> None:
+        """Signal all jobs to stop and wait up to timeout seconds."""
+        self._shutdown_event.set()
+        with self._lock:
+            threads = list(self._active_threads.values())
+        for thread in threads:
+            if thread.is_alive():
+                thread.join(timeout=timeout)
+
+
+job_manager = ConnectorJobManager()
+
+
+def run_connector(connector_id: str, background: bool = False) -> dict:
+    """Fetch, load, chunk, embed and index everything a connector points at.
+
+    By default executes synchronously when called directly (e.g. from service or test).
+    """
+    return job_manager.start_job(connector_id, background=background)
+
+
+def start_connector_job(connector_id: str, background: bool = True) -> dict:
+    """Start connector ingestion job (background by default for API routes)."""
+    return job_manager.start_job(connector_id, background=background)
+
+
+def get_connector_progress(connector_id: str) -> dict:
+    """Get live progress status for a connector."""
+    return job_manager.get_progress(connector_id)
+
+
+def shutdown_connector_jobs(timeout: float = 3.0) -> None:
+    """Graceful shutdown for background ingestion jobs."""
+    job_manager.shutdown_all(timeout=timeout)
+
+
+def search_connector(connector_id: str, question: str) -> dict:
+    """Run the existing hybrid pipeline against a connector's collection."""
+    connector = storage.get_connector(connector_id)
+    if not connector:
+        return {"status": "error", "message": "Connector not found."}
+    collection = _workspace_collection(connector["workspace"])
+    retrieval = hybrid_search_service.retrieve(
+        question, collection_id=collection, semantic_namespace=collection
+    )
+    retrieval = filter_by_relevance(retrieval)
+    return {
+        "status": "success",
+        "connector_id": connector_id,
+        "workspace": connector["workspace"],
+        "context": retrieval.context,
+        "citations": retrieval.citations,
+        "citation_details": retrieval.citation_details,
+    }

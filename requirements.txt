@@ -1,0 +1,17 @@
+fastapi
+uvicorn
+python-dotenv
+httpx
+pinecone
+langchain-community
+langchain-core
+langchain-text-splitters
+numpy
+openpyxl
+docx2txt
+rank-bm25
+sentence-transformers
+pymupdf
+pyspellchecker
+python-multipart
+pytest
