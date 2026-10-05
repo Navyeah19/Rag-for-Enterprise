@@ -1,0 +1,501 @@
+# FILE: security policy.pdf
+pages=11
+
+## Page 1
+1 
+ 
+Querya Technologies Pvt. Ltd. 
+IT & Information Security Policy 
+ 
+Document ID: SEC-POL-2026-01 
+Version: 2.0 
+Effective Date: 01 January 2026 
+Policy Owner: Information Security 
+Review Cycle: Annual 
+ 
+1. Purpose 
+This policy establishes the security requirements for protecting Querya Technologies' 
+information, systems, applications, devices, and networks. 
+The policy applies to all employees, contractors, interns, and authorized users who access 
+company systems or information. 
+ 
+2. Information Security Principles 
+Querya Technologies follows these core security principles: 
+• 
+Confidentiality  
+• 
+Integrity  
+• 
+Availability  
+• 
+Least-privilege access  
+• 
+Secure authentication  
+• 
+Responsible data handling  
+• 
+Continuous incident reporting and response  
+Users should only access information and systems required for their responsibilities. 
+ 
+3. User Accounts 
+Every authorized user must use their assigned account when accessing company systems. 
+Users must not: 
+• 
+Share accounts  
+• 
+Share passwords  
+• 
+Allow another person to use their authenticated session  
+• 
+Attempt to access another user's account  
+
+
+## Page 2
+2 
+ 
+• 
+Create unauthorized accounts  
+User access should be removed or modified when an employee changes roles or leaves the 
+organization. 
+ 
+4. Password Requirements 
+Users must maintain strong and unique passwords. 
+Passwords should: 
+• 
+Be difficult to guess  
+• 
+Not contain easily identifiable personal information  
+• 
+Not be reused across multiple systems  
+• 
+Never be shared with another person  
+Users must immediately report suspected credential compromise. 
+ 
+5. Multi-Factor Authentication 
+Multi-factor authentication should be enabled for systems that support it, particularly systems 
+containing sensitive or administrative information. 
+Authentication may involve: 
+• 
+Password  
+• 
+Authenticator application  
+• 
+Security key  
+• 
+One-time verification code  
+Users must not approve authentication requests that they did not initiate. 
+ 
+6. Access Control 
+Access to company resources follows the principle of least privilege. 
+Access should be granted based on: 
+• 
+Job responsibilities  
+• 
+Department requirements  
+• 
+Project responsibilities  
+• 
+Management authorization  
+• 
+Security requirements  
+
+
+## Page 3
+3 
+ 
+Access should be reviewed periodically. 
+ 
+7. Administrative Access 
+Administrative privileges must only be provided to authorized personnel. 
+Administrative accounts should not be used for routine activities when a standard account is 
+sufficient. 
+Administrative actions may be recorded in audit logs. 
+ 
+8. Employee Devices 
+Company-issued devices must be protected against unauthorized access. 
+Employees should: 
+• 
+Lock devices when unattended.  
+• 
+Use approved security controls.  
+• 
+Install only authorized software.  
+• 
+Keep operating systems updated.  
+• 
+Report lost or stolen devices immediately.  
+Device ownership and allocation are maintained in: 
+IT_Asset_Register.xlsx 
+The asset register uses Employee ID to associate devices with employees. 
+ 
+9. Data Classification 
+Company information should be handled according to its sensitivity. 
+Public 
+Information approved for public distribution. 
+Internal 
+Information intended for employees and authorized internal users. 
+Confidential 
+Information requiring restricted access. 
+Examples include: 
+• 
+Employee information  
+• 
+Financial information  
+
+
+## Page 4
+4 
+ 
+• 
+Project information  
+• 
+Internal reports  
+• 
+Vendor information  
+Restricted 
+Highly sensitive information requiring strict access controls. 
+Examples may include: 
+• 
+Credentials  
+• 
+Security configurations  
+• 
+Sensitive personal information  
+• 
+Security incident information  
+• 
+Certain source-code or infrastructure information  
+ 
+10. Handling Confidential Information 
+Employees must not disclose confidential information to unauthorized individuals. 
+Confidential information should only be: 
+• 
+Accessed when required  
+• 
+Stored in approved systems  
+• 
+Shared with authorized users  
+• 
+Transmitted through approved channels  
+Employees should verify recipients before sending sensitive information. 
+ 
+11. Source Code Security 
+Company source code is considered sensitive organizational information. 
+Employees must: 
+• 
+Use authorized repositories.  
+• 
+Follow repository access controls.  
+• 
+Avoid sharing source code externally without authorization.  
+• 
+Avoid committing credentials or secrets.  
+• 
+Report accidentally exposed credentials immediately.  
+Source-code repositories should be accessed only by authorized personnel. 
+
+
+## Page 5
+5 
+ 
+ 
+12. Email Security 
+Employees should be cautious when handling email messages containing: 
+• 
+Unexpected attachments  
+• 
+Unknown links  
+• 
+Requests for credentials  
+• 
+Urgent financial requests  
+• 
+Suspicious login notifications  
+• 
+Unexpected password-reset requests  
+Suspicious messages should be reported through the organization's security reporting process. 
+ 
+13. Phishing Protection 
+Users should verify unexpected requests before taking action. 
+Potential warning signs include: 
+• 
+Unusual sender addresses  
+• 
+Unexpected attachments  
+• 
+Urgent requests  
+• 
+Requests for passwords  
+• 
+Requests for financial information  
+• 
+Links leading to unfamiliar domains  
+Users should not enter credentials into suspicious websites. 
+ 
+14. Network Security 
+Company systems should be accessed using authorized network infrastructure. 
+Employees should avoid connecting company systems to unknown or untrusted networks 
+when handling sensitive information. 
+Where required, approved secure access mechanisms should be used for remote access. 
+ 
+15. Software Installation 
+Employees should install software only from approved sources. 
+Unauthorized software may introduce: 
+
+
+## Page 6
+6 
+ 
+• 
+Malware  
+• 
+Vulnerabilities  
+• 
+Data leakage  
+• 
+Compatibility problems  
+• 
+Unauthorized access  
+Employees should contact IT Support when software installation requires elevated privileges. 
+ 
+16. Security Updates 
+Operating systems, applications, and security software should be maintained with appropriate 
+security updates. 
+Employees should not intentionally disable security updates or endpoint protection without 
+authorization. 
+ 
+17. Security Incidents 
+A security incident may include: 
+• 
+Suspected account compromise  
+• 
+Malware infection  
+• 
+Lost or stolen device  
+• 
+Unauthorized access  
+• 
+Accidental data disclosure  
+• 
+Suspicious email  
+• 
+Exposed credentials  
+• 
+Unusual system activity  
+Employees should report suspected incidents as soon as possible. 
+Incident records are maintained separately in: 
+Incident_Report_Log.csv 
+ 
+18. Incident Response 
+Security incidents may follow this general process: 
+Incident detected 
+      ↓ 
+
+
+## Page 7
+7 
+ 
+Report incident 
+      ↓ 
+Security assessment 
+      ↓ 
+Containment 
+      ↓ 
+Investigation 
+      ↓ 
+Remediation 
+      ↓ 
+Recovery 
+      ↓ 
+Incident closure 
+The security team may request additional information from employees involved in an 
+incident. 
+ 
+19. Security Incident Records 
+Incident records may contain: 
+• 
+Incident ID  
+• 
+Date  
+• 
+Employee ID  
+• 
+Incident category  
+• 
+Severity  
+• 
+Description  
+• 
+Status  
+• 
+Assigned security personnel  
+• 
+Resolution  
+• 
+Closure date  
+The Incident_Report_Log.csv provides the incident-specific records. 
+ 
+20. Employee Responsibilities 
+
+
+## Page 8
+8 
+ 
+All employees are responsible for: 
+• 
+Protecting their credentials  
+• 
+Protecting company devices  
+• 
+Following security policies  
+• 
+Reporting suspicious activity  
+• 
+Protecting confidential information  
+• 
+Using systems only for authorized purposes  
+ 
+21. Manager Responsibilities 
+Managers are responsible for ensuring that employees receive appropriate access based on 
+their roles and responsibilities. 
+Managers should: 
+• 
+Request appropriate access  
+• 
+Review employee access when responsibilities change  
+• 
+Report unauthorized access  
+• 
+Support security investigations when required  
+ 
+22. Access Changes 
+Access should be reviewed when an employee: 
+• 
+Changes department  
+• 
+Changes designation  
+• 
+Changes project  
+• 
+Takes on additional responsibilities  
+• 
+Leaves the organization  
+The Employee Directory and project allocation records provide employee and project 
+information used to support appropriate access decisions. 
+ 
+23. Employee Offboarding 
+When an employee leaves the organization, appropriate access should be revoked. 
+The offboarding process may include: 
+1. Account deactivation  
+
+
+## Page 9
+9 
+ 
+2. Credential revocation  
+3. Device recovery  
+4. Repository access removal  
+5. Application access removal  
+6. Data access review  
+The IT Asset Register can be used to identify company equipment assigned to the employee. 
+ 
+24. Vendor and Third-Party Access 
+Third-party users should only receive access necessary for their approved responsibilities. 
+Vendor access should: 
+• 
+Be authorized  
+• 
+Be limited in scope  
+• 
+Be reviewed periodically  
+• 
+Be removed when no longer required  
+Vendor-specific agreements are maintained separately in: 
+Vendor_Contracts.docx 
+ 
+25. Security and Projects 
+Project teams must consider security requirements throughout the project lifecycle. 
+Security considerations may include: 
+• 
+Access control  
+• 
+Data protection  
+• 
+Secure development  
+• 
+Authentication  
+• 
+Authorization  
+• 
+Logging  
+• 
+Vulnerability management  
+Project-specific requirements may be documented in the Software Requirements 
+Specification. 
+ 
+26. Security and Source-Code Development 
+
+
+## Page 10
+10 
+ 
+Developers should follow secure development practices. 
+They should avoid: 
+• 
+Hardcoded credentials  
+• 
+Exposed API keys  
+• 
+Unvalidated input  
+• 
+Unauthorized access mechanisms  
+• 
+Sensitive information in logs  
+Security-sensitive changes should follow the organization's development and review 
+procedures. 
+ 
+27. Data Retention 
+Information should be retained according to applicable organizational requirements. 
+Sensitive information should not be retained longer than necessary unless there is an 
+approved business or legal requirement. 
+ 
+28. Security Awareness 
+Employees may be required to participate in security awareness activities. 
+Training may cover: 
+• 
+Phishing  
+• 
+Password security  
+• 
+Data protection  
+• 
+Device security  
+• 
+Incident reporting  
+• 
+Secure remote work  
+• 
+Social engineering  
+ 
+29. Policy Violations 
+Violations of this policy may result in appropriate organizational action depending on the 
+severity and circumstances. 
+Potential violations include: 
+• 
+Unauthorized access  
+
+
+## Page 11
+11 
+ 
+• 
+Credential sharing  
+• 
+Unauthorized disclosure  
+• 
+Circumventing security controls  
+• 
+Installing unauthorized software  
+• 
+Deliberately disabling security controls  
+ 

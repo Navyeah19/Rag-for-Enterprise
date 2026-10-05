@@ -5,17 +5,31 @@ from dotenv import load_dotenv
 from pinecone import Pinecone
 
 from backend.services.embedding_service import generate_embedding
+from backend.services.evaluation_timing import timing_span
 from backend.config import settings
+
+from threading import RLock
 
 load_dotenv()
 
-pc = Pinecone(
-    api_key=settings.pinecone_api_key
-)
+_pc_instance = None
+_index_instance = None
+_pinecone_lock = RLock()
 
-index = pc.Index(
-    settings.pinecone_index
-)
+
+def get_pinecone_index():
+    """Return the thread-safe singleton Pinecone Index client."""
+    global _pc_instance, _index_instance
+    if _index_instance is None:
+        with _pinecone_lock:
+            if _index_instance is None:
+                _pc_instance = Pinecone(api_key=settings.pinecone_api_key)
+                _index_instance = _pc_instance.Index(settings.pinecone_index)
+    return _index_instance
+
+
+# Export module-level reference for existing callers and backward compatibility
+index = get_pinecone_index()
 
 
 def _sanitize_metadata(metadata: dict) -> dict:
@@ -40,7 +54,10 @@ def _sanitize_metadata(metadata: dict) -> dict:
 
 def upload_chunks(chunks, namespace=None, replace_namespace=False):
     if replace_namespace and namespace:
-        index.delete(delete_all=True, namespace=namespace)
+        try:
+            index.delete(delete_all=True, namespace=namespace)
+        except Exception:
+            pass
     if not chunks:
         return 0
 
@@ -75,22 +92,28 @@ def upload_chunks(chunks, namespace=None, replace_namespace=False):
 
 
 def search_chunks(query, top_k=None, metadata_filter=None, namespace=None):
+    with timing_span("embedding_time"):
+        embedding = generate_embedding(query)
 
-    embedding = generate_embedding(query)
-
-    result = index.query(
-        vector=embedding,
-        top_k=top_k or settings.semantic_top_k,
-        include_metadata=True,
-        filter=metadata_filter or None,
-        namespace=namespace,
-    )
+    with timing_span("pinecone_time"):
+        result = index.query(
+            vector=embedding,
+            top_k=top_k or settings.semantic_top_k,
+            include_metadata=True,
+            filter=metadata_filter or None,
+            namespace=namespace,
+            timeout=settings.retrieval_timeout_seconds,
+        )
 
     return result.matches
 
 
 def clear_namespace(namespace: str) -> None:
-    index.delete(delete_all=True, namespace=namespace)
+    try:
+        index.delete(delete_all=True, namespace=namespace)
+    except Exception:
+        # If the namespace is empty or does not exist yet, treat as successful no-op
+        pass
 
 
 def delete_by_filter(namespace: str | None, metadata_filter: dict) -> int:

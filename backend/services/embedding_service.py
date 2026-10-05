@@ -16,6 +16,9 @@ from backend.config import settings
 from backend.services.providers.base import EmbeddingProvider
 from backend.services.providers.gemini import GeminiEmbeddingProvider
 from backend.services.providers.ollama import OllamaEmbeddingProvider
+from backend.services.providers.sentence_transformers import (
+    SentenceTransformersEmbeddingProvider,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,9 +27,13 @@ from threading import RLock
 _PROVIDERS = {
     "ollama": OllamaEmbeddingProvider,
     "gemini": GeminiEmbeddingProvider,
+    "sentence-transformers": SentenceTransformersEmbeddingProvider,
+    "sentence_transformers": SentenceTransformersEmbeddingProvider,
+    "local": SentenceTransformersEmbeddingProvider,
 }
 
 _provider: EmbeddingProvider | None = None
+_PROVIDER_LOCK = RLock()
 _EMBEDDING_CACHE: dict[tuple[str, str], list[float]] = {}
 _CACHE_LOCK = RLock()
 _MAX_CACHE_SIZE = 4096
@@ -42,14 +49,16 @@ def get_embedding_provider() -> EmbeddingProvider:
     """Return the configured embedding provider (cached)."""
     global _provider
     if _provider is None:
-        key = (settings.embedding_provider or "ollama").strip().lower()
-        provider_cls = _PROVIDERS.get(key)
-        if provider_cls is None:
-            raise ValueError(
-                f"Unknown EMBEDDING_PROVIDER: {key}. Supported: {', '.join(_PROVIDERS)}."
-            )
-        logger.info("embedding_provider_selected", extra={"provider": key})
-        _provider = provider_cls()
+        with _PROVIDER_LOCK:
+            if _provider is None:
+                key = (settings.embedding_provider or "ollama").strip().lower()
+                provider_cls = _PROVIDERS.get(key)
+                if provider_cls is None:
+                    raise ValueError(
+                        f"Unknown EMBEDDING_PROVIDER: {key}. Supported: {', '.join(_PROVIDERS)}."
+                    )
+                logger.info("embedding_provider_selected", extra={"provider": key})
+                _provider = provider_cls()
     return _provider
 
 

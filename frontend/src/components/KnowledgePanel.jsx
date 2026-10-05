@@ -30,6 +30,7 @@ import {
   kbFileUrl,
 } from '../services/api';
 import { formatFileSize } from '../hooks/useUploads';
+import CountUp from './CountUp';
 
 const SUPPORTED_ACCEPT = '.pdf,.docx,.txt,.csv,.xlsx,.pptx,.md,.rst,.py,.js,.ts,.java,.c,.cpp,.h,.go,.rs,.json,.xml,.yaml,.yml,.sh,.bat,.sql,.html,.css,.png,.jpg,.jpeg,.webp';
 
@@ -69,7 +70,7 @@ const StatCard = ({ icon: Icon, label, value, loading }) => (
     {loading ? (
       <div className="h-6 w-16 shimmer rounded-md mt-1" />
     ) : (
-      <p className="text-lg font-semibold text-white">{value ?? '—'}</p>
+      <p className="text-lg font-semibold text-white"><CountUp value={value ?? '—'} /></p>
     )}
   </div>
 );

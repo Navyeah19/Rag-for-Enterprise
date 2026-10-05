@@ -18,6 +18,7 @@ import os
 import sqlite3
 import uuid
 from pathlib import Path
+import threading
 from threading import RLock
 from typing import Any
 
@@ -233,16 +234,38 @@ class ConversationStore:
     def __init__(self, path: str | None = None):
         self._path = Path(path or settings.database_path)
         self._lock = RLock()
-        self._conn = self._connect()
+        self._local = threading.local()
+        self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
+    def _init_db(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self._path), check_same_thread=False)
+        conn = sqlite3.connect(str(self._path), timeout=30.0)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA busy_timeout = 30000")
         conn.executescript(_SCHEMA)
         self._migrate(conn)
         conn.commit()
+        conn.close()
+
+    def _connect(self) -> sqlite3.Connection:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(self._path), timeout=30.0, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("PRAGMA synchronous = NORMAL")
+        conn.execute("PRAGMA busy_timeout = 30000")
+        return conn
+
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is None:
+            conn = self._connect()
+            self._local.conn = conn
         return conn
 
     @staticmethod
@@ -1412,6 +1435,14 @@ class ConversationStore:
                 (workspace, user_id),
             ).fetchone()
         return row["role"] if row else None
+
+    def get_user_workspace_roles(self, user_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT workspace, role FROM workspace_members WHERE user_id = ?",
+                (user_id,),
+            ).fetchall()
+        return [{"workspace": row["workspace"], "role": row["role"]} for row in rows]
 
     # ── Export / restore ─────────────────────────────────────────────────────
 

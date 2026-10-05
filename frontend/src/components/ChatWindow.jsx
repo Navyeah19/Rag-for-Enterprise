@@ -74,7 +74,7 @@ const ChatWindow = ({
 
   return (
     <div className="flex flex-col h-full flex-1 min-w-0">
-      <div className="flex-1 overflow-y-auto px-6 py-6">
+      <div className="querya-chat-scroll flex-1 overflow-y-auto px-6 py-6">
         <AnimatePresence mode="wait">
           {!hasMessages ? (
             <motion.div
@@ -119,7 +119,7 @@ const ChatWindow = ({
 
               {isGenerating && loadingStage && (
                 <div className="flex gap-3 mb-4">
-                  <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center flex-shrink-0 opacity-60">
+                  <div className="querya-brand-gradient w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 opacity-60">
                     <div className="w-3 h-3 rounded-full bg-white/80" />
                   </div>
                   <div className="glass-card px-4 py-2">

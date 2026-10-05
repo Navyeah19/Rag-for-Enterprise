@@ -36,6 +36,22 @@ class OllamaLLMProvider:
 
     name = "ollama"
 
+    def __init__(self, client: httpx.Client | None = None):
+        self._client = client or httpx.Client(
+            timeout=settings.ollama_timeout_seconds,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+        )
+
+    def close(self) -> None:
+        if self._client and not self._client.is_closed:
+            self._client.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
     def generate_text(self, prompt: str) -> str:
         num_predict = settings.ollama_num_predict
         if num_predict is None:
@@ -61,11 +77,10 @@ class OllamaLLMProvider:
             payload["options"]["temperature"] = settings.ollama_temperature
 
         try:
-            with httpx.Client(timeout=settings.ollama_timeout_seconds) as client:
-                response = client.post(
-                    f"{settings.ollama_base_url}/api/generate",
-                    json=payload,
-                )
+            response = self._client.post(
+                f"{settings.ollama_base_url}/api/generate",
+                json=payload,
+            )
             data = self._decode_response(response, payload)
         except ProviderError:
             raise
@@ -98,6 +113,114 @@ class OllamaLLMProvider:
             },
         )
         return text
+
+    def generate_text_stream(self, prompt: str):
+        """Generate text with streaming, yielding chunks as they arrive."""
+        num_predict = settings.ollama_num_predict
+        if num_predict is None:
+            num_predict = settings.ollama_max_num_predict
+        num_predict = max(int(num_predict), 512)
+
+        payload = {
+            "model": settings.generation_model,
+            "prompt": prompt,
+            "stream": True,
+            "think": settings.ollama_think_enabled,
+            "options": {
+                "num_ctx": settings.ollama_num_ctx,
+                "num_predict": num_predict,
+            },
+        }
+        if settings.ollama_temperature is not None:
+            payload["options"]["temperature"] = settings.ollama_temperature
+
+        try:
+            with self._client.stream(
+                "POST",
+                f"{settings.ollama_base_url}/api/generate",
+                json=payload,
+                timeout=settings.ollama_timeout_seconds,
+            ) as response:
+                response.raise_for_status()
+                full_text = ""
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    try:
+                        chunk_data = self._decode_stream_line(line)
+                        if chunk_data:
+                            chunk = chunk_data.get("response", "")
+                            if chunk:
+                                full_text += chunk
+                                yield chunk
+                            if chunk_data.get("done"):
+                                logger.info(
+                                    "ollama_stream_completed",
+                                    extra={
+                                        "model": settings.generation_model,
+                                        "prompt_eval_count": chunk_data.get("prompt_eval_count"),
+                                        "eval_count": chunk_data.get("eval_count"),
+                                        "done_reason": chunk_data.get("done_reason"),
+                                        "num_predict": num_predict,
+                                        "total_duration_s": round((chunk_data.get("total_duration") or 0) / 1e9, 2),
+                                    },
+                                )
+                                break
+                    except Exception as exc:
+                        logger.warning("ollama_stream_chunk_error", extra={"error": str(exc)})
+                        continue
+
+                if not full_text.strip():
+                    raise ProviderError(
+                        f"Ollama model '{settings.generation_model}' returned an empty streamed response.",
+                        code=ProviderErrorCode.EMPTY_RESPONSE,
+                        retryable=True,
+                    )
+
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                raise ProviderError(
+                    "Ollama returned HTTP 429 (rate limited).",
+                    code=ProviderErrorCode.RATE_LIMITED,
+                    retryable=True,
+                ) from exc
+            raise ProviderError(
+                f"Ollama HTTP {exc.response.status_code}: {exc.response.text[:400]}",
+                code=ProviderErrorCode.APPLICATION_ERROR,
+                retryable=False,
+            ) from exc
+        except Exception as exc:
+            raise ProviderError(
+                f"Ollama streaming failed: {exc}",
+                code=ProviderErrorCode.PROVIDER_UNAVAILABLE,
+                retryable=True,
+            ) from exc
+
+    def _decode_stream_line(self, line: bytes) -> dict | None:
+        """Decode a single streaming response line."""
+        try:
+            import json
+            data = json.loads(line)
+            error = data.get("error")
+            if error:
+                if _looks_like_context_overflow(str(error)):
+                    raise ProviderError(
+                        f"Ollama context overflow: {error}",
+                        code=ProviderErrorCode.CONTEXT_TOO_LARGE,
+                        retryable=False,
+                    )
+                raise ProviderError(
+                    f"Ollama error: {error}",
+                    code=ProviderErrorCode.INVALID_REQUEST,
+                    retryable=False,
+                )
+            return data
+        except json.JSONDecodeError:
+            return None
+        except ProviderError:
+            raise
+        except Exception:
+            return None
 
     def _decode_response(self, response: httpx.Response, payload: dict) -> dict:
         """Turn an HTTP response into parsed JSON, with typed errors."""
@@ -166,12 +289,28 @@ class OllamaEmbeddingProvider:
 
     name = "ollama"
 
+    def __init__(self, client: httpx.Client | None = None):
+        self._client = client or httpx.Client(
+            timeout=settings.ollama_timeout_seconds,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+        )
+
+    def close(self) -> None:
+        if self._client and not self._client.is_closed:
+            self._client.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
 
-        with httpx.Client(timeout=settings.ollama_timeout_seconds) as client:
-            response = client.post(
+        try:
+            response = self._client.post(
                 f"{settings.ollama_base_url}/api/embed",
                 json={
                     "model": settings.embedding_model,
@@ -180,6 +319,8 @@ class OllamaEmbeddingProvider:
             )
             response.raise_for_status()
             data = response.json()
+        except Exception as exc:
+            raise RuntimeError(f"Ollama embedding request failed: {exc}") from exc
 
         embeddings = data.get("embeddings")
         if embeddings is None:
@@ -210,6 +351,22 @@ class OllamaVisionProvider:
 
     name = "ollama"
 
+    def __init__(self, client: httpx.Client | None = None):
+        self._client = client or httpx.Client(
+            timeout=settings.vision_timeout_seconds,
+            limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
+        )
+
+    def close(self) -> None:
+        if self._client and not self._client.is_closed:
+            self._client.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
     def analyze_image(self, image: bytes, prompt: str) -> str:
         import base64
 
@@ -225,13 +382,15 @@ class OllamaVisionProvider:
         if settings.vision_num_predict is not None:
             payload["options"]["num_predict"] = settings.vision_num_predict
 
-        with httpx.Client(timeout=settings.vision_timeout_seconds) as client:
-            response = client.post(
+        try:
+            response = self._client.post(
                 f"{settings.ollama_base_url}/api/generate",
                 json=payload,
             )
             response.raise_for_status()
             data = response.json()
+        except Exception as exc:
+            raise RuntimeError(f"Ollama vision request failed: {exc}") from exc
 
         text = (data.get("response") or "").strip()
         if not text:

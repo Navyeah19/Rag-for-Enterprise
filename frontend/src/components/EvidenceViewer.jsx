@@ -232,7 +232,7 @@ const EvidenceViewer = ({
           <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center flex-shrink-0 text-primary">
             {sourceType === 'spreadsheet' && <Table2 className="w-4 h-4 text-emerald-400" />}
             {sourceType === 'presentation' && <Presentation className="w-4 h-4 text-amber-400" />}
-            {sourceType === 'image' && <ImageIcon className="w-4 h-4 text-purple-400" />}
+            {sourceType === 'image' && <ImageIcon className="w-4 h-4 text-primary" />}
             {sourceType === 'document' && <FileCode className="w-4 h-4 text-sky-400" />}
             {sourceType === 'pdf' && <FileText className="w-4 h-4 text-primary" />}
             {sourceType === 'other' && <FileText className="w-4 h-4 text-muted" />}
@@ -639,7 +639,7 @@ const EvidenceViewer = ({
           {/* Image Viewer */}
           {sourceType === 'image' && (
             <div className="relative max-w-4xl flex flex-col items-center">
-              <div className="relative rounded-xl overflow-hidden border border-purple-500/30 shadow-2xl bg-black/60">
+              <div className="relative rounded-xl overflow-hidden border border-primary/30 shadow-2xl bg-black/60">
                 <img
                   src={docUrl}
                   alt={activeCitation?.documentName || 'Visual Evidence'}
@@ -649,7 +649,7 @@ const EvidenceViewer = ({
                 {highlights.length > 0 && highlights.map((rect, i) => (
                   <div
                     key={i}
-                    className="absolute bg-purple-500/30 border-2 border-purple-400 rounded-sm shadow-lg pointer-events-none"
+                    className="absolute bg-primary/30 border-2 border-primary rounded-sm shadow-lg pointer-events-none"
                     style={{
                       left: `${rect.x * 100}%`,
                       top: `${rect.y * 100}%`,
@@ -660,7 +660,7 @@ const EvidenceViewer = ({
                 ))}
               </div>
               {highlights.length === 0 && (
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-purple-300/80 bg-purple-500/10 px-3 py-1 rounded-lg border border-purple-500/20">
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-glow/80 bg-primary/10 px-3 py-1 rounded-lg border border-primary/20">
                   <Info className="w-3.5 h-3.5" />
                   <span>Full image visual evidence (coordinate bounding-box unavailable)</span>
                 </div>

@@ -1,0 +1,655 @@
+# FILE: hr handbook.pdf
+pages=14
+
+## Page 1
+1 
+ 
+Querya Technologies Pvt. Ltd. 
+HR Employee Handbook 
+ 
+Document ID: HR-HB-2026 
+Version: 2.0 
+Effective Date: 01 January 2026 
+Owner: Human Resources 
+Review Cycle: Annual 
+ 
+1. Welcome to Querya Technologies 
+The HR Employee Handbook provides general information about employment practices, 
+workplace expectations, employee benefits, communication procedures, and HR processes. 
+It should be read together with the organization's individual policies, including the Global 
+Leave & Time-Off Policy (HR-POL-2026-LV). 
+ 
+2. Employee Information 
+Every employee is assigned a unique Employee ID. 
+The Employee Directory is the authoritative source for: 
+• 
+Employee name  
+• 
+Official email  
+• 
+Department  
+• 
+Designation  
+• 
+Phone number  
+• 
+Office floor  
+• 
+Joining date  
+Employee information should be kept accurate and updated through the appropriate HR 
+process. 
+ 
+3. Working Hours 
+Standard working hours are based on the employee's assigned work schedule and team 
+requirements. 
+Employees are expected to: 
+• 
+Follow their assigned working schedule.  
+
+
+## Page 2
+2 
+ 
+• 
+Be available during required team collaboration hours.  
+• 
+Inform their reporting manager about planned schedule changes.  
+• 
+Record attendance where required.  
+Some teams may have flexible working arrangements depending on operational 
+requirements. 
+ 
+4. Attendance 
+Employees are expected to maintain regular attendance. 
+If an employee cannot attend work because of an unexpected situation, they should notify 
+their reporting manager as soon as reasonably possible. 
+Repeated unexplained absences may be reviewed by Human Resources. 
+ 
+5. Leave and Time-Off 
+Leave is governed by the Global Leave & Time-Off Policy. 
+The leave policy defines: 
+• 
+Annual leave  
+• 
+Sick leave  
+• 
+Casual leave  
+• 
+Personal leave  
+• 
+Bereavement leave  
+• 
+Parental leave  
+• 
+Carry-forward rules  
+• 
+Leave approval procedures  
+Employees should refer to the dedicated leave policy for specific entitlement values. 
+ 
+6. Reporting Structure 
+Employees generally report to a designated manager or team lead. 
+Reporting relationships may depend on: 
+• 
+Department  
+• 
+Designation  
+• 
+Project assignment  
+
+
+## Page 3
+3 
+ 
+• 
+Organizational structure  
+The Organization Chart provides the organizational reporting hierarchy. 
+Project-specific reporting relationships are maintained separately in the Employee Project 
+Allocation records. 
+ 
+7. Project Assignments 
+Employees may be assigned to one or more organizational projects. 
+Project assignments may include: 
+• 
+Project ID  
+• 
+Project name  
+• 
+Project role  
+• 
+Allocation percentage  
+• 
+Reporting manager  
+• 
+Assignment dates  
+• 
+Assignment status  
+The Employee_Project_Allocation.xlsx document is the source for project assignment 
+information. 
+ 
+8. Performance and Development 
+Employees are encouraged to develop their technical, professional, and leadership 
+capabilities. 
+Development activities may include: 
+• 
+Training programs  
+• 
+Technical workshops  
+• 
+Mentoring  
+• 
+Internal learning sessions  
+• 
+Project-based learning  
+• 
+Leadership development  
+Managers should discuss development objectives with their team members periodically. 
+ 
+9. Workplace Conduct 
+
+
+## Page 4
+4 
+ 
+Employees are expected to maintain a professional and respectful workplace. 
+Employees must: 
+• 
+Treat colleagues respectfully.  
+• 
+Communicate professionally.  
+• 
+Avoid harassment and discrimination.  
+• 
+Protect company information.  
+• 
+Follow applicable organizational policies.  
+• 
+Report serious workplace concerns through appropriate channels.  
+ 
+10. Equal Opportunity 
+Querya Technologies is committed to providing equal employment opportunities. 
+Employment decisions should be based on legitimate factors such as: 
+• 
+Qualifications  
+• 
+Skills  
+• 
+Experience  
+• 
+Performance  
+• 
+Business requirements  
+Discrimination or harassment is not acceptable. 
+ 
+11. Confidentiality 
+Employees may have access to confidential company information. 
+Confidential information may include: 
+• 
+Business plans  
+• 
+Customer information  
+• 
+Financial information  
+• 
+Source code  
+• 
+Security information  
+• 
+Internal reports  
+• 
+Employee information  
+• 
+Project information  
+
+
+## Page 5
+5 
+ 
+Employees must not disclose confidential information to unauthorized individuals. 
+ 
+12. Information Security 
+Employees are responsible for protecting their accounts and company systems. 
+Employees should: 
+• 
+Use strong passwords.  
+• 
+Never share authentication credentials.  
+• 
+Lock their workstation when unattended.  
+• 
+Report suspicious activity.  
+• 
+Follow the IT Security Policy.  
+• 
+Use company systems only for authorized purposes.  
+Security incidents should be reported through the designated security process. 
+ 
+13. Company Equipment 
+Company-provided equipment may include: 
+• 
+Laptops  
+• 
+Monitors  
+• 
+Mobile devices  
+• 
+Networking equipment  
+• 
+Security devices  
+• 
+Other IT assets  
+Employees are responsible for taking reasonable care of assigned equipment. 
+Asset assignment information is maintained in the IT Asset Register. 
+ 
+14. Remote and Hybrid Work 
+Where applicable, employees may work remotely or under a hybrid arrangement according to 
+their team's requirements. 
+Employees working remotely are still responsible for: 
+• 
+Maintaining availability  
+• 
+Protecting company information  
+• 
+Using approved systems  
+
+
+## Page 6
+6 
+ 
+• 
+Following security requirements  
+• 
+Meeting project responsibilities  
+ 
+15. Expense and Business Travel 
+Business-related expenses should follow the organization's expense procedures. 
+Employees may be required to provide: 
+• 
+Expense details  
+• 
+Receipts  
+• 
+Business purpose  
+• 
+Project or cost-center information  
+• 
+Manager approval  
+Financial procedures are maintained separately by the Finance function. 
+ 
+16. Career Movement 
+Employees may apply for internal opportunities when eligible. 
+Internal movement may include: 
+• 
+Department transfers  
+• 
+Project changes  
+• 
+Promotions  
+• 
+Role changes  
+• 
+Expanded responsibilities  
+Such changes require appropriate management and HR approval. 
+ 
+17. Employee Concerns 
+Employees who have questions or concerns should first use the appropriate internal HR or 
+management channel. 
+Depending on the issue, employees may contact: 
+• 
+Reporting manager  
+• 
+Human Resources  
+• 
+Information Security  
+• 
+Finance  
+
+
+## Page 7
+7 
+ 
+• 
+Appropriate organizational leadership  
+Sensitive matters should be handled through the designated confidential reporting process. 
+ 
+18. Resignation and Exit 
+Employees leaving the organization must complete the applicable exit process. 
+This may include: 
+• 
+Resignation submission  
+• 
+Notice period  
+• 
+Knowledge transfer  
+• 
+Asset return  
+• 
+Access removal  
+• 
+Final documentation  
+• 
+Exit interview  
+All company equipment and confidential information must be returned or handled according 
+to organizational procedures. 
+ 
+19. Related Documents 
+This handbook works together with: 
+1. Global_Leave_Policy.pdf  
+2. IT_Security_Policy.pdf  
+3. Employee_Directory.xlsx  
+4. Employee_Project_Allocation.xlsx  
+5. IT_Asset_Register.xlsx  
+6. Organization_Chart.png  
+These documents should be treated as separate knowledge sources. Where a specific policy 
+contains more detailed rules, the applicable dedicated policy should be consulted. 
+ 
+RAG relationships this creates 
+This file gives you questions such as: 
+What is the company's policy on confidentiality? 
+→ HR Handbook 
+
+
+## Page 8
+8 
+ 
+How many annual leave days do employees get? 
+→ Global Leave Policy 
+Who is an employee's reporting manager? 
+→ Organization Chart / Project Allocation + Employee Directory 
+What equipment is assigned to an employee? 
+→ IT Asset Register + Employee Directory 
+What should an employee do when they resign? 
+→ HR Handbook 
+So your 3rd and 4th documents are complementary: the Leave Policy contains the specific 
+leave rules, while the HR Handbook gives the broader employee/workplace rules. 
+add their salary and all and with benefit  
+Yes — that will make the HR Employee Handbook much richer for your RAG. But I 
+recommend keeping individual salary values out of the general handbook. Put the actual 
+employee-specific salary in a separate Compensation & Benefits.xlsx file, linked by 
+Employee ID. 
+That gives you a better multi-source RAG relationship: 
+Employee_Directory.xlsx 
+        ↓ Employee ID 
+Compensation_Benefits.xlsx 
+        ↓ 
+HR_Employee_Handbook.pdf 
+        ↓ 
+Global_Leave_Policy.pdf 
+Updated 4th File: HR_Employee_Handbook.pdf 
+Add these sections to the handbook: 
+20. Compensation 
+Querya Technologies provides compensation based on factors including: 
+• 
+Role and designation  
+• 
+Experience  
+• 
+Skills and qualifications  
+• 
+Job responsibilities  
+• 
+Performance  
+
+
+## Page 9
+9 
+ 
+• 
+Market conditions  
+• 
+Organizational requirements  
+Individual compensation information is maintained separately in the 
+Compensation_Benefits.xlsx record and is associated with the employee's Employee ID. 
+ 
+21. Salary Structure 
+Employee compensation may consist of: 
+Component 
+Description 
+Basic Salary 
+Fixed base component 
+House Rent Allowance Housing-related component 
+Special Allowance 
+Role/company-specific allowance 
+Performance Bonus 
+Performance-based compensation 
+Annual Bonus 
+Eligible annual incentive 
+Employer Benefits 
+Company-provided benefits 
+Total CTC 
+Overall annual compensation 
+Individual values should be obtained from the authorized compensation record rather than 
+this handbook. 
+ 
+22. Employee Benefits 
+Eligible employees may receive benefits such as: 
+• 
+Health insurance  
+• 
+Accidental insurance  
+• 
+Life insurance  
+• 
+Paid annual leave  
+• 
+Sick leave  
+• 
+Casual leave  
+• 
+Parental leave  
+• 
+Bereavement leave  
+• 
+Learning and development programs  
+• 
+Employee wellness programs  
+
+
+## Page 10
+10 
+ 
+• 
+Flexible/hybrid work options where applicable  
+• 
+Retirement-related benefits according to applicable requirements  
+Eligibility may vary depending on employment status and applicable company policy. 
+ 
+23. Health Insurance 
+Eligible employees may receive company-sponsored health insurance. 
+Coverage may include: 
+• 
+Employee hospitalization  
+• 
+Eligible dependent coverage  
+• 
+Emergency medical treatment  
+• 
+Hospitalization-related expenses  
+Coverage limits, eligibility, exclusions, and dependent rules are maintained in the applicable 
+benefits documentation. 
+ 
+24. Performance Bonus 
+Eligible employees may receive performance-based compensation. 
+Performance evaluation may consider: 
+• 
+Individual objectives  
+• 
+Project contribution  
+• 
+Quality of work  
+• 
+Technical or functional performance  
+• 
+Team contribution  
+• 
+Leadership responsibilities  
+Bonus eligibility and amount are determined according to the applicable compensation 
+process. 
+ 
+25. Learning & Development Benefits 
+Employees may have access to professional development opportunities such as: 
+• 
+Technical courses  
+• 
+Certification programs  
+• 
+Workshops  
+
+
+## Page 11
+11 
+ 
+• 
+Internal training  
+• 
+Conferences  
+• 
+Mentoring  
+• 
+Leadership programs  
+Approval may depend on role, business requirements, budget, and manager authorization. 
+ 
+26. Employee Wellness 
+Querya may provide programs supporting employee wellbeing, which can include: 
+• 
+Wellness initiatives  
+• 
+Health awareness programs  
+• 
+Employee assistance resources  
+• 
+Work-life balance initiatives  
+Specific programs may change over time. 
+ 
+27. Salary Confidentiality 
+Individual compensation information is confidential. 
+Employees should not access or disclose another employee's salary information unless they 
+are authorized to do so as part of their role. 
+Compensation records should be accessed according to applicable permissions and 
+organizational policies. 
+ 
+28. Compensation & Benefits Records 
+Individual compensation information is maintained separately from the general HR 
+handbook. 
+The Compensation_Benefits.xlsx file uses: 
+Employee ID → Compensation & Benefits 
+This allows the RAG system to connect an employee's identity with their authorized 
+compensation information without duplicating salary information throughout multiple 
+documents. 
+ 
+ 
+ 
+ 
+
+
+## Page 12
+12 
+ 
+29. Probation 
+Employees joining the organization may be subject to a probationary period according to 
+their employment terms. 
+During probation, employees may receive: 
+• 
+Role-specific onboarding  
+• 
+Performance feedback  
+• 
+Training  
+• 
+Manager evaluation  
+Leave and benefits eligibility during probation are governed by applicable policies. 
+ 
+30. Promotion 
+Promotions may be considered based on factors such as: 
+• 
+Performance  
+• 
+Skills  
+• 
+Experience  
+• 
+Leadership  
+• 
+Increased responsibilities  
+• 
+Business requirements  
+• 
+Organizational needs  
+A promotion may result in changes to designation, compensation, responsibilities, or 
+reporting structure. 
+ 
+31. Recognition 
+Employees may be recognized for significant contributions through organizational 
+recognition programs. 
+Recognition may consider: 
+• 
+Exceptional project contribution  
+• 
+Innovation  
+• 
+Teamwork  
+• 
+Customer impact  
+• 
+Technical achievement  
+
+
+## Page 13
+13 
+ 
+• 
+Leadership  
+• 
+Business impact  
+ 
+32. Resignation 
+Employees leaving the organization must follow the applicable resignation process. 
+This may include: 
+1. Resignation submission  
+2. Notice period  
+3. Manager discussion  
+4. Knowledge transfer  
+5. Asset return  
+6. Access removal  
+7. Final documentation  
+8. Exit interview  
+ 
+33. Exit Process 
+Before leaving the organization, employees may be required to: 
+• 
+Return company equipment.  
+• 
+Transfer project responsibilities.  
+• 
+Complete required documentation.  
+• 
+Return confidential information.  
+• 
+Complete the exit process.  
+• 
+Complete required HR formalities.  
+Asset records are maintained in the IT Asset Register. 
+Project responsibilities are maintained in the Employee Project Allocation records. 
+ 
+34. Policy Ownership 
+Human Resources is responsible for: 
+• 
+Maintaining this handbook  
+• 
+Communicating policy changes  
+
+
+## Page 14
+14 
+ 
+• 
+Maintaining employee records  
+• 
+Supporting employees with HR questions  
+• 
+Managing applicable HR processes  
+• 
+Reviewing policy exceptions  
+• 
+Conducting periodic policy reviews 
+ 
+ 

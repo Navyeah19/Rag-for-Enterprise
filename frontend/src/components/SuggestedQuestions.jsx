@@ -10,7 +10,7 @@ const SuggestedQuestions = ({ questions, onSelect }) => {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 + i * 0.1 }}
-          whileHover={{ scale: 1.02, borderColor: 'rgba(139, 92, 246, 0.4)' }}
+          whileHover={{ scale: 1.015, borderColor: 'rgb(var(--accent-rgb) / 0.42)' }}
           whileTap={{ scale: 0.98 }}
           onClick={() => onSelect(question)}
           className="flex items-center justify-between gap-3 p-4 glass-card text-left text-sm text-secondary-text hover:text-white transition-colors group"

@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import time
+from threading import RLock
 
 from backend.config import settings
 from backend.services.providers.base import LLMProvider, ProviderError, ProviderErrorCode
@@ -30,20 +31,23 @@ _PROVIDERS = {
 }
 
 _provider: LLMProvider | None = None
+_PROVIDER_LOCK = RLock()
 
 
 def get_llm_provider() -> LLMProvider:
     """Return the configured LLM provider (cached)."""
     global _provider
     if _provider is None:
-        key = (settings.llm_provider or "ollama").strip().lower()
-        provider_cls = _PROVIDERS.get(key)
-        if provider_cls is None:
-            raise ValueError(
-                f"Unknown LLM_PROVIDER: {key}. Supported: {', '.join(_PROVIDERS)}."
-            )
-        logger.info("llm_provider_selected", extra={"provider": key})
-        _provider = provider_cls()
+        with _PROVIDER_LOCK:
+            if _provider is None:
+                key = (settings.llm_provider or "ollama").strip().lower()
+                provider_cls = _PROVIDERS.get(key)
+                if provider_cls is None:
+                    raise ValueError(
+                        f"Unknown LLM_PROVIDER: {key}. Supported: {', '.join(_PROVIDERS)}."
+                    )
+                logger.info("llm_provider_selected", extra={"provider": key})
+                _provider = provider_cls()
     return _provider
 
 
@@ -86,6 +90,46 @@ def generate_text(
             time.sleep(delay * attempt)
 
     raise LLMError("LLM generation failed.")  # pragma: no cover
+
+
+def generate_text_stream(
+    prompt: str,
+    *,
+    max_retries: int | None = None,
+    retry_delay: float | None = None,
+):
+    """Generate text with streaming, yielding chunks as they arrive.
+
+    Only retryable failures are retried; permanent failures surface immediately.
+    Raises ``LLMError`` when the provider fails on every attempt.
+    """
+    provider = get_llm_provider()
+    attempts = max_retries if max_retries is not None else settings.llm_max_retries
+    delay = retry_delay if retry_delay is not None else settings.llm_retry_delay_seconds
+
+    for attempt in range(1, attempts + 1):
+        try:
+            return provider.generate_text_stream(prompt)
+        except Exception as exc:
+            code = getattr(exc, "code", ProviderErrorCode.APPLICATION_ERROR)
+            retryable = bool(getattr(exc, "retryable", False))
+            logger.warning(
+                "llm_stream_failed",
+                extra={
+                    "provider": getattr(provider, "name", "unknown"),
+                    "attempt": attempt,
+                    "code": code,
+                    "retryable": retryable,
+                    "error": str(exc),
+                },
+            )
+            if attempt >= attempts or not retryable:
+                raise LLMError(
+                    f"LLM streaming failed after {attempt} attempt(s): {exc}"
+                ) from exc
+            time.sleep(delay * attempt)
+
+    raise LLMError("LLM streaming failed.")  # pragma: no cover
 
 
 def parse_json_response(text: str) -> dict | None:

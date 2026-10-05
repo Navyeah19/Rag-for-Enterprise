@@ -43,6 +43,7 @@ from backend.services.evidence_filter import (
     filter_details_by_grounding,
     make_detail,
 )
+from backend.services.evaluation_timing import capture_stage_timings, current_timings, timing_span, timed_stage
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.llm_service import LLMError, generate_text, parse_json_response
 from backend.services.planner_service import create_retrieval_plan
@@ -848,6 +849,7 @@ class AgentOrchestrator:
         )
 
 
+@timed_stage("database_persistence_time")
 def _persist_agent_event(
     result: dict,
     conversation_id: str | None,
@@ -872,6 +874,7 @@ def _persist_agent_event(
         logger.warning("agent_event_persist_failed", extra={"error": str(exc)})
 
 
+@capture_stage_timings
 def run_agentic_rag(
     question: str,
     session_id: str | None = None,
@@ -885,6 +888,7 @@ def run_agentic_rag(
     memory_context: str = "",
     uploaded_files: list[str] | None = None,
     metadata_filter: dict[str, Any] | None = None,
+    use_semantic_cache: bool = True,
 ) -> dict:
     """
     Main Agentic RAG Entry Point.
@@ -1137,70 +1141,160 @@ def run_agentic_rag(
         _persist_agent_event(result, conversation_id, risk)
         return result
 
+    # ── Semantic Response Cache Integration ──────────────────────────────────────
+    # Check semantic cache BEFORE any retrieval/LLM generation.
+    # On HIT: return cached answer immediately (bypasses Pinecone, BM25, reranker, Nemotron).
+    # On MISS: proceed with normal RAG pipeline, then cache the answer after generation.
+    from backend.config import settings
+    from backend.services.semantic_cache import semantic_cache, is_cacheable
+    from backend.services.embedding_service import generate_embedding
+
+    # Track cacheability and generate embedding once for both GET and SET operations
+    query_is_cacheable = False
+    query_embedding = None
+    cache_status = "bypassed"
+
+    if use_semantic_cache and settings.semantic_cache_enabled and is_cacheable(
+        question=question,
+        workspace=workspace,
+        session_id=session_id,
+        memory_context="",
+        uploaded_files=uploaded_files,
+    ):
+        query_is_cacheable = True
+        cache_status = "miss"
+        query_embedding = generate_embedding(question)
+
+        cached_entry, similarity = semantic_cache.get(
+            query=question,
+            query_embedding=query_embedding,
+            threshold=settings.semantic_cache_threshold,
+        )
+
+        if cached_entry is not None:
+            # Cache HIT: return immediately without calling Pinecone, BM25, reranker, or Nemotron
+            logger.info(
+                "semantic_cache_hit_in_pipeline",
+                extra={"question": question, "similarity": round(similarity, 4)},
+            )
+            result = {
+                "question": question,
+                "answer": cached_entry.answer,
+                "citations": cached_entry.citations if hasattr(cached_entry, "citations") else [],
+                "citation_details": cached_entry.citation_details if hasattr(cached_entry, "citation_details") else [],
+                "retrieved_contexts": getattr(cached_entry, "retrieved_contexts", None) or getattr(cached_entry, "citation_details", []) or [],
+                "retrieval_context_text": getattr(cached_entry, "retrieval_context_text", None),
+                "agent_action": "semantic_cache_hit",
+                "cache_status": "hit",
+                "cache_similarity": round(float(similarity), 4),
+                "plan": None,
+                "confidence": 1.0,
+                "relevance": 1.0,
+                "risk_level": risk["level"],
+                "risk_reason": risk["reason"],
+                "workspace": workspace,
+            }
+            _persist_agent_event(result, conversation_id, risk)
+            return result
+
+    # Cache MISS (or disabled): continue with normal RAG pipeline below
+    # (No action needed here; fall through to dynamic retrieval planning.)
+# ── End Semantic Cache Integration ──────────────────────────────────────────
+
     # Dynamic Retrieval Planning
-    try:
-        plan = create_retrieval_plan(question, session_id=session_id)
-        plan = {**plan, "query_route": classify_query(question)}
-    except Exception as plan_exc:
-        logger.warning("agent_planning_failed_fallback", extra={"error": str(plan_exc)})
-        plan = {
-            "tools": ["hybrid_retrieval"],
-            "steps": [{"step": 1, "tool": "hybrid_retrieval", "query": question}],
-            "search_queries": [question],
-            "reasoning": "Fallback hybrid retrieval.",
-        }
+    with timing_span("planning_time"):
+        try:
+            plan = create_retrieval_plan(question, session_id=session_id)
+            plan = {**plan, "query_route": classify_query(question)}
+        except Exception as plan_exc:
+            logger.warning("agent_planning_failed_fallback", extra={"error": str(plan_exc)})
+            plan = {
+                "tools": ["hybrid_retrieval"],
+                "steps": [{"step": 1, "tool": "hybrid_retrieval", "query": question}],
+                "search_queries": [question],
+                "reasoning": "Fallback hybrid retrieval.",
+            }
 
     # Execute Multi-Step Retrieval via Orchestrator
     orchestrator = AgentOrchestrator(
         collection_id=f"{settings.upload_namespace_prefix}{session_id}" if session_id and workspace == "upload" else "enterprise"
     )
 
-    try:
-        retrieval = orchestrator.execute_plan(
-            question=question,
-            plan=plan,
-            session_id=session_id,
-            metadata_filter=metadata_filter,
-        )
-        retrieval = filter_by_relevance(retrieval)
-    except Exception as exec_exc:
-        logger.warning("agent_execution_failed_fallback", extra={"error": str(exec_exc)})
-        requirements = analyze_query(question).requirements
-        retrieval = filter_by_relevance(
-            hybrid_search_service.retrieve(
-                question,
-                collection_id="enterprise",
+    with timing_span("retrieval_time"):
+        try:
+            retrieval = orchestrator.execute_plan(
+                question=question,
+                plan=plan,
+                session_id=session_id,
                 metadata_filter=metadata_filter,
-                requirements=requirements,
             )
-        )
+            retrieval = filter_by_relevance(retrieval)
+        except Exception as exec_exc:
+            logger.warning("agent_execution_failed_fallback", extra={"error": str(exec_exc)})
+            requirements = analyze_query(question).requirements
+            retrieval = filter_by_relevance(
+                hybrid_search_service.retrieve(
+                    question,
+                    collection_id="enterprise",
+                    metadata_filter=metadata_filter,
+                    requirements=requirements,
+                )
+            )
+
+    # Preserve the exact evidence supplied to generation before final citation
+    # grounding narrows the user-facing citation list.
+    evaluation_retrieved_contexts = list(retrieval.citation_details or [])
+    evaluation_context_text = retrieval.context
 
     # Generate Grounded Final Answer
-    if workspace == "upload" or memory_context or uploaded_files:
-        answer = generate_workspace_answer(
-            question,
-            retrieval.context,
-            memory_context=memory_context,
-            workspace=workspace,
-            uploaded_files=uploaded_files,
-        )
-    else:
-        answer = generate_answer(question, retrieval.context)
+    with timing_span("generation_time"):
+        if workspace == "upload" or memory_context or uploaded_files:
+            answer = generate_workspace_answer(
+                question,
+                retrieval.context,
+                memory_context=memory_context,
+                workspace=workspace,
+                uploaded_files=uploaded_files,
+            )
+        else:
+            answer = generate_answer(question, retrieval.context)
 
     retrieval = filter_by_grounding(retrieval, answer)
+
+    # ── Semantic Cache Storage (CACHE MISS path) ───────────────────────────────────
+    # Store the generated answer in cache if the query was cacheable and answer is valid
+    if use_semantic_cache and query_is_cacheable and query_embedding and answer and answer.strip():
+        semantic_cache.set(
+            query=question,
+            embedding=query_embedding,
+            answer=answer,
+            citations=retrieval.citations,
+            citation_details=retrieval.citation_details,
+            retrieved_contexts=evaluation_retrieved_contexts,
+            retrieval_context_text=evaluation_context_text,
+        )
+        logger.info(
+            "semantic_cache_set",
+            extra={"question": question, "citations_count": len(retrieval.citations)},
+        )
+    # ── End Semantic Cache Storage ────────────────────────────────────────────────
 
     result = {
         "question": question,
         "answer": answer,
         "citations": retrieval.citations,
         "citation_details": retrieval.citation_details,
+        "retrieved_contexts": evaluation_retrieved_contexts,
+        "retrieval_context_text": evaluation_context_text,
         "agent_action": "agentic_rag",
+        "cache_status": cache_status,
         "plan": plan,
         "confidence": 0.95 if retrieval.chunks else 0.0,
         "relevance": 0.95 if retrieval.chunks else 0.0,
         "risk_level": risk["level"],
         "risk_reason": risk["reason"],
         "workspace": workspace,
+        "timings": current_timings(),
     }
 
     _persist_agent_event(result, conversation_id, risk)

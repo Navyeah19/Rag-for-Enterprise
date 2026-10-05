@@ -29,7 +29,7 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
       case 'presentation':
         return <Presentation className="w-3.5 h-3.5 text-amber-400" />;
       case 'image':
-        return <ImageIcon className="w-3.5 h-3.5 text-purple-400" />;
+        return <ImageIcon className="w-3.5 h-3.5 text-primary" />;
       case 'document':
         return <FileCode className="w-3.5 h-3.5 text-sky-400" />;
       default:
@@ -44,7 +44,7 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
       case 'presentation':
         return 'bg-amber-500/15 border-amber-500/20';
       case 'image':
-        return 'bg-purple-500/15 border-purple-500/20';
+        return 'bg-primary/15 border-primary/20';
       case 'document':
         return 'bg-sky-500/15 border-sky-500/20';
       default:

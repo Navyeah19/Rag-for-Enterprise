@@ -9,6 +9,7 @@ no model call is made, so behaviour is reproducible and cheap.
 """
 
 from dataclasses import dataclass
+import re
 
 from backend.config import settings
 from backend.services.query_routing import classify_query
@@ -16,12 +17,15 @@ from backend.services.query_routing import classify_query
 # Known document titles / source names in the knowledge base, used to steer
 # retrieval toward the right source even when the phrase differs slightly.
 _SOURCE_ALIASES: dict[str, tuple[str, ...]] = {
-    "employees": ("employees", "employee directory", "employee master", "roster", "staff list"),
-    "projects": ("projects", "project portfolio", "project master", "portfolio", "initiatives"),
-    "allocations": ("allocation", "allocations", "project allocation", "resource allocation"),
-    "leave": ("leave", "leave policy", "annual leave", "time off", "pto", "vacation"),
-    "laptops": ("laptop", "laptops", "device assignment", "hardware", "it assets", "asset"),
+    "employees": ("employee directory", "employees", "employee master", "roster", "staff list"),
+    "projects": ("project portfolio", "projects", "project master", "portfolio", "initiatives"),
+    "allocations": ("project allocation", "allocation", "allocations", "resource allocation"),
+    "leave": ("leave policy", "leave", "annual leave", "time off", "pto", "vacation"),
+    "laptops": ("laptop assignment", "laptop", "laptops", "device assignment", "hardware", "it assets", "asset"),
     "floor_plan": ("floor plan", "floorplan", "floor map", "office layout", "facility layout", "hq map"),
+    "employee_handbook": ("employee handbook", "hr handbook"),
+    "security_policy": ("security policy", "security guidelines", "security rules", "information security", "cybersecurity"),
+    "vendor_contract": ("vendor contract", "vendor agreement", "supplier contract", "supplier agreement"),
 }
 
 # Lowercased source tokens that a user can name explicitly.
@@ -87,11 +91,20 @@ def analyze_query(query: str) -> QueryRequirements:
         if any(alias in lowered for alias in aliases):
             add(
                 key,
-                key.replace("_", " "),
+                aliases[0],
                 visual=(is_visual_route and key == "floor_plan"),
             )
 
+    # A bare "handbook" in a generated search query may be an expansion term
+    # for a different policy question. Only bind it to the HR source when the
+    # user explicitly refers to "the/our/this handbook"; named employee/HR
+    # handbook references continue to match through the aliases above.
+    if re.search(r"\b(?:the|our|this)\s+handbook\b", lowered):
+        add("employee_handbook", "employee handbook")
+
     for token, key in _EXPLICIT_SOURCES.items():
+        if key == "employees" and re.search(r"\b(?:employee|hr)\s+handbook\b", lowered):
+            continue
         if token in lowered:
             add(
                 key,

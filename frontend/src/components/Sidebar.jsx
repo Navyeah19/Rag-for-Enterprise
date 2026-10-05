@@ -78,7 +78,7 @@ const Sidebar = ({
       initial={{ x: -20, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="flex flex-col h-full w-64 min-w-[256px] glass-card border-r border-border rounded-none border-t-0 border-b-0 border-l-0"
+      className="querya-sidebar flex flex-col h-full w-64 min-w-[256px] glass-card border-r border-border rounded-none border-t-0 border-b-0 border-l-0"
     >
       <div className="p-5 border-b border-border">
         <button
@@ -90,7 +90,7 @@ const Sidebar = ({
         </button>
 
         <div className="flex items-center gap-2.5 mb-1">
-          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+          <div className="querya-brand-gradient w-8 h-8 rounded-xl flex items-center justify-center">
             <Sparkles className="w-4 h-4 text-white" />
           </div>
           <div>

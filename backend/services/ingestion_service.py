@@ -360,7 +360,10 @@ def load_file(
     content_hash: str | None = None,
 ) -> list[Document]:
     """Load one file through the dispatcher and normalize its metadata."""
+    from backend.services.evaluation_service import raise_if_evaluation_artifact
+
     file = Path(file)
+    raise_if_evaluation_artifact(file)
     documents = _load_documents(file, base_dir)
     return [
         _merge_metadata(
@@ -390,7 +393,7 @@ def load_files(
                 load_file(file, base_dir=base_dir, workspace=workspace, content_hash=content_hash)
             )
         except Exception as exc:  # one bad file must not abort the batch
-            logger.warning("ingestion_file_failed", extra={"filename": str(file), "error": str(exc)})
+            logger.warning("ingestion_file_failed", extra={"file_path": str(file), "error": str(exc)})
     return documents
 
 

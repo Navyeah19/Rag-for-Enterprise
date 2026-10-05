@@ -55,7 +55,7 @@ const Header = ({ workspace, onBack }) => {
       initial={{ y: -10, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.3 }}
-      className="flex items-center justify-between px-6 py-3 glass-card rounded-none border-x-0 border-t-0"
+      className="querya-topbar flex items-center justify-between px-6 py-3 glass-card rounded-none border-x-0 border-t-0"
     >
       <div className="flex items-center gap-3">
         <button
@@ -107,7 +107,7 @@ const Header = ({ workspace, onBack }) => {
 
         {user && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.04] border border-border">
-            <div className="flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-br from-primary to-secondary">
+            <div className="querya-brand-gradient flex items-center justify-center w-6 h-6 rounded-full">
               <span className="text-[10px] font-bold text-white">
                 {(user.name || user.email || '?').charAt(0).toUpperCase()}
               </span>

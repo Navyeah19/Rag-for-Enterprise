@@ -1,2 +1,12 @@
-.env 
-venv/ 
+.env
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+*.db
+*.db-shm
+*.db-wal
+models/
+backend/models/tmp/ 

@@ -5,7 +5,6 @@ import logging
 import re
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 from threading import RLock
 from typing import Any
 
@@ -14,8 +13,10 @@ from rank_bm25 import BM25Okapi
 from backend.config import settings
 from backend.services.cache_service import BM25CorpusCache
 from backend.services.embedding_service import generate_embeddings
+from backend.services.evaluation_timing import copy_timing_context, timing_span, timed_stage
 from backend.services.pinecone_service import search_chunks
 from backend.services.query_requirements import RetrievalRequirement
+from backend.services.query_intent import broad_context_limit, classify_query_intent
 from backend.services.structured_query_detector import detect_structured_intent
 from backend.services.structured_joins import join_table, render_join_block, render_join_table
 from backend.services.retrieval_models import (
@@ -28,6 +29,14 @@ from backend.services.retrieval_models import (
 )
 
 logger = logging.getLogger(__name__)
+_RERANKER_LOCK = RLock()
+_RERANKER_INSTANCE = None
+
+
+def _create_reranker():
+    from sentence_transformers import CrossEncoder
+
+    return CrossEncoder(settings.reranker_model)
 
 
 def _tokenize(text: str) -> list[str]:
@@ -47,11 +56,15 @@ class HybridSearchService:
         self._lock = RLock()
 
     @staticmethod
-    @lru_cache(maxsize=1)
     def _reranker():
-        from sentence_transformers import CrossEncoder
-
-        return CrossEncoder(settings.reranker_model)
+        global _RERANKER_INSTANCE
+        if _RERANKER_INSTANCE is not None:
+            return _RERANKER_INSTANCE
+        with _RERANKER_LOCK:
+            if _RERANKER_INSTANCE is not None:
+                return _RERANKER_INSTANCE
+            _RERANKER_INSTANCE = _create_reranker()
+            return _RERANKER_INSTANCE
 
     def _rerank(
         self,
@@ -59,15 +72,51 @@ class HybridSearchService:
         chunks: list[RetrievedChunk],
         top_k: int | None = None,
         visual_floor: float | None = None,
+        candidate_limit: int | None = None,
+        force_cross_encoder: bool = False,
     ) -> list[RetrievedChunk]:
         if not chunks:
             return []
-        top_k = settings.rerank_top_k if top_k is None else top_k
+        effective_top_k = settings.rerank_top_k if top_k is None else top_k
+
+        # 1. Configurable reranking bypass: if disabled, rank by existing semantic/RRF score
+        if not settings.reranking_enabled:
+            for chunk in chunks:
+                if chunk.rerank_score is None:
+                    chunk.rerank_score = chunk.semantic_score if chunk.semantic_score is not None else chunk.rrf_score
+            chunks.sort(key=lambda chunk: chunk.rerank_score or float("-inf"), reverse=True)
+            output = chunks[:effective_top_k]
+            self._log_chunks("reranking_bypassed", output, "hybrid")
+            return output
+
+        # 2. High-confidence skip: if top candidate has overwhelming semantic confidence, skip CrossEncoder
+        first_sem = chunks[0].semantic_score
+        if (
+            not force_cross_encoder
+            and len(chunks) > 0
+            and first_sem is not None
+            and first_sem >= settings.rerank_skip_confidence_threshold
+        ):
+            for chunk in chunks:
+                if chunk.rerank_score is None:
+                    chunk.rerank_score = chunk.semantic_score if chunk.semantic_score is not None else chunk.rrf_score
+            chunks.sort(key=lambda chunk: chunk.rerank_score or float("-inf"), reverse=True)
+            output = chunks[:effective_top_k]
+            self._log_chunks("reranking_skipped_high_confidence", output, "hybrid")
+            return output
+
+        # 3. Candidate Pruning: score only the top N candidates with CrossEncoder
+        effective_candidate_limit = max(
+            effective_top_k,
+            candidate_limit if candidate_limit is not None else settings.rerank_candidate_limit,
+        )
+        candidates_to_score = chunks[:effective_candidate_limit]
+        remaining_chunks = chunks[effective_candidate_limit:]
 
         # Deduplicate candidate texts to avoid redundant CrossEncoder inference
         unique_texts: list[str] = []
         text_to_idx: dict[str, int] = {}
-        for chunk in chunks:
+        for chunk in candidates_to_score:
             t = chunk.text or ""
             if t not in text_to_idx:
                 text_to_idx[t] = len(unique_texts)
@@ -75,22 +124,28 @@ class HybridSearchService:
 
         if unique_texts:
             pairs = [(query, t) for t in unique_texts]
-            unique_scores = self._reranker().predict(pairs)
-            for chunk in chunks:
+            with timing_span("cross_encoder_time"):
+                unique_scores = self._reranker().predict(pairs)
+            for chunk in candidates_to_score:
                 idx = text_to_idx[chunk.text or ""]
                 chunk.rerank_score = float(unique_scores[idx])
         else:
-            for chunk in chunks:
+            for chunk in candidates_to_score:
                 chunk.rerank_score = 0.0
 
-        chunks.sort(key=lambda chunk: chunk.rerank_score or float("-inf"), reverse=True)
-        output = chunks[:top_k]
+        for chunk in remaining_chunks:
+            if chunk.rerank_score is None:
+                chunk.rerank_score = chunk.semantic_score if chunk.semantic_score is not None else chunk.rrf_score
+
+        candidates_to_score.sort(key=lambda chunk: chunk.rerank_score or float("-inf"), reverse=True)
+        chunks = candidates_to_score + remaining_chunks
+        output = chunks[:effective_top_k]
+
         # Rows a table-level query expanded (and their schema anchor) are kept
-        # as a unit so the answer is not truncated at the top-k boundary. They
-        # still carry genuine CrossEncoder scores from the predict above.
+        # as a unit so the answer is not truncated at the top-k boundary.
         extra = [
             chunk
-            for chunk in chunks[settings.rerank_top_k:]
+            for chunk in chunks[effective_top_k:]
             if getattr(chunk, "_expanded_table", None) is not None
         ]
         # Visual questions ("where is X located?", "what does the floor plan
@@ -100,7 +155,7 @@ class HybridSearchService:
         if visual_floor is not None:
             extra.extend(
                 chunk
-                for chunk in chunks[settings.rerank_top_k:]
+                for chunk in chunks[effective_top_k:]
                 if self._is_visual_chunk(chunk)
                 and (chunk.semantic_score or 0.0) >= visual_floor
             )
@@ -114,6 +169,7 @@ class HybridSearchService:
             output = output + extra
         self._log_chunks("cross_encoder_reranking", output, "hybrid")
         return output
+
 
     def index_chunks(self, collection_id: str, chunks: list[dict[str, Any]]) -> None:
         records = [RetrievedChunk.from_chunk(chunk).to_cache_record() for chunk in chunks]
@@ -150,6 +206,7 @@ class HybridSearchService:
         values = {"filename": chunk.filename, "path": chunk.path, **chunk.metadata}
         return all(values.get(key) == expected for key, expected in metadata_filter.items())
 
+    @timed_stage("bm25_time")
     def _keyword_search(
         self,
         query: str,
@@ -303,25 +360,53 @@ class HybridSearchService:
             "embedded_image_metadata",
         )
 
+    @staticmethod
+    def _is_near_duplicate(candidate_text: str, seen_texts: list[str], threshold: float) -> bool:
+        """Detect near-duplicate or heavily overlapping chunk text from the same document."""
+        cand_tokens = set(re.findall(r"\w+", candidate_text.lower()))
+        if not cand_tokens:
+            return False
+        cand_len = len(candidate_text)
+        for prev in seen_texts:
+            prev_len = len(prev)
+            if cand_len > 0 and prev_len > 0:
+                if candidate_text.lower() in prev.lower() or prev.lower() in candidate_text.lower():
+                    if min(cand_len, prev_len) / max(cand_len, prev_len) >= 0.70:
+                        return True
+            prev_tokens = set(re.findall(r"\w+", prev.lower()))
+            if not prev_tokens:
+                continue
+            intersection = len(cand_tokens & prev_tokens)
+            union = len(cand_tokens | prev_tokens)
+            if union > 0 and (intersection / union) >= threshold:
+                return True
+        return False
+
+    @timed_stage("context_preparation_time")
     def _build_context(
         self,
         chunks: list[RetrievedChunk],
         *,
         guarantee_visual: bool = False,
+        query: str = "",
     ) -> RetrievalResult:
         budget = settings.context_character_limit
-        max_chunks = settings.context_max_chunks
+        intent = classify_query_intent(query) if query else None
+        max_chunks = (
+            8 if intent and intent.kind == "summary"
+            else broad_context_limit(query, settings.context_max_chunks) if query
+            else settings.context_max_chunks
+        )
         selected: list[RetrievedChunk] = []
         citations: list[str] = []
         citation_details: list[dict[str, Any]] = []
         citation_detail_keys: set[tuple[str, str | None]] = set()
         seen_ids: set[str] = set()
-        seen_text: set[str] = set()
+        seen_texts_by_file: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
         total_characters = 0
         visual_admitted = False
         for chunk in chunks:
-            normalized_text = " ".join(chunk.text.split()).lower()
-            if chunk.id in seen_ids or normalized_text in seen_text:
+            if chunk.id in seen_ids:
                 continue
             is_visual = self._is_visual_chunk(chunk)
             is_structured = (
@@ -329,6 +414,25 @@ class HybridSearchService:
                 or chunk.metadata.get("doc_type") in ("table_join", "table_count", "table_sum", "table_row", "table_schema")
                 or getattr(chunk, "_expanded_table", None) is not None
             )
+            # Deduplicate overlapping / near-duplicate chunks from the same document
+            doc_key = (chunk.filename or "unknown").lower()
+            section_value = (
+                chunk.section
+                or chunk.metadata.get("section")
+                or chunk.metadata.get("section_title")
+                or chunk.page
+                or chunk.metadata.get("page")
+                or chunk.page_index
+            )
+            section_key = str(section_value).strip().casefold() if section_value else None
+            if not is_structured and not is_visual:
+                comparable_texts = [
+                    previous_text
+                    for previous_text, previous_section in seen_texts_by_file[doc_key]
+                    if not (section_key and previous_section and section_key != previous_section)
+                ]
+                if self._is_near_duplicate(chunk.text, comparable_texts, settings.dedup_similarity_threshold):
+                    continue
             if is_visual and not visual_admitted and guarantee_visual:
                 # A visual question must not lose its image evidence to the
                 # context or chunk budget: admit the first visual chunk even
@@ -346,7 +450,7 @@ class HybridSearchService:
                     continue
                 selected.append(chunk)
             seen_ids.add(chunk.id)
-            seen_text.add(normalized_text)
+            seen_texts_by_file[doc_key].append((chunk.text, section_key))
             total_characters += len(chunk.text)
             document_name = re.split(r"[/\\]", chunk.filename)[-1]
             if document_name not in citations:
@@ -358,9 +462,25 @@ class HybridSearchService:
                 citation_detail_keys.add(detail_key)
                 citation_details.append(detail)
         self._log_chunks("final_selected_chunks", selected, "hybrid")
+        context = build_source_aware_context(selected)
+        intent = classify_query_intent(query)
+        logger.info(
+            "retrieval_context_built",
+            extra={
+                "intent": intent.kind,
+                "intent_domain": intent.domain,
+                "broad_query": intent.broad,
+                "selected_chunk_count": len(selected),
+                "configured_context_chunk_limit": settings.context_max_chunks,
+                "effective_context_chunk_limit": max_chunks,
+                "context_character_limit": budget,
+                "context_characters": len(context),
+                "distinct_source_count": len({chunk.filename for chunk in selected}),
+            },
+        )
         return RetrievalResult(
             chunks=selected,
-            context=build_source_aware_context(selected),
+            context=context,
             citations=citations,
             citation_details=citation_details,
         )
@@ -517,6 +637,7 @@ class HybridSearchService:
             notes.append(note)
         return notes
 
+    @timed_stage("hybrid_retrieval_time")
     def _retrieve_ranked(
         self,
         query: str,
@@ -535,31 +656,89 @@ class HybridSearchService:
         ``visual_floor`` keeps image evidence whose semantic score clears the
         floor even when the CrossEncoder ranks it below the top-k boundary.
         """
+        timeout = settings.retrieval_timeout_seconds
+        semantic: list[RetrievedChunk] = []
+        keyword: list[RetrievedChunk] = []
+
         if use_semantic:
             with ThreadPoolExecutor(max_workers=2) as executor:
+                semantic_context = copy_timing_context()
+                keyword_context = copy_timing_context()
                 fut_semantic = executor.submit(
+                    semantic_context.run,
                     self._semantic_search, query, metadata_filter, semantic_namespace, collection_id
                 )
                 fut_keyword = executor.submit(
+                    keyword_context.run,
                     self._keyword_search, query, collection_id, metadata_filter
                 )
-                semantic = fut_semantic.result()
-                keyword = fut_keyword.result()
+                try:
+                    semantic = fut_semantic.result(timeout=timeout)
+                except Exception as exc:
+                    logger.warning("semantic_search_failed_graceful_fallback", extra={"error": str(exc), "query": query})
+                    semantic = []
+
+                try:
+                    keyword = fut_keyword.result(timeout=timeout)
+                except Exception as exc:
+                    logger.warning("keyword_search_failed_graceful_fallback", extra={"error": str(exc), "query": query})
+                    keyword = []
         else:
-            semantic = []
-            keyword = self._keyword_search(query, collection_id, metadata_filter)
+            try:
+                keyword = self._keyword_search(query, collection_id, metadata_filter)
+            except Exception as exc:
+                logger.warning("keyword_search_failed_graceful_fallback", extra={"error": str(exc), "query": query})
+                keyword = []
 
         fused = self._rrf(semantic, keyword)
         expanded = self._expand_table_candidates(fused, collection_id, metadata_filter)
-        if rerank_top_k is not None:
-            reranked = self._rerank(
-                query,
-                expanded,
-                top_k=rerank_top_k,
-                visual_floor=visual_floor,
-            )
-        else:
-            reranked = self._rerank(query, expanded, visual_floor=visual_floor)
+        intent = classify_query_intent(query)
+        widen_retrieval = intent.broad or intent.kind in {"cross_document", "comparison", "summary"}
+        candidate_limit = (
+            min(settings.fusion_candidate_limit, max(settings.rerank_candidate_limit, 15))
+            if widen_retrieval
+            else None
+        )
+        force_cross_encoder = widen_retrieval
+        effective_top_k = rerank_top_k
+        if intent.kind == "summary" and effective_top_k is None:
+            effective_top_k = min(12, max(settings.rerank_top_k, 8))
+        with timing_span("reranking_time"):
+            if effective_top_k is not None:
+                reranked = self._rerank(
+                    query,
+                    expanded,
+                    top_k=effective_top_k,
+                    visual_floor=visual_floor,
+                    candidate_limit=candidate_limit,
+                    force_cross_encoder=force_cross_encoder,
+                )
+            else:
+                reranked = self._rerank(
+                    query,
+                    expanded,
+                    visual_floor=visual_floor,
+                    candidate_limit=candidate_limit,
+                    force_cross_encoder=force_cross_encoder,
+                )
+        logger.info(
+            "rerank_configuration",
+            extra={
+                "intent": intent.kind,
+                "intent_domain": intent.domain,
+                "candidate_pool_count": len(expanded),
+                "configured_candidate_limit": settings.rerank_candidate_limit,
+                "effective_candidate_limit": (
+                    min(len(expanded), candidate_limit)
+                    if candidate_limit is not None
+                    else min(len(expanded), max(settings.rerank_top_k if rerank_top_k is None else rerank_top_k, settings.rerank_candidate_limit))
+                ),
+                "configured_rerank_top_k": settings.rerank_top_k,
+                "effective_rerank_top_k": rerank_top_k or settings.rerank_top_k,
+                "force_cross_encoder": force_cross_encoder,
+                "result_count": len(reranked),
+            },
+        )
         ranked = self._table_boost(reranked)
         return self._order_table_content_first(ranked)
 
@@ -571,12 +750,28 @@ class HybridSearchService:
         use_semantic: bool = True,
         semantic_namespace: str | None = None,
         requirements: list[RetrievalRequirement] | None = None,
+        allow_auto_filter: bool = True,
     ) -> RetrievalResult:
+        from backend.services.query_intent import retrieval_query as strip_length_request
+        original_query = query
+        search_query = strip_length_request(query)
+
+        # Automatic metadata filter detection if no filter was explicitly provided
+        from backend.services.metadata_filter import extract_metadata_filter
+
+        effective_filter = metadata_filter
+        auto_filtered = False
+        if effective_filter is None and allow_auto_filter and collection_id == "enterprise":
+            detected_filter = extract_metadata_filter(search_query)
+            if detected_filter:
+                effective_filter = detected_filter
+                auto_filtered = True
+
         # Visual routes protect their image evidence from the rerank and
         # context budgets regardless of whether requirements were supplied.
         from backend.services.query_routing import classify_query
 
-        route = classify_query(query)
+        route = classify_query(search_query)
         visual_route = route != "text_only"
         visual_floor = settings.requirement_visual_semantic_floor if visual_route else None
         guarantee_visual = visual_route or any(
@@ -585,19 +780,19 @@ class HybridSearchService:
 
         if not requirements:
             ranked = self._retrieve_ranked(
-                query,
+                search_query,
                 collection_id,
-                metadata_filter,
+                effective_filter,
                 use_semantic,
                 semantic_namespace,
                 visual_floor=visual_floor,
             )
             notes = self._count_notes_for(ranked, collection_id)
-            result = self._build_context(notes + ranked, guarantee_visual=guarantee_visual)
+            result = self._build_context(notes + ranked, guarantee_visual=guarantee_visual, query=original_query)
         else:
             # Pre-generate embeddings for query and all requirements in one batched call
             if use_semantic:
-                all_req_texts = [query] + [req.text for req in requirements if req.text]
+                all_req_texts = [search_query] + [req.text for req in requirements if req.text]
                 generate_embeddings(all_req_texts)
 
             # The global top-k is always preserved; requirement passes only ADD
@@ -605,19 +800,22 @@ class HybridSearchService:
             # "projects") can be a weak signal on its own, so it augments rather
             # than replaces the standard retrieval.
             merged = self._retrieve_ranked(
-                query,
+                search_query,
                 collection_id,
-                metadata_filter,
+                effective_filter,
                 use_semantic,
                 semantic_namespace,
                 visual_floor=visual_floor,
             )
             seen_ids = {chunk.id for chunk in merged}
+            base_ranked = list(merged)
+            requirement_groups: list[list[RetrievedChunk]] = []
+            requirement_source_files: set[str] = set()
             for req in requirements:
                 ranked = self._retrieve_ranked(
                     req.text,
                     collection_id,
-                    metadata_filter,
+                    effective_filter,
                     use_semantic,
                     semantic_namespace,
                     rerank_top_k=settings.requirement_retrieval_k,
@@ -625,6 +823,11 @@ class HybridSearchService:
                     # every requirement pass, not just the explicitly-visual one.
                     visual_floor=visual_floor if (req.visual or visual_route) else None,
                 )
+                requirement_source_files.update(
+                    chunk.filename for chunk in ranked
+                    if chunk.filename and chunk.filename != "Unknown"
+                )
+                group: list[RetrievedChunk] = []
                 for chunk in ranked:
                     if chunk.id in seen_ids:
                         continue
@@ -633,21 +836,86 @@ class HybridSearchService:
                     # source-aware context construction can show which requirement
                     # pass surfaced the evidence. This never re-ranks anything.
                     chunk.metadata.setdefault("requirement", req.key)
-                    merged.append(chunk)
+                    group.append(chunk)
+                if group:
+                    requirement_groups.append(group)
+
+            intent = classify_query_intent(original_query)
+            widen_retrieval = intent.broad or intent.kind in {"cross_document", "comparison"}
+            if widen_retrieval and requirement_groups:
+                # Reserve opportunities for requirement-specific evidence among
+                # the global hits. Otherwise the global top-k can consume the
+                # entire context budget before supplemental sections are seen.
+                interleaved: list[RetrievedChunk] = []
+                max_positions = max(
+                    len(base_ranked),
+                    *(len(group) for group in requirement_groups),
+                )
+                for position in range(max_positions):
+                    if position < len(base_ranked):
+                        interleaved.append(base_ranked[position])
+                    for group in requirement_groups:
+                        if position < len(group):
+                            interleaved.append(group[position])
+                merged = interleaved
+            else:
+                merged = base_ranked + [chunk for group in requirement_groups for chunk in group]
+            if intent.kind == "summary" and collection_id == "enterprise":
+                # For an explicitly named source, expand to that document's
+                # indexed sections, rerank them, then order by section diversity.
+                named_files = requirement_source_files
+                if named_files:
+                    loaded = self._get_bm25(collection_id)
+                    corpus = loaded[0] if loaded else []
+                    document_chunks = [chunk for chunk in corpus if chunk.filename in named_files]
+                    if document_chunks:
+                        rescored = self._rerank(
+                            search_query, document_chunks, top_k=min(24, len(document_chunks)),
+                            candidate_limit=min(40, len(document_chunks)), force_cross_encoder=True,
+                        )
+                        by_section: dict[str, list[RetrievedChunk]] = {}
+                        for chunk in rescored:
+                            section = chunk.section or chunk.metadata.get("section") or chunk.metadata.get("section_title")
+                            if not section:
+                                page = chunk.page or chunk.metadata.get("page") or chunk.page_index
+                                section = f"page:{page}" if page is not None else f"chunk:{chunk.chunk_index or chunk.id}"
+                            by_section.setdefault(str(section), []).append(chunk)
+                        diverse: list[RetrievedChunk] = []
+                        while by_section:
+                            empty = []
+                            for section, items in by_section.items():
+                                diverse.append(items.pop(0))
+                                if not items:
+                                    empty.append(section)
+                            for section in empty:
+                                del by_section[section]
+                        merged = diverse
             notes = self._count_notes_for(merged, collection_id)
-            result = self._build_context(notes + merged, guarantee_visual=guarantee_visual)
+            result = self._build_context(notes + merged, guarantee_visual=guarantee_visual, query=original_query)
 
         # A question that asks for ALL members of a project must not be answered
         # from a semantic top-k sample: the complete authoritative record set is
         # re-derived from the persisted structured tables by exact fields/IDs.
-        membership_result = self._complete_membership_retrieval(query, result, collection_id)
+        membership_result = self._complete_membership_retrieval(original_query, result, collection_id)
         if membership_result is not result:
             return membership_result
         # A question that enumerates, aggregates, or filters table records must
         # likewise not be answered from a semantic top-k sample. This pass is a
         # no-op unless the query is flagged structured *and* the corpus holds a
         # matching table, so normal Top-K retrieval is never modified.
-        return self._complete_structured_retrieval(query, result, collection_id, metadata_filter)
+        final_result = self._complete_structured_retrieval(original_query, result, collection_id, effective_filter)
+        if auto_filtered and len(final_result.chunks) < 2:
+            logger.info("metadata_filter_insufficient_fallback_unfiltered", extra={"query": query, "filter": effective_filter})
+            return self.retrieve(
+                original_query,
+                collection_id=collection_id,
+                metadata_filter=None,
+                use_semantic=use_semantic,
+                semantic_namespace=semantic_namespace,
+                requirements=requirements,
+                allow_auto_filter=False,
+            )
+        return final_result
 
     def _complete_membership_retrieval(
         self,
@@ -677,6 +945,7 @@ class HybridSearchService:
         grounded.context = join_grounded_context(grounding, grounded)
         return grounded
 
+    @timed_stage("structured_retrieval_time")
     def _complete_structured_retrieval(
         self,
         query: str,
@@ -710,6 +979,19 @@ class HybridSearchService:
         if not targets:
             return result
 
+        # Extract project name from query for filtering (e.g., "Project Apollo" -> "Apollo")
+        project_filter = None
+        if intent.operation == "list" and any(hint in intent.hints for hint in ("who_verb_prep", "who_is_on")):
+            # Try to extract project name from query
+            import re
+            # Match patterns like "Project X", "the X project", "X project"
+            project_match = re.search(r'\b(?:the\s+)?(?:project\s+)?([A-Z][A-Za-z\s]+?)\s*(?:project)?\b(?:\s+(?:team|members|roster|allocation|allocations|employees))?', query, re.IGNORECASE)
+            if project_match:
+                project_filter = project_match.group(1).strip()
+                # If they said "Project X", extract just "X"
+                if project_filter.lower().startswith("project "):
+                    project_filter = project_filter[8:].strip()
+
         schema_chunks = self._schema_chunks(collection_id)
         existing_ids = {chunk.id for chunk in result.chunks}
         notes: list[RetrievedChunk] = []
@@ -725,11 +1007,33 @@ class HybridSearchService:
                 anchor.metadata["requirement"] = "structured"
                 existing_ids.add(anchor.id)
                 extra.append(anchor)
+            
+            # Filter rows by project name if specified in query
             rows = [
                 entry
                 for entry in table["rows"]
                 if self._entry_matches_filter(entry, metadata_filter)
             ]
+            
+            # Additional project name filtering
+            if project_filter:
+                project_filter_norm = _norm_structured(project_filter)
+                filtered_rows = []
+                for entry in rows:
+                    values = entry.get("values", {})
+                    project_name = values.get("projectname", "")
+                    project_id = values.get("projectid", "")
+                    # Check if project name or ID matches the filter
+                    if (project_filter_norm in _norm_structured(project_name) or 
+                        project_filter_norm in _norm_structured(project_id) or
+                        _norm_structured(project_name) in project_filter_norm):
+                        filtered_rows.append(entry)
+                rows = filtered_rows
+            
+            # If no rows match the project filter, return empty result (will trigger "not found")
+            if project_filter and not rows:
+                return RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
+            
             note = self._structured_aggregate_note(intent.operation, sid, table, anchor, rows, query)
             if note is not None:
                 notes.append(note)
@@ -755,6 +1059,30 @@ class HybridSearchService:
             join = join_table(tables, sid)
             if not join.keys:
                 continue
+            
+            # Filter join records by project name if specified
+            if project_filter:
+                project_filter_norm = _norm_structured(project_filter)
+                from backend.services.structured_joins import JoinResult, RelatedRecord
+                filtered_records = []
+                for record in join.records:
+                    # Check if base record matches project filter
+                    base_project = record.base.values.get("projectname", "")
+                    base_project_id = record.base.values.get("projectid", "")
+                    if (project_filter_norm in _norm_structured(base_project) or 
+                        project_filter_norm in _norm_structured(base_project_id) or
+                        _norm_structured(base_project) in project_filter_norm):
+                        filtered_records.append(record)
+                # Create new JoinResult with filtered records
+                join = JoinResult(
+                    base_sid=join.base_sid,
+                    keys=join.keys,
+                    records=filtered_records,
+                    related_headers=join.related_headers,
+                )
+                if not join.records:
+                    continue
+            
             block = render_join_block(join)
             if not block:
                 continue
@@ -817,7 +1145,7 @@ class HybridSearchService:
                 "row_count": len(extra),
             },
         )
-        return self._build_context(notes + kept + extra, guarantee_visual=False)
+        return self._build_context(notes + kept + extra, guarantee_visual=False, query=query)
 
     @staticmethod
     def _structured_targets(
@@ -835,6 +1163,21 @@ class HybridSearchService:
         scored: list[tuple[str, int]] = []
         for sid, table in tables.items():
             score = HybridSearchService._table_structured_score(query_tokens, table)
+            
+            # Boost score for membership queries ("who works on") to prefer allocation tables
+            # over incident logs or other tables that happen to have "project" columns
+            if intent.operation == "list" and any(hint in intent.hints for hint in ("who_verb_prep", "who_is_on")):
+                headers = {_norm_structured(h) for h in table.get("headers", [])}
+                # Prefer tables with both employee and project references (allocation tables)
+                has_employee = any(emp in headers for emp in ("employeeid", "employee", "employeename"))
+                has_project_role = any(pr in headers for pr in ("projectrole", "role", "allocation"))
+                has_allocation = any(all in headers for all in ("allocation", "start", "end"))
+                
+                if has_employee and (has_project_role or has_allocation):
+                    score += 5  # Significant boost for allocation/membership tables
+                elif "incident" in _norm_structured(table.get("title", "")) or "incident" in headers:
+                    score -= 2  # Penalize incident logs for membership queries
+            
             if score > 0:
                 scored.append((sid, score))
             elif intent.operation in ("count", "sum") and len(tables) == 1:
@@ -997,6 +1340,14 @@ class HybridSearchService:
                     {
                         "id": chunk.id,
                         "source": chunk.filename,
+                        "page": chunk.page or chunk.metadata.get("page"),
+                        "section": chunk.section or chunk.metadata.get("section") or chunk.metadata.get("section_title"),
+                        "chunk_index": chunk.chunk_index or chunk.metadata.get("chunk_index"),
+                        "text_characters": len(chunk.text or ""),
+                        "page": chunk.page or chunk.metadata.get("page"),
+                        "section": chunk.section or chunk.metadata.get("section") or chunk.metadata.get("section_title"),
+                        "chunk_index": chunk.chunk_index or chunk.metadata.get("chunk_index"),
+                        "text_characters": len(chunk.text or ""),
                         "semantic_rank": chunk.semantic_rank,
                         "semantic_score": chunk.semantic_score,
                         "keyword_rank": chunk.keyword_rank,

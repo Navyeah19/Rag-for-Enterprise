@@ -43,7 +43,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
         animate={{ opacity: 1, y: 0 }}
         className="flex gap-3 mb-6"
       >
-        <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center flex-shrink-0">
+        <div className="querya-brand-gradient w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0">
           <Bot className="w-4 h-4 text-white" />
         </div>
         <div className="flex-1 glass-card p-4 max-w-[85%]">
@@ -63,7 +63,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
         className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 ${
           isUser
             ? 'bg-white/10 border border-border'
-            : 'bg-gradient-to-br from-primary to-secondary'
+            : 'querya-brand-gradient'
         }`}
       >
         {isUser ? (
