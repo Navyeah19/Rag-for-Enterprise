@@ -7,6 +7,7 @@ import {
   renameConversation as renameConversationApi,
   searchConversations as searchConversationsApi,
   sendWorkspaceMessage,
+  streamKnowledgeChat,
 } from '../services/api';
 
 const generateTempId = () => `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -180,6 +181,157 @@ export const useChat = (workspace) => {
     [isGenerating, workspace, handleNewChat]
   );
 
+  const handleSendStream = useCallback(
+    async (question, conversationId, metadataFilter = null) => {
+      if (!question.trim() || isGenerating) return;
+
+      let convId = conversationId;
+      if (!convId) {
+        convId = await handleNewChat();
+      }
+
+      abortRef.current = false;
+      setIsGenerating(true);
+      setLoadingStage('Searching the workspace...');
+
+      // Optimistic user bubble for immediate feedback.
+      setActiveConversation((prev) =>
+        prev && prev.id === convId
+          ? { ...prev, messages: [...(prev.messages || []), { id: generateTempId(), role: 'user', content: question, timestamp: new Date().toISOString() }] }
+          : prev
+      );
+
+      // Create empty assistant message for streaming
+      const assistantMessageId = generateTempId();
+      setActiveConversation((prev) =>
+        prev && prev.id === convId
+          ? {
+              ...prev,
+              messages: [
+                ...(prev.messages || []),
+                { id: assistantMessageId, role: 'assistant', content: '', timestamp: new Date().toISOString(), isStreaming: true },
+              ],
+            }
+          : prev
+      );
+
+      let fullAnswer = '';
+      let citations = [];
+      let citationDetails = [];
+      let agentAction = 'agentic_rag';
+
+      try {
+        setLoadingStage('Retrieving sources...');
+        
+        await streamKnowledgeChat(
+          question,
+          metadataFilter,
+          // onChunk
+          (chunk, metadata) => {
+            if (metadata) {
+              // Metadata received (citations, etc.)
+              citations = metadata.citations || [];
+              citationDetails = metadata.citation_details || [];
+              agentAction = metadata.agent_action || 'agentic_rag';
+              setLoadingStage('Generating answer...');
+            } else if (chunk) {
+              // Content chunk received
+              fullAnswer += chunk;
+              setActiveConversation((prev) =>
+                prev && prev.id === convId
+                  ? {
+                      ...prev,
+                      messages: prev.messages.map((msg) =>
+                        msg.id === assistantMessageId
+                          ? { ...msg, content: fullAnswer }
+                          : msg
+                      ),
+                    }
+                  : prev
+              );
+            }
+          },
+          // onError
+          (error) => {
+            if (abortRef.current) return;
+            setActiveConversation((prev) =>
+              prev && prev.id === convId
+                ? {
+                    ...prev,
+                    messages: prev.messages.map((msg) =>
+                      msg.id === assistantMessageId
+                        ? { ...msg, content: `Sorry, something went wrong: ${error.message}`, isError: true, isStreaming: false }
+                        : msg
+                    ),
+                  }
+                : prev
+            );
+          },
+          // onDone
+          (finalData) => {
+            if (abortRef.current) return;
+            
+            // Update final state
+            const finalCitations = finalData.citations || citations;
+            const finalCitationDetails = finalData.citation_details || citationDetails;
+            const finalAgentAction = finalData.agent_action || agentAction;
+            const finalAnswer = finalData.answer || fullAnswer;
+
+            setActiveConversation((prev) =>
+              prev && prev.id === convId
+                ? {
+                    ...prev,
+                    messages: prev.messages.map((msg) =>
+                      msg.id === assistantMessageId
+                        ? {
+                            ...msg,
+                            content: finalAnswer,
+                            citations: finalCitations,
+                            citationDetails: finalCitationDetails,
+                            agentAction: finalAgentAction,
+                            isStreaming: false,
+                          }
+                        : msg
+                    ),
+                  }
+                : prev
+            );
+
+            // Update conversation title if needed
+            if (finalData.question && convId) {
+              setConversations((prev) =>
+                prev.map((c) =>
+                  c.id === convId ? { ...c, title: finalData.question.substring(0, 50) } : c
+                )
+              );
+            }
+          },
+          convId
+        );
+
+      } catch (error) {
+        if (abortRef.current) return;
+        setActiveConversation((prev) =>
+          prev && prev.id === convId
+            ? {
+                ...prev,
+                messages: prev.messages.map((msg) =>
+                  msg.id === assistantMessageId
+                    ? { ...msg, content: `Sorry, something went wrong: ${error.message}`, isError: true, isStreaming: false }
+                    : msg
+                ),
+              }
+            : prev
+        );
+        throw error;
+      } finally {
+        setIsGenerating(false);
+        setLoadingStage('');
+      }
+    },
+    [isGenerating, workspace, handleNewChat]
+  );
+
   const handleRegenerate = useCallback(
     async (conversationId) => {
       const conversation = activeConversationId === conversationId ? activeConversation : null;
@@ -218,6 +370,7 @@ export const useChat = (workspace) => {
     deleteConversation: handleDelete,
     renameConversation: handleRename,
     sendMessage: handleSend,
+    sendMessageStream: handleSendStream,
     regenerateLastResponse: handleRegenerate,
     searchConversations: handleSearch,
     isGenerating,

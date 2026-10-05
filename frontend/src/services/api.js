@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-export const API_URL = import.meta.env.VITE_API_URL;
+export const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
 export const TOKEN_KEY = 'querya.access_token';
 export const REFRESH_KEY = 'querya.refresh_token';
@@ -79,10 +79,27 @@ api.interceptors.response.use(
 
 // ── Authentication ──────────────────────────────────────────────────────────
 
+export const LOGIN_TIMEOUT_MS = 10000;
+
 export const login = async (email, password) => {
-  const { data } = await axios.post(`${API_URL}/auth/login`, { email, password });
-  setAuthTokens(data);
-  return data;
+  try {
+    const { data } = await axios.post(
+      `${API_URL}/auth/login`,
+      { email, password },
+      { timeout: LOGIN_TIMEOUT_MS }
+    );
+    setAuthTokens(data);
+    return data;
+  } catch (error) {
+    if (error.code === 'ECONNABORTED' || error.message?.includes('timeout') || error.message?.includes('timed out')) {
+      throw new Error('Login request timed out. Please check backend connection.');
+    }
+    const message =
+      error.response?.data?.detail ||
+      error.response?.data?.message ||
+      (error.response ? 'Invalid email or password' : 'Unable to reach backend server. Please verify backend is running.');
+    throw new Error(typeof message === 'string' ? message : JSON.stringify(message));
+  }
 };
 
 export const logout = async () => {
@@ -146,6 +163,70 @@ export const sendWorkspaceMessage = async (conversationId, question, workspace) 
     workspace,
   });
   return data;
+};
+
+export const streamKnowledgeChat = async (question, metadataFilter = null, onChunk, onError, onDone, conversationId = null) => {
+  const token = getAccessToken();
+  const headers = {
+    'Content-Type': 'application/json',
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  try {
+    const response = await fetch(`${API_URL}/knowledge/chat/stream`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        question,
+        metadata_filter: metadataFilter,
+        conversation_id: conversationId,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // Keep incomplete line in buffer
+
+      for (const line of lines) {
+        if (line.trim()) {
+          try {
+            const data = JSON.parse(line);
+            if (data.type === 'chunk' && onChunk) {
+              onChunk(data.content);
+            } else if (data.type === 'metadata' && onChunk) {
+              onChunk(null, data); // Metadata as second parameter
+            } else if (data.type === 'done' && onDone) {
+              onDone(data);
+            } else if (data.type === 'error' && onError) {
+              onError(new Error(data.error));
+            } else if (data.type === 'cache_hit' && onDone) {
+              onDone(data);
+            } else if (data.type === 'complete' && onDone) {
+              onDone(data);
+            }
+          } catch (e) {
+            console.error('Error parsing stream line:', e, line);
+          }
+        }
+      }
+    }
+  } catch (error) {
+    if (onError) onError(error);
+  }
 };
 
 // ── Conversation file attachments ───────────────────────────────────────────
@@ -439,6 +520,53 @@ export const purgeExpiredSessions = async () => {
   return data;
 };
 
+// ── Admin: evaluation ────────────────────────────────────────────────────────
+
+export const adminEvaluationSummary = async () => {
+  const { data } = await api.get('/admin/evaluation/summary');
+  return data;
+};
+
+export const adminEvaluationMetrics = async () => {
+  const { data } = await api.get('/admin/evaluation/metrics');
+  return data;
+};
+
+export const adminEvaluationResults = async (limit = 100) => {
+  const { data } = await api.get('/admin/evaluation/results', { params: { limit } });
+  return data;
+};
+
+export const adminStartBenchmark = async () => {
+  const { data } = await api.post('/admin/evaluation/benchmark/start');
+  return data;
+};
+
+export const adminBenchmarkStatus = async (runId) => {
+  const { data } = await api.get(`/admin/evaluation/benchmark/status/${runId}`);
+  return data;
+};
+
+export const adminBenchmarkRuns = async () => {
+  const { data } = await api.get('/admin/evaluation/benchmark/runs');
+  return data;
+};
+
+export const adminBenchmarkResult = async (recordId) => {
+  const { data } = await api.get(`/admin/evaluation/benchmark/result/${recordId}`);
+  return data;
+};
+
+export const getEvaluationDataset = async () => {
+  try {
+    const datasetModule = await import('../data/evaluation_dataset.json');
+    return datasetModule.default || datasetModule;
+  } catch (err) {
+    console.error('Failed to load evaluation dataset:', err);
+    throw new Error('Unable to load evaluation dataset: ' + (err.message || String(err)));
+  }
+};
+
 // ── Email log (manager+) ────────────────────────────────────────────────────
 
 export const getEmailLog = async (limit = 100) => {
@@ -447,3 +575,4 @@ export const getEmailLog = async (limit = 100) => {
 };
 
 export default api;
+

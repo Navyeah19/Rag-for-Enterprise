@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
+import time
+import uuid
 
 from backend.services.agent_service import run_agentic_rag
+from backend.services.evaluation_service import capture_live_evaluation_artifacts, schedule_live_evaluation
 from backend.services.security_service import get_current_user
 
 router = APIRouter(prefix="/agent", tags=["Agentic RAG"])
@@ -28,7 +31,9 @@ def agent_chat(request: AgentChatRequest, user: dict = Depends(get_current_user)
     or "Email today's conversation to HR") — the persisted transcript is
     loaded automatically from ``conversation_id`` when provided.
     """
-    return run_agentic_rag(
+    request_id = uuid.uuid4().hex
+    started = time.perf_counter()
+    result = run_agentic_rag(
         question=request.question,
         session_id=request.session_id,
         conversation_id=request.conversation_id,
@@ -37,3 +42,17 @@ def agent_chat(request: AgentChatRequest, user: dict = Depends(get_current_user)
         conversation=request.conversation,
         use_self_rag=request.use_self_rag,
     )
+    latency_ms = (time.perf_counter() - started) * 1000.0
+    live_artifacts = capture_live_evaluation_artifacts(
+        query=request.question,
+        response=result,
+        response_latency_ms=latency_ms,
+        request_id=request_id,
+        conversation_id=request.conversation_id,
+    )
+    live_eval_future = schedule_live_evaluation(artifact=live_artifacts)
+    return {
+        **result,
+        "request_id": request_id,
+        "live_evaluation_id": getattr(live_eval_future, "live_evaluation_id", None),
+    }

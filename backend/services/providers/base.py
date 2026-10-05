@@ -47,6 +47,10 @@ class LLMProvider(Protocol):
         """Return the model's text completion for ``prompt``."""
         ...
 
+    def generate_text_stream(self, prompt: str):
+        """Generate text with streaming, yielding chunks as they arrive."""
+        ...
+
 
 @runtime_checkable
 class EmbeddingProvider(Protocol):

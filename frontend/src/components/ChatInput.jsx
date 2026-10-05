@@ -110,7 +110,7 @@ const ChatInput = ({
     : null;
 
   return (
-    <div className="p-4 border-t border-border">
+    <div className="querya-chat-dock">
       <div className="flex items-end gap-2 glass-input rounded-card p-2 focus-within:border-primary/40 transition-colors">
         {showAttach && (
           <motion.button

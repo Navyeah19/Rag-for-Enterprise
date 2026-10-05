@@ -3,6 +3,7 @@ import re
 
 from backend.config import settings
 from backend.services.llm_service import LLMError, generate_text
+from backend.services.query_intent import answer_shape_directive, parse_response_length
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +30,10 @@ _SOURCE_AWARE_RULES = """- The context is grouped by source. Every SOURCE block 
 
 def _length_directive(question: str) -> str:
     """Return a prompt directive when the question asks for a target length."""
-    text = (question or "").lower()
-    match = re.search(r"(\d+)\s*(word|sentence|paragraph)s?", text)
-    if not match:
+    length = parse_response_length(question)
+    if not length.words or not length.unit:
         return ""
-    count = int(match.group(1))
-    unit = match.group(2)
+    count, unit = length.words, length.unit
     if unit == "paragraph":
         return (
             f"- The user asked for about {count} paragraph(s). Keep the answer "
@@ -53,22 +52,31 @@ def extract_authoritative_table(context: str) -> str | None:
     if not context or not context.strip():
         return None
     # 1. Match AUTHORITATIVE TABLE marker block
+    # Allow for 1 or more newlines and optional leading whitespace
     table_match = re.search(
-        r"AUTHORITATIVE TABLE[^\n]*\n+(###\s+[^\n]+\n+\|[^\n]+\|\n+\|[-| :]+\|\n+(?:\|[^\n]+\|\n?)+)",
+        r"AUTHORITATIVE TABLE[^\n]*\n+(?:\s*)+(###\s+[^\n]+\n+(?:\s*)+\|[^\n]+\|\n+(?:\s*)+\|[-| :]+\|\n+(?:\s*)+(?:\|[^\n]+\|\n?)+)",
         context,
         re.MULTILINE,
     )
     if table_match:
-        return table_match.group(1).strip()
+        table_text = table_match.group(1).strip()
+        # Normalize: remove leading whitespace from each line
+        lines = table_text.split('\n')
+        normalized_lines = [line.lstrip() for line in lines]
+        return '\n'.join(normalized_lines)
 
-    # 2. Match standalone markdown table with heading
+    # 2. Match standalone markdown table with heading (allow leading whitespace)
     table_match_standalone = re.search(
-        r"(###\s+[^\n]+\n+\|[^\n]+\|\n+\|[-| :]+\|\n+(?:\|[^\n]+\|\n?)+)",
+        r"(?:\s*)+(###\s+[^\n]+\n+(?:\s*)+\|[^\n]+\|\n+(?:\s*)+\|[-| :]+\|\n+(?:\s*)+(?:\|[^\n]+\|\n?)+)",
         context,
         re.MULTILINE,
     )
     if table_match_standalone:
-        return table_match_standalone.group(1).strip()
+        table_text = table_match_standalone.group(1).strip()
+        # Normalize: remove leading whitespace from each line
+        lines = table_text.split('\n')
+        normalized_lines = [line.lstrip() for line in lines]
+        return '\n'.join(normalized_lines)
 
     return None
 
@@ -171,6 +179,11 @@ If the answer is not present, reply exactly:
 "I couldn't find this information in the enterprise knowledge base."
 
 Rules:
+- Answer the exact question using the supplied enterprise context as primary evidence.
+- Include the specific facts that answer it; never substitute a generic description for details present in the evidence.
+- Do not infer facts absent from the context. If the evidence is insufficient, say so.
+- Use citations only for sources represented in the supplied context, and keep each citation attached to the claims it supports.
+- {answer_shape_directive(question)}
 - First, determine what the user is actually asking for: a count, a list of
   items or responsibilities, one or more specific people or entities, a comparison between two
   things, a concise summary, or an explanation of why or how something works.
@@ -179,7 +192,7 @@ Rules:
   * a count -> state the number, at most with one short sentence of context;
   * a structured cross-table question / table data / joined records / team roster / allocations -> ALWAYS use the complete structured retrieval result as the single source of truth and render the verified joined records as a markdown table first with a concise heading before it (e.g. `### [Heading]`). The table column names must be derived dynamically from the actual source schemas (e.g. Employee ID, Employee Name, Project Role, Department, Location, etc., preserving each as a separate column). Include exactly one record per row. Use verified matching keys only. Do not calculate, infer, add, remove, or modify structured records. Format only the verified records provided in STRUCTURED_RESULT. If a value is (unknown), preserve (unknown). Use only the supplied evidence;
   * list and responsibility questions (e.g. responsibilities, duties, functions, roles, key capabilities, or categorized lists) -> produce a concise, structured answer:
-    1. Start with a clear, descriptive heading derived dynamically from the question and context (e.g. `Key Responsibilities of the IT Department` or `### Key Responsibilities of [Department/Role/Entity]`), followed by a blank line;
+    1. Start with a clear heading that names the items the user actually asked for; never reuse an example heading or introduce an entity that the evidence does not identify, followed by a blank line;
     2. Present each distinct responsibility, function, or item as a bold category followed by a colon and exactly one concise explanatory sentence (e.g. `**Category Name**: Explanatory sentence.`);
     3. Keep every entry strictly grounded in the retrieved evidence and do not add unsupported or fabricated information;
     4. Apply this format dynamically to any similar list or responsibility questions without hardcoding headings, categories, or content;
@@ -284,6 +297,11 @@ If the answer is not present, reply exactly:
 "I couldn't find this information in the enterprise knowledge base."
 
 Rules:
+- Answer the exact question using the supplied enterprise context as primary evidence.
+- Include the specific facts that answer it; never substitute a generic description for details present in the evidence.
+- Do not infer facts absent from the context. If the evidence is insufficient, say so.
+- Use citations only for sources represented in the supplied context, and keep each citation attached to the claims it supports.
+- {answer_shape_directive(question)}
 - First, determine what the user is actually asking for: a count, a list of
   items or responsibilities, one or more specific people or entities, a comparison between two
   things, a concise summary, or an explanation of why or how something works.
@@ -292,7 +310,7 @@ Rules:
   * a count -> state the number, at most with one short sentence of context;
   * a structured cross-table question / table data / joined records / team roster / allocations -> ALWAYS use the complete structured retrieval result as the single source of truth and render the verified joined records as a markdown table first with a concise heading before it (e.g. `### [Heading]`). The table column names must be derived dynamically from the actual source schemas (e.g. Employee ID, Employee Name, Project Role, Department, Location, etc., preserving each as a separate column). Include exactly one record per row. Use verified matching keys only. Do not calculate, infer, add, remove, or modify structured records. Format only the verified records provided in STRUCTURED_RESULT. If a value is (unknown), preserve (unknown). Use only the supplied evidence;
   * list and responsibility questions (e.g. responsibilities, duties, functions, roles, key capabilities, or categorized lists) -> produce a concise, structured answer:
-    1. Start with a clear, descriptive heading derived dynamically from the question and context (e.g. `Key Responsibilities of the IT Department` or `### Key Responsibilities of [Department/Role/Entity]`), followed by a blank line;
+    1. Start with a clear heading that names the items the user actually asked for; never reuse an example heading or introduce an entity that the evidence does not identify, followed by a blank line;
     2. Present each distinct responsibility, function, or item as a bold category followed by a colon and exactly one concise explanatory sentence (e.g. `**Category Name**: Explanatory sentence.`);
     3. Keep every entry strictly grounded in the retrieved evidence and do not add unsupported or fabricated information;
     4. Apply this format dynamically to any similar list or responsibility questions without hardcoding headings, categories, or content;

@@ -1,0 +1,60 @@
+# FILE: Software Requirements Specification.docx
+Software Requirements Specification (SRS)
+Project Finance Analytics Dashboard
+Document Control Number: SRS-FIN-2026-01
+Target Release: Q4 2026
+System Classification: Enterprise Financial Reporting & Operations
+1. Executive Summary & Business Intent
+The Project Finance Analytics Dashboard serves as a centralized platform for real-time budget tracking, variance forecasting, invoice reconciliation, and financial scenario simulation across enterprise projects (Project Alpha, Orion, Phoenix, Atlas).
+The platform bridges structured financial data (ERP ledgers, CSVs) and unstructured operational data (scanned invoices, slide decks, policy handbooks), providing project leads and finance executives with a unified single source of truth.
+2. System Functional Requirements
+2.1 Portfolio & Budget Management (FR-01)
+FR-01.1 Real-Time Ledger Tracking: Ingest and display real-time budget utilization, YTD spend, and remaining balance for all active projects.
+FR-01.2 Variance & Alerting Engine: Automatically flag projects exceeding 85% budget utilization or experiencing a burn-rate velocity >15% higher than baseline projection.
+FR-01.3 Baseline Metadata Mapping: Maintain deterministic links between project records and primary metadata:
+Project Alpha: Client = NexaCorp Industries | Baseline Budget = $1,200,000
+Project Orion: Client = Vanguard Tech Solutions | Baseline Budget = $850,000
+Project Phoenix: Client = Aegis Health Group | Baseline Budget = $2,100,000
+Project Atlas: Client = GlobalLogistics Inc | Baseline Budget = $500,000
+2.2 OCR Invoice & Cross-Document Reconciliation (FR-02)
+FR-02.1 Invoice Processing: Asynchronously ingest scanned PDF/PNG invoices via an OCR extraction pipeline.
+FR-02.2 Structured Field Extraction: Extract vendor name, invoice ID, date, associated project, line items, and total amount with  target accuracy.
+FR-02.3 Policy Compliance Audit: Cross-reference extracted invoice items against internal policy rules (e.g., verifying travel expense caps against the $85/day Tier 1 meal allowance in the HR Policy).
+2.3 Interactive Scenario Planning & Forecasting (FR-03)
+FR-03.1 Burn-Rate Simulator: Provide an interactive client-side widget allowing users to manipulate monthly burn-rate multipliers ( to ) and contingency reserves ( to ).
+FR-03.2 Run-Rate Projection: Dynamically re-calculate and plot projected completion cost vs. approved cap over remaining project timelines.
+3. Non-Functional & Technical Requirements
++-------------------------------------------------------------------------------+
+|                      SYSTEM SERVICE LEVEL AGREEMENTS (SLAs)                    |
++--------------------------+----------------------------------------------------+
+| Metric Category          | Target Threshold                                   |
++--------------------------+----------------------------------------------------+
+| Initial Dashboard Load   | < 800 ms (95th percentile)                         |
+| OCR Document Processing  | < 3.5 seconds per single-page invoice image        |
+| Data Synchronization     | Nightly automated batch; < 5 min manual sync trigger|
+| System Uptime            | 99.9% availability during business hours (08:00-20:00)|
++--------------------------+----------------------------------------------------+
+3.1 Security & Access Control (NFR-01)
+Role-Based Access Control (RBAC): Integrate with enterprise SSO (SAML 2.0 / OpenID Connect).
+Finance Executives: Full read/write/export access across all projects.
+Project Leads: Restricted view access strictly to assigned project accounts.
+Data Protection: All financial data encrypted at rest using AES-256 and in transit using TLS 1.3.
+3.2 Auditability & Lineage (NFR-02)
+Maintain an immutable, append-only audit ledger tracking all manual adjustments, policy overrides, and budget line updates with timestamp and user ID.
+4. User Persona & Permission Matrix
+5. Traceability Matrix & Integration Architecture
++---------------------------------------------------------------------------------+
+|                        DATA INTEGRATION TRACEABILITY MAP                        |
++---------------------------------------------------------------------------------+
+| [Source System]            [Ingestion Mechanism]         [Dashboard Output]     |
+| Finance ERP (SAP/CSV)   ─► ETL Pipeline / Postgres    ─► Financial Summary Table|
+| Scanned Invoices (PNG)  ─► Azure OCR / Celery Workers ─► Invoice Audit Drawer  |
+| HR & Policy PDFs        ─► Vector Index (Qdrant RAG)  ─► Policy Compliance Flag |
+| Email Communications    ─► JSON Mail Parser           ─► Project Activity Timeline|
++---------------------------------------------------------------------------------+
+
+## Table 1
+User Persona | Primary Actions | Scope of Visibility
+VP of Finance | Portfolio evaluation, executive PPT exports, budget reallocation approvals. | Global (All Projects & Financial Tiers)
+Project Manager | Invoice upload, expense logging, interactive scenario simulation. | Scoped (Assigned Project Accounts only)
+Compliance Auditor | Policy compliance checks, OCR document verification, audit log review. | Read-Only (Global Invoices & Policy Ledgers)

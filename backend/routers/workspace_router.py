@@ -9,10 +9,13 @@ searches the enterprise index.
 
 from __future__ import annotations
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pathlib import Path
+import time
+import uuid
 
 from backend.config import settings
 from backend.services import defense_service, kb_service
@@ -37,8 +40,10 @@ from backend.services.upload_workspace_service import (
 
 from backend.services.agent_service import run_agentic_rag
 from backend.services.citation_service import get_document_preview_data
+from backend.services.evaluation_service import capture_live_evaluation_artifacts, schedule_live_evaluation
 
 router = APIRouter(prefix="/workspace", tags=["Workspace"])
+logger = logging.getLogger(__name__)
 
 
 class CreateConversationRequest(BaseModel):
@@ -183,6 +188,8 @@ def set_message_feedback(conversation_id: str, message_id: str, request: Feedbac
 
 @router.post("/conversations/{conversation_id}/messages")
 def send_message(conversation_id: str, request: ChatMessageRequest, user: dict = Depends(get_current_user)):
+    request_id = uuid.uuid4().hex
+    request_started = time.perf_counter()
     conversation = storage.get_conversation(conversation_id)
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found")
@@ -264,7 +271,25 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
     )
     record_memory(conversation_id)
 
+    response_latency_ms = (time.perf_counter() - request_started) * 1000.0
+    logger.info(
+        "LIVE_EVAL_CHAT_ROUTE",
+        extra={"request_id": request_id, "conversation_id": conversation_id},
+    )
+    live_artifacts = capture_live_evaluation_artifacts(
+        query=question,
+        response=result,
+        answer=answer,
+        citations=result.get("citations") or [],
+        response_latency_ms=response_latency_ms,
+        request_id=request_id,
+        conversation_id=conversation_id,
+    )
+    live_eval_future = schedule_live_evaluation(artifact=live_artifacts)
+
     return {
+        "request_id": request_id,
+        "live_evaluation_id": getattr(live_eval_future, "live_evaluation_id", None),
         "conversation_id": conversation_id,
         "workspace": result.get("workspace", workspace),
         "user_message": user_message,

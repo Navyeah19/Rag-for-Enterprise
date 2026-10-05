@@ -1,0 +1,197 @@
+# FILE: Project Portfolio.pptx
+
+## Slide 1
+Project Portfolio & Financial Overview
+
+Made with SlideMaker.app
+
+## Slide 2
+Project Portfolio & Financial Overview
+
+This presentation provides a comprehensive overview of Querya Technologies' active projects for 2025-2026, including Project Alpha, Orion, Phoenix, and Atlas. We will explore the financial metrics, project statuses, and technology areas that drive our enterprise initiatives. With a total revised budget of ₹20.70 million and current expenditures of ₹14.575 million, this overview highlights our strategic focus on AI, cloud infrastructure, and enterprise applications, ensuring alignment with business objectives.
+
+Made with SlideMaker.app
+
+## Slide 3
+Portfolio Overview
+
+1
+Active Projects Summary
+
+The portfolio includes four active projects: Alpha, Orion, Phoenix, and Atlas, focusing on AI, cloud infrastructure, and enterprise applications.
+
+2
+Total Budget Overview
+
+The total revised budget for the portfolio stands at ₹20.70 million, reflecting strategic investments in technology and innovation across projects.
+
+3
+Current Expenditure Status
+
+As of now, the total expenditure is ₹14.575 million, indicating a strong utilization rate of 70.41% across all active projects.
+
+4
+Employee Allocation
+
+A total of 50 employees are currently allocated across these projects, ensuring effective resource management and cross-functional collaboration.
+
+Made with SlideMaker.app
+
+## Slide 4
+Portfolio Financial Summary
+
+Project | Approved Budget | Revised Budget | Spent | Remaining | Utilization
+PRJ001 — Alpha | ₹4.80M | ₹5.10M | ₹3.42M | ₹1.68M | 67.06%
+PRJ002 — Orion | ₹6.50M | ₹6.80M | ₹4.76M | ₹2.04M | 70.00%
+PRJ003 — Phoenix | ₹5.20M | ₹5.45M | ₹3.82M | ₹1.64M | 70.00%
+PRJ004 — Atlas | ₹3.20M | ₹3.35M | ₹2.58M | ₹0.77M | 77.01%
+Made with SlideMaker.app
+
+## Slide 5
+Project Alpha Overview
+
+AI Software Development Focus
+
+Project Alpha aims to enhance enterprise capabilities through AI and intelligent software, utilizing technologies like Python, Machine Learning, and NLP for improved information access.
+
+Leadership and Management
+
+Led by Executive Sponsor EMP001 and Engineering Manager EMP011, the project emphasizes cross-functional collaboration to drive innovation and efficiency in software development.
+
+Budget Utilization Metrics
+
+With a revised budget of ₹5.10 million, Project Alpha has spent ₹3.42 million, achieving a utilization rate of 67.06%, ensuring effective resource allocation.
+
+Made with SlideMaker.app
+
+## Slide 6
+Project Orion Overview
+
+Secure Cloud Infrastructure
+
+Project Orion targets the development of a secure and scalable cloud infrastructure, enhancing IT operations and ensuring robust security measures across the enterprise.
+
+Key Technologies Utilized
+
+The project leverages Kubernetes for container orchestration and Cloud Security tools to safeguard data, ensuring compliance and operational efficiency.
+
+Executive Oversight
+
+Led by EMP021, with executive sponsorship from EMP001, Project Orion is strategically aligned with organizational goals for enhanced IT capabilities.
+
+Made with SlideMaker.app
+
+## Slide 7
+Project Portfolio & Financial Overview
+
+ACTIVE PROJECTS OVERVIEW
+
+Querya Technologies is managing four active projects, including Alpha, Orion, Phoenix, and Atlas, with a total revised budget of ₹20.70 million.
+
+FINANCIAL UTILIZATION METRICS
+
+As of now, total expenditure stands at ₹14.575 million, resulting in an overall budget utilization rate of 70.41% across all projects.
+
+CROSS-FUNCTIONAL COLLABORATION
+
+The portfolio involves 50 employee assignments across various departments, ensuring effective collaboration in technology and business functions.
+
+Made with SlideMaker.app
+
+## Slide 8
+Project Atlas Overview
+
+BUSINESS APPLICATION FOCUS
+
+Project Atlas emphasizes developing enterprise applications and improving business systems, enhancing operational efficiency across finance and HR functions.
+
+TECHNOLOGY STACK
+
+Utilizes React and REST APIs for robust application development, ensuring seamless integration and user-friendly interfaces for enterprise users.
+
+LEADERSHIP AND OVERSIGHT
+
+Executive sponsorship by EMP001 ensures strategic alignment, while finance oversight by EMP039 maintains budgetary control and resource allocation.
+
+BUDGET UTILIZATION
+
+Currently at 77.01%, with ₹2.58 million spent, Project Atlas demonstrates effective financial management and resource optimization.
+
+Made with SlideMaker.app
+
+## Slide 9
+Project Financial Overview
+
+Made with SlideMaker.app
+
+## Slide 10
+Technology Landscape Overview
+
+Artificial Intelligence Focus
+
+AI technologies are integral to Projects Alpha and Phoenix, utilizing machine learning and natural language processing to enhance product capabilities and user interaction.
+
+Cloud Computing Integration
+
+Project Orion emphasizes cloud infrastructure, employing Kubernetes and DevOps practices to ensure scalable and secure enterprise operations across the organization.
+
+Enterprise Applications Development
+
+Projects Atlas and Alpha focus on developing enterprise applications, leveraging React and Python for robust user interfaces and seamless business process integration.
+
+Made with SlideMaker.app
+
+## Slide 11
+Cross-Functional Collaboration
+
+1
+
+Departments Involved
+
+Key departments include AI Engineering, Software Engineering, Cloud Engineering, Cyber Security, Finance, Human Resources, and IT Support, ensuring comprehensive project coverage.
+
+2
+
+Enhanced Project Delivery
+
+Cross-functional teams leverage diverse expertise, improving project delivery capabilities and fostering innovation across all active projects, including Alpha and Orion.
+
+3
+
+Effective Collaboration Outcomes
+
+Collaborative efforts lead to improved project outcomes, with a focus on aligning technology capabilities with business objectives, enhancing overall portfolio success.
+
+Made with SlideMaker.app
+
+## Slide 12
+Portfolio Governance & Financial Control
+
+✓
+Project Sponsorship Importance
+
+Effective project sponsorship ensures alignment with strategic goals, facilitating resource allocation and prioritization across the four active projects in the portfolio.
+
+✓
+Budget Approval Process
+
+A structured budget approval process is critical, with revised budgets totaling ₹20.70 million, ensuring financial control and accountability for all projects.
+
+✓
+Risk Management Focus
+
+Risk management is prioritized across projects, with regular assessments to identify potential issues, ensuring timely interventions and maintaining project momentum.
+
+✓
+Regular Status Reporting
+
+Frequent status reporting keeps stakeholders informed, enhancing transparency and enabling proactive decision-making to address challenges in project execution.
+
+Made with SlideMaker.app
+
+## Slide 13
+Key Takeaways
+
+The 2025-2026 project portfolio showcases four active initiatives: Alpha, Orion, Phoenix, and Atlas, with a total revised budget of ₹20.70 million. Key insights include a 70.41% overall budget utilization and significant cross-functional collaboration. Moving forward, prioritizing resource allocation and risk management will be essential for project success and timely delivery. Emphasizing innovation and efficiency will drive Querya Technologies towards achieving its strategic objectives.
+
+Made with SlideMaker.app

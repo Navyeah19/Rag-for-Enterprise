@@ -1,0 +1,564 @@
+# FILE: leave__policy.pdf
+pages=14
+
+## Page 1
+Querya Technologies Pvt. Ltd. 
+Global Leave & Time-Off Policy 
+ 
+Policy ID: HR-POL-2026-LV 
+Version: 2.1 
+Effective Date: 01 January 2026 
+Policy Owner: Human Resources 
+Review Cycle: Annual 
+ 
+1. Purpose 
+This policy defines the leave and time-off rules applicable to employees of Querya 
+Technologies Pvt. Ltd. 
+The policy establishes: 
+• 
+Types of leave 
+• 
+Annual leave entitlement 
+• 
+Sick leave 
+• 
+Personal leave 
+• 
+Parental leave 
+• 
+Bereavement leave 
+• 
+Leave approval procedures 
+• 
+Carry-forward rules 
+• 
+Leave during project assignments 
+• 
+Unplanned absence procedures 
+ 
+2. Scope 
+This policy applies to all active employees of Querya Technologies Pvt. Ltd., regardless of 
+department, designation, project assignment, or office location. 
+Employees are identified by their Employee ID in the Employee Directory. 
+ 
+3. Leave Categories 
+
+
+## Page 2
+Leave Type 
+Annual Entitlement Paid Carry Forward 
+Annual / Earned Leave 24 days 
+Yes Up to 12 days 
+Sick Leave 
+12 days 
+Yes No 
+Casual Leave 
+8 days 
+Yes No 
+Personal Leave 
+5 days 
+Yes No 
+Bereavement Leave 
+5 days 
+Yes No 
+Parental Leave 
+As applicable 
+Yes No 
+ 
+4. Annual / Earned Leave 
+Employees receive 24 days of annual leave per calendar year. 
+Annual leave should normally be requested in advance through the organization's leave 
+management process. 
+Carry Forward 
+Employees may carry forward up to 12 unused annual leave days into the following 
+calendar year. 
+Any balance exceeding the permitted carry-forward limit will expire unless otherwise 
+approved under an applicable exception. 
+ 
+5. Sick Leave 
+Employees are entitled to 12 days of paid sick leave per calendar year. 
+Sick leave may be used for: 
+• 
+Personal illness 
+• 
+Medical appointments 
+• 
+Recovery from illness or injury 
+For extended medical absence, the employee may be required to provide appropriate medical 
+documentation according to HR procedures. 
+Unused sick leave does not carry forward to the next calendar year. 
+ 
+6. Casual Leave 
+Employees may use up to 8 days of casual leave per year for short-term personal 
+requirements. 
+
+
+## Page 3
+Examples include: 
+• 
+Personal appointments 
+• 
+Family responsibilities 
+• 
+Urgent personal matters 
+Employees should notify their reporting manager as early as reasonably possible. 
+ 
+7. Personal Leave 
+Employees are entitled to 5 days of paid personal leave per year. 
+Personal leave is intended for important personal circumstances that do not fall under annual, 
+sick, or other specific leave categories. 
+ 
+8. Bereavement Leave 
+Employees may receive up to 5 paid days of bereavement leave following the death of an 
+immediate family member. 
+Additional leave may be considered by Human Resources depending on the circumstances. 
+ 
+9. Parental Leave 
+Parental leave is available to eligible employees in accordance with applicable company 
+policy and statutory requirements. 
+The duration and eligibility may depend on: 
+• 
+Employee eligibility 
+• 
+Type of parental leave 
+• 
+Applicable law 
+• 
+Employment status 
+Employees should contact Human Resources for the applicable procedure. 
+ 
+10. Leave Request Process 
+Employees should follow this general process: 
+Employee 
+↓ 
+Submit leave request 
+
+
+## Page 4
+↓ 
+Reporting Manager 
+↓ 
+Review request 
+↓ 
+Approve / Reject 
+↓ 
+HR / Leave System 
+↓ 
+Update leave balance 
+Employees should avoid making non-emergency travel or personal commitments based on 
+leave until the request has been approved. 
+ 
+11. Project Assignments and Leave 
+Leave approval should consider active project responsibilities. 
+Employees assigned to projects should ensure that important responsibilities are 
+communicated to their project team before taking planned leave. 
+For critical project activities such as: 
+• 
+Production releases 
+• 
+Security incidents 
+• 
+Major client deliverables 
+• 
+Scheduled deployments 
+• 
+Important project milestones 
+employees may be asked to coordinate coverage with their reporting manager. 
+Project assignments are maintained separately in Employee_Project_Allocation.xlsx. 
+ 
+12. Extended Leave 
+Employees requiring extended absence should contact Human Resources. 
+Extended leave may require additional documentation and approval depending on the nature 
+and duration of the leave. 
+ 
+
+
+## Page 5
+13. Unplanned Absence 
+If an employee is unable to report to work unexpectedly, they should notify their reporting 
+manager as soon as reasonably possible. 
+For prolonged absence, Human Resources may request supporting documentation. 
+ 
+14. Leave During Probation 
+Employees serving a probationary period may have different leave eligibility depending on 
+their employment terms and applicable company policy. 
+Employees should contact Human Resources for clarification regarding their specific 
+eligibility. 
+ 
+15. Public Holidays 
+Company holidays are maintained separately from employee leave balances. 
+Public holidays falling during approved annual leave are handled according to the applicable 
+holiday calendar. 
+ 
+16. Leave Balance 
+Employees can view their available leave balance through the organization's designated HR 
+system. 
+Leave balances should be reviewed periodically to ensure that requests and approvals have 
+been recorded correctly. 
+Discrepancies should be reported to Human Resources. 
+ 
+17. Policy Administration 
+Human Resources is responsible for: 
+• 
+Maintaining this policy 
+• 
+Communicating policy changes 
+• 
+Maintaining leave records 
+• 
+Resolving policy-related questions 
+• 
+Reviewing exceptions 
+• 
+Conducting periodic policy reviews 
+ 
+
+
+## Page 6
+Related Knowledge Sources 
+This policy is intentionally connected to other enterprise knowledge sources: 
+Employee Directory 
+→ Employee ID, department, designation, joining date 
+Employee Project Allocation 
+→ Employee ID, project assignment, allocation, reporting manager 
+HR Employee Handbook 
+→ General employment policies and HR procedures 
+Organization Chart 
+→ Reporting hierarchy 
+This document does not duplicate employee records. The Employee ID acts as the common 
+reference when information from multiple sources needs to be combined. 
+ 
+ 
+CORP GLOBAL LEAVE & TIME-OFF POLICY  
+Document Control Number: HR-POL-2026-LV  
+Effective Date: January 1, 2026  
+Applicability: All Full-Time, Part-Time, and Fixed-Term Employees  
+Policy Owner: Global Human Resources & People Operations  
+EXECUTIVE SUMMARY & PURPOSE  
+At Enterprise Corp, we recognize that sustained high performance, creativity, and operational 
+excellence depend heavily on the physical, mental, and emotional well-being of our workforce. We 
+believe that taking dedicated time away from work is essential for rest, personal development, family 
+life, and health management.  
+This comprehensive Leave Policy establishes a transparent, equitable, and standardized framework 
+governing all categories of time off. The objective is to provide maximum flexibility and support for 
+employees while ensuring that enterprise operations, project deliverables, and client commitments 
+remain seamless and uninterrupted.  
+1. GENERAL PRINCIPLES & GOVERNANCE  
+1.1 Scope and Eligibility  
+Unless explicitly stated otherwise in local labor addenda or individual employment agreements, this 
+policy applies to all full-time and eligible part-time employees globally. Temporary workers, 
+independent contractors, and external consultants are governed by their respective service contracts 
+and are not eligible for paid leave under this policy.  
+
+
+## Page 7
+1.2 Administrative System of Record  
+All leave requests, balance tracking, accruals, medical certifications, and approvals must be formally 
+recorded through the Enterprise HR Portal (Workday). Verbal requests, informal Slack/Teams 
+messages, or email agreements are not recognized as official leave bookings and will be treated as 
+unauthorized absences if not logged in the system.  
+1.3 Abuse of Leave Policy  
+Paid leave benefits are provided in good faith. Misrepresenting reasons for time off, falsifying medical 
+documentation, or taking unauthorized leave may result in disciplinary action up to and including 
+immediate termination of employment.  
+2. PAID TIME OFF (PTO) / ANNUAL LEAVE  
+Paid Time Off (PTO) combines traditional vacation and personal days into a flexible pool that 
+employees can use for rest, relaxation, family activities, or personal errands.  
++----------------------------------------------------------------------------------------+  
+|                            ANNUAL PTO ACCRUAL SCHEDULE                                 |  
++--------------------------+-----------------------+--------------------+----------------+  
+| Tenure Tier              | Annual Allocation     | Bi-Weekly Accrual  | Maximum Cap    | +---------------------
+-----+-----------------------+--------------------+----------------+  
+| Tier 1: 0 - 3 Years      | 20 Days (160 Hours)   | 6.15 Hours         | 240 Hours      |  
+| Tier 2: 3 - 7 Years      | 25 Days (200 Hours)   | 7.69 Hours         | 300 Hours      |  
+| Tier 3: 7+ Years         | 30 Days (240 Hours)   | 9.23 Hours         | 360 Hours      |  
++--------------------------+-----------------------+--------------------+----------------+  
+2.1 Accrual Mechanics  
+• 
+PTO accrues on a bi-weekly basis starting from the employee’s first day of active service.  
+• 
+Part-time employees working at least 20 hours per week accrue PTO on a pro-rata basis 
+proportional to their contract hours.  
+• 
+PTO does not accrue during periods of unpaid leave, long-term disability, or unexcused 
+absences.  
+2.2 Scheduling, Advance Notice, and Approval  
+To ensure operational continuity, PTO requests must adhere to the following advance notice 
+guidelines:  
++----------------------------------------------------------------------------------------+  
+|                                PTO ADVANCE NOTICE RULES                                |  
++-----------------------------------+----------------------------------------------------+  
+| Duration of Requested PTO         | Required Advance Notice via HR Portal              |  
+
+
+## Page 8
++-----------------------------------+----------------------------------------------------+  
+| Single Day (1 Day)                | Minimum 48 Hours                                   |  
+| Short Block (2 to 4 Days)         | Minimum 5 Business Days                            |  
+| Extended Block (5+ Days)          | Minimum 14 Business Days                           | +-----------------------------
+------+----------------------------------------------------+  
+• 
+Peak Business Windows: Department heads may declare specific operational blackout 
+periods (e.g., end-of-quarter financial reconciliations or major software release cycles) during 
+which PTO approvals are restricted.  
+• 
+Overlapping Requests: If multiple team members request identical PTO dates and business 
+coverage is compromised, requests will be prioritized based on submission timestamp and 
+historical holiday coverage.  
+2.3 Rollover, Carry-Forward, and Accrual Caps  
+• 
+Standard Rollover: Employees are encouraged to utilize their full PTO entitlement annually. 
+A maximum of 5 unused PTO days (40 hours) may be carried forward into the next calendar 
+year.  
+• 
+Rollover Expiration: Any carried-over PTO must be fully used by March 31 (Q1) of the new 
+calendar year. Unused rollover hours beyond March 31 will expire without compensation, 
+except where prohibited by applicable local legislation.  
+• 
+Maximum Accrual Cap: Once an employee reaches the Maximum Cap outlined in the table 
+above, PTO accrual pauses until time is used to bring the total balance below the threshold.  
+3. SICK & WELLNESS LEAVE  
+Sick Leave is designed specifically for personal illness, medical emergencies, mental health recovery, 
+or caring for immediate family members undergoing treatment.  
++----------------------------------------------------------------------------------------+  
+|                            SICK LEAVE SUMMARY AT A GLANCE                              |  
++----------------------------------+-----------------------------------------------------+  
+| Feature                          | Policy Specification                                |  
++----------------------------------+-----------------------------------------------------+  
+| Annual Allocation                | 10 Paid Days (80 Hours) provided on Jan 1           |  
+| Carry-Forward Allowed?           | No (Unused days expire on Dec 31)                   |  
+| Medical Certificate Requirement  | Mandatory for absences > 2 consecutive business days|  
+| Usage Scope                      | Employee health, Mental Health, Family Care          |  
++----------------------------------+-----------------------------------------------------+  
+
+
+## Page 9
+3.1 Allocation and Scope  
+Full-time employees receive a fresh allotment of 10 Paid Sick Days annually on January 1st. New 
+hires joining mid-year receive a pro-rated allocation based on their start month. Sick Leave may be 
+taken in half-day (4-hour) or full-day (8-hour) increments.  
+3.2 Notification and Medical Documentation  
+• 
+Notification Protocol: Employees must notify their direct manager and log their absence in 
+the HR portal by 08:30 AM local time on the morning of their sick leave, or as soon as 
+practically possible in emergencies.  
+• 
+Medical Certification: A signed medical certificate or official note from a certified healthcare 
+provider is mandatory for any illness resulting in an absence of more than two (2) 
+consecutive business days. HR reserves the right to request medical documentation for 
+frequent single-day absences that show suspicious patterns (e.g., consistently calling in sick 
+on Mondays or Fridays).  
+3.3 Mental Wellness Days  
+Up to two (2) days of the annual sick leave pool may be designated specifically as "Mental Wellness 
+Days." These days do not require physical illness symptoms and can be taken to prevent burnout and 
+support emotional health, provided standard same-day notification protocols are followed.  
+4. PARENTAL & FAMILY-BUILDING LEAVE  
+Enterprise Corp offers continuous, comprehensive parental benefits to support employees 
+welcoming a new child through birth, adoption, or surrogacy.  
++----------------------------------------------------------------------------------------+  
+|                         PARENTAL LEAVE BENEFIT COMPARISON                              |  
++----------------------------------+--------------------------+--------------------------+  
+| Category                         | Primary Caregiver        | Secondary Caregiver      |  
++----------------------------------+--------------------------+--------------------------+  
+| Fully Paid Leave Duration        | 16 Consecutive Weeks     | 6 Consecutive Weeks      |  
+| Service Requirement              | 12 Months Continuous     | 12 Months Continuous     |  
+| Window for Utilization           | Within 12 Months of Birth| Within 12 Months of Birth|  
+| Flexible Chunking Allowed?       | Up to 2 Blocks           | Single Block             |  
++----------------------------------+--------------------------+--------------------------+  
+4.1 Eligibility & Classifications  
+• 
+Primary Caregiver: Defined as the parent who assumes the main responsibility for providing 
+daily care to a newborn, newly adopted child, or child placed through surrogacy/foster care.  
+• 
+Secondary Caregiver: Defined as the parent who shares equal or secondary caregiving 
+responsibilities during the transition period.  
+
+
+## Page 10
+• 
+Employees with fewer than 12 months of service at the time of the qualifying event receive 
+statutory benefits or pro-rated company pay as dictated by regional law.  
+4.2 Application and Transition  
+• 
+Advance Planning: Intending parents must submit a formal Parental Leave Application in the 
+HR portal at least 60 days prior to the anticipated due date or adoption placement date.  
+• 
+Gradual Return-to-Work Option: Primary caregivers may request a 4-week "Gradual Return" 
+transition phase immediately following their 16-week leave, working 80% of standard weekly 
+hours at 100% full base salary.  
+5. BEREAVEMENT & COMPASSIONATE LEAVE  
+Bereavement leave provides paid time off for employees grieving the loss of a family member, 
+managing estate affairs, or attending memorial services.  
++----------------------------------------------------------------------------------------+  
+|                         BEREAVEMENT LEAVE ALLOCATION TABLE                             |  
++----------------------------------+-----------------------+-----------------------------+  
+| Relationship Category            | Paid Leave Entitlement| Examples                    |  
++----------------------------------+-----------------------+-----------------------------+  
+| Immediate Family                 | 5 Business Days       | Spouse, Child, Parent,      |  
+|                                  |                       | Sibling, Domestic Partner   |  
+| Extended Family                  | 3 Business Days       | Grandparent, Grandchild,    |  
+|                                  |                       | In-Law, Aunt, Uncle         |  
+| Non-Immediate / Close Personal   | 1 Business Day        | Close Friend, Colleague     | +------------------
+----------------+-----------------------+-----------------------------+  
+• 
+Travel Extension: An additional 2 paid travel days are granted if the employee must travel 
+more than 500 miles (800 km) round-trip to attend funeral services.  
+• 
+Additional Unpaid Time: Employees may request to supplement bereavement leave with 
+accrued PTO or up to 5 days of unpaid leave with manager approval.  
+6. JURY DUTY & CIVIC OBLIGATIONS  
+Enterprise Corp recognizes an employee’s duty as a citizen to participate in civil governance, judicial 
+processes, and voting.  
+6.1 Jury Duty and Subpoenaed Witness Appearance  
+• 
+Compensation: Employees summoned for jury duty or subpoenaed as a non-party witness 
+will receive up to 10 days of full base pay. Any stipend or court fee received by the employee 
+from the government during this 10-day period may be retained by the employee.  
+
+
+## Page 11
+• 
+Documentation: Employees must upload a copy of the official court summons to the HR 
+Portal within 48 hours of receipt. If jury service extends beyond 10 days, the remaining time 
+will be taken as unpaid civic leave or accrued PTO.  
+6.2 Voting Time Off  
+If an employee’s work schedule prevents them from voting during polling hours on an official election 
+day, Enterprise Corp provides up to two (2) hours of paid time off to vote. Employees must 
+coordinate this absence with their manager at least 24 hours in advance.  
+7. MILITARY & EMERGENCY SERVICES LEAVE  
+Employees who serve in the military reserves, National Guard, or certified emergency responder 
+organizations are fully supported under enterprise policy and statutory protections (e.g., USERRA in 
+the United States).  
+• 
+Annual Training Leave: Reservists receive up to 10 days of paid leave per calendar year to 
+attend mandatory annual military training or drills.  
+• 
+Active Service Duty: Employees deployed for active duty receive unpaid military leave with 
+job protection, benefit continuation, and seniority preservation for the full duration of their 
+service.  
+• 
+Enterprise Corp will make up any salary gap (differential pay) between the employee's 
+military pay and base corporate salary for active deployments lasting up to 90 days.  
+8. SABBATICAL & LONG-SERVICE LEAVE  
+To reward tenure and loyalty, Enterprise Corp offers a structured Sabbatical Program designed to 
+foster professional revitalization, advanced study, or extended personal travel.  
++----------------------------------------------------------------------------------------+  
+|                            SABBATICAL BENEFIT STRUCTURE                                |  
++----------------------------------+-----------------------------------------------------+  
+| Milestone Requirement            | Benefit Entitlement                                 |  
++----------------------------------+-----------------------------------------------------+  
+| 5 Years Continuous Service       | 4 Weeks Continuous Paid Sabbatical + $2,000 Stipend |  
+| 10 Years Continuous Service      | 6 Weeks Continuous Paid Sabbatical + $5,000 Stipend |  
++----------------------------------+-----------------------------------------------------+  
+8.1 Sabbatical Framework Rules  
+• 
+Sabbaticals must be taken in a single, uninterrupted block within 12 months of reaching the 
+qualifying tenure milestone.  
+• 
+Employees must submit their sabbatical proposal at least 6 months in advance to allow for 
+operational restructuring and coverage planning.  
+• 
+Sabbaticals cannot be converted into cash payouts upon separation or termination.  
+
+
+## Page 12
+9. UNPAID LEAVE OF ABSENCE (LOA)  
+An Unpaid Leave of Absence (LOA) allows employees to take extended time away from work for 
+personal, educational, or medical reasons when all other paid leave entitlements have been fully 
+exhausted.  
++----------------------------------------------------------------------------------------+  
+|                          UNPAID LEAVE OF ABSENCE WORKFLOW                              |  
++----------------------------------------------------------------------------------------+  
+| [Phase 1] Exhaustion of Paid Leave                                                     |  
+|    └─ Employee exhausts all accrued PTO, Sick Leave, and comp-time balances.            |  
++----------------------------------------------------------------------------------------+  
+| [Phase 2] Formal LOA Application                                                       |  
+|    └─ Submit written justification via HR Portal at least 30 days in advance.          |  
++----------------------------------------------------------------------------------------+  
+| [Phase 3] Committee Review & Approval                                                  |  
+|    └─ Joint review by Direct Manager, Department VP, and HR Business Partner.          |  
++----------------------------------------------------------------------------------------+  
+| [Phase 4] Leave Execution (Max 12 Weeks)                                               |  
+|    └─ Employee retains health coverage; salary & PTO accruals remain paused.            |  
++----------------------------------------------------------------------------------------+  
+9.1 Conditions of Unpaid LOA  
+• 
+Duration: Unpaid LOA is capped at a maximum duration of 12 continuous weeks.  
+• 
+Benefits Continuation: Health insurance benefits continue during an approved LOA; 
+however, the employee remains responsible for paying their portion of insurance premiums 
+monthly.  
+• 
+PTO & Seniority Suspension: PTO accruals and tenure-based milestone calculations are 
+suspended for the duration of unpaid leave and resume upon the employee's official return 
+to work.  
+10. HOLIDAY POLICY & CORPORATE CALENDAR  
+Enterprise Corp observes 11 standard paid corporate holidays per calendar year.  
++----------------------------------------------------------------------------------------+  
+|                       STANDARD CORPORATE HOLIDAY SCHEDULE                              |  
++----------------------------------+-----------------------------------------------------+  
+| Holiday Event                    | Observed Timing                                     |  
+
+
+## Page 13
++----------------------------------+-----------------------------------------------------+  
+| New Year's Day                   | January 1                                           |  
+| Martin Luther King Jr. Day       | Third Monday in January                             |  
+| Memorial Day                     | Last Monday in May                                  |  
+| Juneteenth                       | June 19                                             |  
+| Independence Day                 | July 4                                              |  
+| Labor Day                        | First Monday in September                           |  
+| Thanksgiving Day                 | Fourth Thursday in November                         |  
+| Day After Thanksgiving           | Fourth Friday in November                           |  
+| Christmas Eve                    | December 24                                         |  
+| Christmas Day                    | December 25                                         |  
+| Floating Holiday                 | Employee's Choice (1 Day / Year)                    |  
++----------------------------------+-----------------------------------------------------+  
+• 
+Floating Holiday: Every full-time employee receives one (1) Floating Holiday per year on 
+January 1st to observe a religious, cultural, or personal milestone not covered by the 
+standard corporate calendar. Floating holidays must be used within the calendar year and do 
+not roll over.  
+• 
+Weekend Holidays: If a fixed holiday falls on a Saturday, it is observed on the preceding 
+Friday. If it falls on a Sunday, it is observed on the following Monday.  
+11. TERMINATION OF EMPLOYMENT & LEAVE PAYOUTS  
+Upon separation of employment—whether through voluntary resignation, retirement, or involuntary 
+termination—leave balances are processed as follows:  
+• 
+PTO Balance Payout: Unused, accrued PTO balances will be paid out in full on the 
+employee's final paycheck, calculated using the base hourly rate on the effective separation 
+date.  
+• 
+Sick Leave Non-Payout: Unused sick leave balances are non-refundable and will be forfeited 
+upon termination without cash value.  
+• 
+Parental/Sabbatical Non-Payout: Unused parental leave windows or sabbatical entitlements 
+are completely forfeited upon separation.  
+• 
+Negative PTO Balances: If an employee terminates employment with a negative PTO balance 
+(having used unaccrued time advanced by management), Enterprise Corp reserves the right 
+to deduct the cash equivalent from the final wage payment, subject to local labor laws.  
+12. GOVERNING LAW & POLICY MODIFICATIONS  
+This Leave Policy complies with applicable national, state, and local statutory leave regulations. In the 
+event of a conflict between this document and mandatory statutory laws (e.g., FMLA, statutory 
+
+
+## Page 14
+parental schemes, or regional mandatory sick leave legislation), local statutory mandates take 
+precedence.  
+Enterprise Corp reserves the right to amend, update, or rescind any part of this Leave Policy at its 
+discretion. Employees will be provided with at least 30 days advance notice of any structural 
+modifications to leave entitlements via internal communication channels.  
+POLICY ACKNOWLEDGMENT & SIGN-OFF  
+All employees are required to review, sign, and submit this acknowledgment form via the HR Portal 
+within 14 days of hire or policy update.  
+Employee Acknowledgment  
+I acknowledge that I have received, read, and understand the Enterprise Corp Global Leave Policy 
+(Version 2026-LV). I agree to abide by the rules, notification procedures, and guidelines contained 
+herein.  
+Employee Name: ______________________________________  
+Employee ID: ________________________________________  
+Signature: __________________________________________  
+Date: ______________________________________________  
+  

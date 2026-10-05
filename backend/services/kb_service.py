@@ -42,12 +42,14 @@ ENTERPRISE_COLLECTION = "enterprise"
 
 
 def _scan_filesystem() -> list[Path]:
+    from backend.services.evaluation_service import is_evaluation_artifact
+
     if not KNOWLEDGE_BASE.exists():
         return []
     return sorted(
         file
         for file in KNOWLEDGE_BASE.rglob("*")
-        if file.is_file() and is_supported(file)
+        if file.is_file() and is_supported(file) and not is_evaluation_artifact(file)
     )
 
 

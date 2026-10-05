@@ -36,6 +36,25 @@ class GeminiLLMProvider:
             )
         return text
 
+    def generate_text_stream(self, prompt: str):
+        """Generate text with streaming, yielding chunks as they arrive."""
+        client = _google_client()
+        response = client.models.generate_content(
+            model=settings.generation_model,
+            contents=prompt,
+            stream=True,
+        )
+        full_text = ""
+        for chunk in response:
+            if chunk.text:
+                full_text += chunk.text
+                yield chunk.text
+
+        if not full_text.strip():
+            raise RuntimeError(
+                f"Gemini model '{settings.generation_model}' returned an empty streamed response."
+            )
+
 
 class GeminiEmbeddingProvider:
     """Embeddings through the Google GenAI SDK."""

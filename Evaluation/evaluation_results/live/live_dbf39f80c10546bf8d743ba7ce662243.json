@@ -1,0 +1,85 @@
+{
+  "evaluation_type": "live",
+  "record_id": "live_dbf39f80c10546bf8d743ba7ce662243",
+  "query": "What is our company leave policy?",
+  "answer": "The company leave policy is outlined in the Global Leave Policy, which provides a transparent, equitable, and standardized framework for all categories of time off, emphasizing flexibility and support while ensuring operational continuity.",
+  "contexts": [
+    "leave__policy.pdf: Corp Global Leave Policy (Version 2026-LV). I agree to abide by the rules, notification procedures, and guidelines contained herein. Employee Name: ______________________________________ Employee ID: ________________________________________ Signature: __________________________________________ Date: ______________________________________________",
+    "leave__policy.pdf: All Full-Time, Part-Time, and Fixed-Term Employees Policy Owner: Global Human Resources & People Operations EXECUTIVE SUMMARY & PURPOSE At Enterprise Corp, we recognize that sustained high performance, creativity, and operational excellence depend heavily on the physical, mental, and emotional well-being of our workforce. We believe that taking dedicated time away from work is essential for rest, personal development, family life, and health management. This comprehensive Leave Policy establishes a transparent, equitable, and standardized framework governing all categories of time off. The objective is to provide maximum flexibility and support for employees while ensuring that enterprise operations, project deliverables, and client commitments remain seamless and uninterrupted. 1.",
+    "leave__policy.pdf: available to eligible employees in accordance with applicable company policy and statutory requirements. The duration and eligibility may depend on: • Employee eligibility • Type of parental leave • Applicable law • Employment status Employees should contact Human Resources for the applicable procedure. 10. Leave Request Process Employees should follow this general process: Employee ↓ Submit leave request",
+    "leave__policy.pdf: 13. Unplanned Absence If an employee is unable to report to work unexpectedly, they should notify their reporting manager as soon as reasonably possible. For prolonged absence, Human Resources may request supporting documentation. 14. Leave During Probation Employees serving a probationary period may have different leave eligibility depending on their employment terms and applicable company policy. Employees should contact Human Resources for clarification regarding their specific eligibility. 15. Public Holidays Company holidays are maintained separately from employee leave balances. Public holidays falling during approved annual leave are handled according to the applicable holiday calendar. 16. Leave Balance Employees can view their available leave balance through the organization's"
+  ],
+  "citations": [
+    "leave__policy.pdf"
+  ],
+  "latency_ms": 21101.78420005832,
+  "metrics": [
+    {
+      "metric_name": "faithfulness",
+      "name": "faithfulness",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 answer claims supported by retrieved context (token coverage >= 0.5; per-claim 0.81+).",
+      "reason": "1/1 answer claims supported by retrieved context (token coverage >= 0.5; per-claim 0.81+)."
+    },
+    {
+      "metric_name": "answer_relevancy",
+      "name": "answer_relevancy",
+      "score": 0.75,
+      "value": 0.75,
+      "status": "computed",
+      "explanation": "3/4 question content tokens appear in the answer.",
+      "reason": "3/4 question content tokens appear in the answer."
+    },
+    {
+      "metric_name": "context_precision",
+      "name": "context_precision",
+      "score": null,
+      "value": null,
+      "status": "not_applicable",
+      "explanation": "N/A — no reference answer was supplied.",
+      "reason": "N/A — no reference answer was supplied."
+    },
+    {
+      "metric_name": "context_recall",
+      "name": "context_recall",
+      "score": null,
+      "value": null,
+      "status": "not_applicable",
+      "explanation": "Context recall requires a usable ground-truth answer; missing/empty/TO_BE_VERIFIED is N/A, not zero.",
+      "reason": "Context recall requires a usable ground-truth answer; missing/empty/TO_BE_VERIFIED is N/A, not zero."
+    },
+    {
+      "metric_name": "citation_correctness",
+      "name": "citation_correctness",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 citations supported by retrieved/source evidence (leave__policy.pdf:supported).",
+      "reason": "1/1 citations supported by retrieved/source evidence (leave__policy.pdf:supported)."
+    },
+    {
+      "metric_name": "response_latency",
+      "name": "response_latency",
+      "score": 21101.78420005832,
+      "value": 21101.78420005832,
+      "status": "computed",
+      "explanation": "Measured RAG response latency in milliseconds.",
+      "reason": "Measured RAG response latency in milliseconds."
+    }
+  ],
+  "timestamp": "2026-10-01T16:17:00.505912+00:00",
+  "ground_truth": null,
+  "expected_sources": null,
+  "request_id": "2078063c664f432eb44285b95931c966",
+  "conversation_id": "1411d2db29c7483eb9b869e214d55b42",
+  "status": "completed",
+  "started_at": "2026-10-01T16:17:00.439542+00:00",
+  "completed_at": "2026-10-01T16:17:00.505912+00:00",
+  "error": null,
+  "timings": {
+    "total_time": 21101.78420005832,
+    "metric_time": 12.391
+  }
+}

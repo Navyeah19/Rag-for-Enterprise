@@ -104,7 +104,7 @@ def test_1_embedding_cache_correctness(monkeypatch):
 
         def embed_texts(self, texts):
             call_counts["count"] += len(texts)
-            return [[0.1] * 768 for _ in texts]
+            return [[0.1] * 384 for _ in texts]
 
     monkeypatch.setattr(
         "backend.services.embedding_service.get_embedding_provider",
@@ -116,7 +116,7 @@ def test_1_embedding_cache_correctness(monkeypatch):
     t_first = (time.perf_counter() - t0) * 1000.0
 
     assert call_counts["count"] == 1
-    assert len(v1) == 768
+    assert len(v1) == 384
 
     t1 = time.perf_counter()
     v2 = generate_embedding("test query text")

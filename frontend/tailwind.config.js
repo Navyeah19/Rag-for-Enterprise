@@ -4,16 +4,20 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: '#0B0615',
-        primary: '#8B5CF6',
-        secondary: '#A855F7',
-        glow: '#C084FC',
-        muted: '#8E8EA0',
-        'secondary-text': '#CFCFE8',
-        success: '#22C55E',
-        error: '#EF4444',
-        glass: 'rgba(255,255,255,0.06)',
-        border: 'rgba(255,255,255,0.12)',
+        background: 'rgb(var(--background-rgb) / <alpha-value>)',
+        surface: 'rgb(var(--surface-rgb) / <alpha-value>)',
+        'surface-raised': 'rgb(var(--surface-raised-rgb) / <alpha-value>)',
+        primary: 'rgb(var(--accent-rgb) / <alpha-value>)',
+        secondary: 'rgb(var(--accent-secondary-rgb) / <alpha-value>)',
+        glow: 'rgb(var(--accent-glow-rgb) / <alpha-value>)',
+        'primary-light': 'rgb(var(--accent-glow-rgb) / <alpha-value>)',
+        muted: 'rgb(var(--muted-rgb) / <alpha-value>)',
+        'secondary-text': 'rgb(var(--secondary-text-rgb) / <alpha-value>)',
+        success: 'rgb(var(--success-rgb) / <alpha-value>)',
+        error: 'rgb(var(--error-rgb) / <alpha-value>)',
+        glass: 'rgb(var(--foreground-rgb) / <alpha-value>)',
+        border: 'rgb(var(--border-rgb) / <alpha-value>)',
+        white: 'rgb(var(--white-rgb) / <alpha-value>)',
       },
       borderRadius: {
         card: '20px',
@@ -22,11 +26,11 @@ export default {
         glass: '20px',
       },
       boxShadow: {
-        glow: '0 0 24px rgba(139, 92, 246, 0.4)',
+        glow: '0 0 24px rgb(var(--accent-glow-rgb) / 0.32)',
       },
       animation: {
         shimmer: 'shimmer 2s infinite linear',
-        pulseGlow: 'pulseGlow 3s ease-in-out infinite',
+        pulseGlow: 'pulseGlow 3.8s ease-in-out infinite',
         float: 'float 6s ease-in-out infinite',
       },
       keyframes: {
@@ -35,8 +39,8 @@ export default {
           '100%': { backgroundPosition: '200% 0' },
         },
         pulseGlow: {
-          '0%, 100%': { opacity: '0.6', transform: 'scale(1)' },
-          '50%': { opacity: '1', transform: 'scale(1.05)' },
+          '0%, 100%': { opacity: '0.68', transform: 'scale(1)' },
+          '50%': { opacity: '1', transform: 'scale(1.035)' },
         },
         float: {
           '0%, 100%': { transform: 'translateY(0px)' },

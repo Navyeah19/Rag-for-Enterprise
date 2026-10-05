@@ -58,11 +58,12 @@ def _token_pair(user: dict, request: Request, user_agent: str | None = None) -> 
 
 
 def _public_user(user: dict) -> dict:
-    memberships = []
-    for workspace in storage.list_workspaces():
-        role = storage.get_workspace_member_role(workspace["name"], user["id"])
-        if role:
-            memberships.append({"workspace": workspace["name"], "role": role})
+    memberships = storage.get_user_workspace_roles(user["id"])
+    if not memberships:
+        for workspace in storage.list_workspaces():
+            role = storage.get_workspace_member_role(workspace["name"], user["id"])
+            if role:
+                memberships.append({"workspace": workspace["name"], "role": role})
     return {
         "id": user["id"],
         "email": user["email"],

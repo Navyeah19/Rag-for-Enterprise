@@ -1,0 +1,223 @@
+# FILE: vendor_contract.docx
+Querya Technologies Pvt. Ltd.
+Vendor Contract & Service Agreement Register
+Document Version: 2.0
+Contract Review Period: 2026
+Document Owner: Procurement & Finance
+Classification: Internal
+1. Contract Register
+Total Contract Value: ₹7,650,000
+2. Contract CNT001 — Vertex Cloud Services
+Service
+Cloud Infrastructure and Platform Services
+Contract Period
+01-Jan-2025 to 31-Dec-2026
+Contract Value
+₹2,400,000
+Business Purpose
+Vertex Cloud Services provides cloud infrastructure used for enterprise application workloads, development environments, data processing, and scalable computing requirements.
+Services Included
+Compute infrastructure 
+Cloud storage 
+Network services 
+Backup services 
+Infrastructure support 
+Resource management 
+Technical support 
+Applicable Projects
+PRJ001 — Project Alpha 
+PRJ002 — Project Orion 
+Service Responsibilities
+The vendor is responsible for maintaining contracted cloud services and providing technical support according to the agreed service-level requirements.
+Security Requirements
+Access must be restricted to authorized personnel. 
+Credentials must not be shared. 
+Security incidents must be reported through the approved process. 
+Vendor personnel must follow applicable security requirements. 
+3. Contract CNT002 — SecureNet Solutions
+Service
+Cyber Security and Security Assessment Services
+Contract Period
+15-Feb-2025 to 14-Feb-2027
+Contract Value
+₹1,350,000
+Business Purpose
+SecureNet Solutions provides specialized security services to support security assessment, vulnerability identification, and incident-response activities.
+Services Included
+Vulnerability assessment 
+Penetration testing 
+Security reviews 
+Security consulting 
+Incident-response assistance 
+Security assessment reporting 
+Applicable Project
+PRJ002 — Project Orion
+Security Responsibilities
+The vendor must:
+Protect confidential information. 
+Restrict access to authorized personnel. 
+Follow approved security procedures. 
+Report suspected security incidents. 
+Maintain confidentiality of assessment results. 
+Deliverables
+Security assessment reports 
+Vulnerability findings 
+Risk observations 
+Recommended remediation actions 
+Security review documentation 
+4. Contract CNT003 — DataCore Systems
+Service
+Data Platform and Data Processing Services
+Contract Period
+01-Mar-2025 to 28-Feb-2027
+Contract Value
+₹1,800,000
+Business Purpose
+DataCore Systems provides data-platform services supporting enterprise data processing, storage, integration, and analytics workloads.
+Services Included
+Data processing 
+Data storage 
+Data integration 
+Data pipeline support 
+Technical consulting 
+Platform maintenance 
+Applicable Projects
+PRJ001 — Project Alpha 
+PRJ003 — Project Phoenix 
+Data Responsibilities
+The vendor must follow approved data-handling procedures and ensure that authorized personnel are the only users with access to contracted services.
+Deliverables
+Data processing infrastructure 
+Integration support 
+Platform documentation 
+Technical support 
+Data-platform maintenance 
+5. Contract CNT004 — TechEquip Solutions
+Service
+Hardware and IT Equipment
+Contract Period
+10-Apr-2025 to 09-Apr-2027
+Contract Value
+₹2,100,000
+Business Purpose
+TechEquip Solutions supplies and maintains enterprise computing and networking equipment.
+Services Included
+Laptop procurement 
+Monitor procurement 
+Networking equipment 
+Docking stations 
+Replacement equipment 
+Hardware maintenance 
+Warranty coordination 
+Applicable Area
+IT Operations
+Equipment Management
+Equipment supplied through this contract must be recorded in the organization's asset management system.
+The related asset information is maintained in:
+IT_Asset_Register.xlsx
+Responsibilities
+The vendor is responsible for:
+Equipment delivery 
+Warranty support 
+Hardware replacement 
+Maintenance services 
+Technical coordination 
+6. Standard Contract Terms
+Confidentiality
+Vendor personnel must protect confidential business, technical, financial, and employee information accessed while providing services.
+Data Protection
+Vendor access to organizational information must be limited to information required for the contracted service.
+Access Control
+Vendor accounts should be individually assigned and should not be shared.
+Security
+Vendors must follow applicable organizational security requirements while accessing company systems.
+Incident Reporting
+Security incidents involving company systems or information must be reported through the designated security process.
+Service Availability
+Vendors are expected to maintain agreed service availability and provide support according to the applicable service agreement.
+7. Payment Terms
+Vendor payments are processed according to the applicable contract and approved invoices.
+Payment approval may require:
+Valid invoice 
+Contract reference 
+Service confirmation 
+Purchase documentation 
+Finance approval 
+Financial records associated with projects are maintained separately in:
+Finance_Project_Budget.xlsx
+8. Contract Renewal
+Before contract expiration, the responsible business team should evaluate:
+Service performance 
+Contract utilization 
+Cost 
+Security compliance 
+Business requirements 
+Vendor performance 
+Renewal requirements 
+Renewal decisions require appropriate organizational approval.
+9. Contract Termination
+Contracts may be terminated according to their applicable contractual terms.
+Termination activities may include:
+Revoking vendor access 
+Recovering company equipment 
+Returning company information 
+Closing outstanding invoices 
+Removing vendor accounts 
+Completing contract documentation 
+10. Vendor Responsibilities
+All approved vendors are expected to:
+Follow contractual requirements. 
+Protect company information. 
+Follow security policies. 
+Maintain service quality. 
+Report incidents. 
+Restrict access to authorized personnel. 
+Maintain appropriate service documentation. 
+11. Related Enterprise Sources
+12. Vendor-to-Project Relationship
+CNT001 — Vertex Cloud Services
+        ↓
+PRJ001 — Project Alpha
+PRJ002 — Project Orion
+CNT002 — SecureNet Solutions
+        ↓
+PRJ002 — Project Orion
+CNT003 — DataCore Systems
+        ↓
+PRJ001 — Project Alpha
+PRJ003 — Project Phoenix
+CNT004 — TechEquip Solutions
+        ↓
+IT Operations
+        ↓
+IT Asset Register
+13. Contract Summary
+Total Active Contract Value
+₹7.65 Million
+Document Classification: Internal
+Owner: Procurement & Finance
+Review Frequency: Annual
+
+## Table 1
+Contract ID | Vendor | Service Category | Start Date | End Date | Contract Value (₹) | Status
+CNT001 | Vertex Cloud Services | Cloud Infrastructure | 01-Jan-25 | 31-Dec-26 | 2,400,000 | Active
+CNT002 | SecureNet Solutions | Cyber Security Services | 15-Feb-25 | 14-Feb-27 | 1,350,000 | Active
+CNT003 | DataCore Systems | Data Platform Services | 01-Mar-25 | 28-Feb-27 | 1,800,000 | Active
+CNT004 | TechEquip Solutions | Hardware & IT Equipment | 10-Apr-25 | 09-Apr-27 | 2,100,000 | Active
+
+## Table 2
+Source | Relationship
+Employee_Directory.xlsx | Identifies employees involved with organizational functions
+Employee_Project_Allocation.xlsx | Connects projects and project personnel
+Enterprise_Project_Portfolio_and_Budget.pptx | Provides project scope and financial context
+IT_Asset_Register.xlsx | Tracks hardware supplied through equipment vendors
+IT_Security_Policy.pdf | Defines security requirements
+Incident_Report_Log.csv | Records security and IT incidents
+Software_Requirements_Specification.pdf | Provides project requirements
+
+## Table 3
+Contract | Primary Service | Projects / Function | Value
+CNT001 | Cloud Infrastructure | PRJ001, PRJ002 | ₹2.40M
+CNT002 | Cyber Security | PRJ002 | ₹1.35M
+CNT003 | Data Platform | PRJ001, PRJ003 | ₹1.80M
+CNT004 | Hardware & IT | IT Operations | ₹2.10M

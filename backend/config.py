@@ -123,11 +123,29 @@ class Settings:
     diagnostics_max_preview_chars: int
     # Relational entity grounding (master fix)
     grounding_enabled: bool
+    # Retrieval optimization tunables
+    retrieval_timeout_seconds: float
+    hybrid_fallback_on_error: bool
+    dedup_similarity_threshold: float
+    reranking_enabled: bool
+    rerank_candidate_limit: int
+    rerank_skip_confidence_threshold: float
+    # Semantic response cache tunables
+    semantic_cache_enabled: bool
+    semantic_cache_threshold: float
+    semantic_cache_ttl_seconds: int
+    semantic_cache_max_entries: int
+    # Benchmark evaluation tunables
+    benchmark_concurrency: int
+    eval_max_concurrency: int
+    eval_metric_concurrency: int
+    eval_slow_generation_ms: int
+    eval_question_timeout_seconds: int
 
 
 settings = Settings(
     llm_provider=os.getenv("LLM_PROVIDER", "ollama"),
-    embedding_provider=os.getenv("EMBEDDING_PROVIDER", "ollama"),
+    embedding_provider=os.getenv("EMBEDDING_PROVIDER", "sentence-transformers"),
     vision_provider=os.getenv("VISION_PROVIDER", "ollama"),
     vision_model=os.getenv("VISION_MODEL", "qwen2.5vl:3b"),
     vision_enabled=os.getenv("VISION_ENABLED", "true").lower() == "true",
@@ -148,20 +166,35 @@ settings = Settings(
     missing_source_message=os.getenv("MISSING_SOURCE_MESSAGE", ""),
     context_document_share=_float("CONTEXT_DOCUMENT_SHARE", 0.60),
     context_visual_guarantee=os.getenv("CONTEXT_VISUAL_GUARANTEE", "true").lower() == "true",
-    context_max_chunks=_int("CONTEXT_MAX_CHUNKS", 12),
+    context_max_chunks=_int("CONTEXT_MAX_CHUNKS", 4),
     requirement_max=_int("REQUIREMENT_MAX", 4),
     requirement_retrieval_k=_int("REQUIREMENT_RETRIEVAL_K", 4),
     requirement_visual_semantic_floor=_float("REQUIREMENT_VISUAL_SEMANTIC_FLOOR", 0.45),
     diagnostics_enabled=os.getenv("DIAGNOSTICS_ENABLED", "true").lower() == "true",
     diagnostics_max_preview_chars=_int("DIAGNOSTICS_MAX_PREVIEW_CHARS", 400),
     grounding_enabled=os.getenv("ENTITY_GROUNDING_ENABLED", "true").lower() == "true",
+    retrieval_timeout_seconds=_float("RETRIEVAL_TIMEOUT_SECONDS", 15.0),
+    hybrid_fallback_on_error=os.getenv("HYBRID_FALLBACK_ON_ERROR", "true").lower() == "true",
+    dedup_similarity_threshold=_float("DEDUP_SIMILARITY_THRESHOLD", 0.70),
+    reranking_enabled=os.getenv("RERANKING_ENABLED", "true").lower() == "true",
+    rerank_candidate_limit=_int("RERANK_CANDIDATE_LIMIT", 10),
+    rerank_skip_confidence_threshold=_float("RERANK_SKIP_CONFIDENCE_THRESHOLD", 0.85),
+    semantic_cache_enabled=os.getenv("SEMANTIC_CACHE_ENABLED", "true").lower() == "true",
+    semantic_cache_threshold=_float("SEMANTIC_CACHE_THRESHOLD", 0.95),
+    semantic_cache_ttl_seconds=_int("SEMANTIC_CACHE_TTL_SECONDS", 86400),
+    semantic_cache_max_entries=_int("SEMANTIC_CACHE_MAX_ENTRIES", 1000),
+    benchmark_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 2)),
+    eval_max_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 2)),
+    eval_metric_concurrency=_int("EVAL_METRIC_CONCURRENCY", 4),
+    eval_slow_generation_ms=_int("EVAL_SLOW_GENERATION_MS", 45000),
+    eval_question_timeout_seconds=_int("EVAL_QUESTION_TIMEOUT_SECONDS", 660),
     embedding_max_retries=_int("EMBEDDING_MAX_RETRIES", 3),
     embedding_retry_delay_seconds=_float("EMBEDDING_RETRY_DELAY_SECONDS", 1.0),
     google_api_key=os.getenv("GOOGLE_API_KEY"),
     pinecone_api_key=os.getenv("PINECONE_API_KEY"),
-    pinecone_index=os.getenv("PINECONE_INDEX"),
-    embedding_model=os.getenv("EMBEDDING_MODEL", "nomic-embed-text"),
-    embedding_dimensions=_int("EMBEDDING_DIMENSIONS", 768),
+    pinecone_index=os.getenv("PINECONE_INDEX", "querya-minilm-rag"),
+    embedding_model=os.getenv("EMBEDDING_MODEL", "models/all-MiniLM-L6-v2"),
+    embedding_dimensions=_int("EMBEDDING_DIMENSIONS", 384),
     embedding_batch_size=_int("EMBEDDING_BATCH_SIZE", 64),
     chunk_size=_int("CHUNK_SIZE", 800),
     chunk_overlap=_int("CHUNK_OVERLAP", 150),
@@ -179,7 +212,7 @@ settings = Settings(
     keyword_top_k=_int("HYBRID_KEYWORD_TOP_K", 20),
     rrf_k=_int("HYBRID_RRF_K", 60),
     fusion_candidate_limit=_int("HYBRID_FUSION_CANDIDATE_LIMIT", 30),
-    rerank_top_k=_int("HYBRID_RERANK_TOP_K", 8),
+    rerank_top_k=_int("HYBRID_RERANK_TOP_K", 5),
     context_character_limit=_int("HYBRID_CONTEXT_CHARACTER_LIMIT", 12000),
     evidence_relevance_floor=_float("EVIDENCE_RELEVANCE_FLOOR", 0.10),
     evidence_relevance_relative=_float("EVIDENCE_RELEVANCE_RELATIVE", 0.25),

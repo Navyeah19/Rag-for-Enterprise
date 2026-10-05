@@ -1,0 +1,246 @@
+{
+  "evaluation_type": "benchmark",
+  "record_id": "bench_a8e96434b731426ca4eb13348003b1db",
+  "question_id": "Q021",
+  "category": "Floor Plan",
+  "question": "Where is the HR Department located?",
+  "answer": "Floor 1",
+  "contexts": [
+    "Employee_Directory.xlsx: This record comes from the Employee Directory - Sheet.\nEmployee ID: EMP031\nEmployee Name: Varun Hegde\nOfficial Email: varun.hegde@querya.ai\nDepartment: Human Resources\nDesignation: HR Operations Executive\nPhone: +91 9876501031\nOffice Floor: Floor 1\nJoining Date: 2023-10-29 00:00:00\nSheet: Sheet"
+  ],
+  "retrieved_contexts": [
+    {
+      "documentName": "Employee_Directory.xlsx",
+      "filename": "Employee_Directory.xlsx",
+      "path": "Employee_Directory.xlsx",
+      "source_file": "Employee_Directory.xlsx",
+      "source_type": "data",
+      "page": null,
+      "pageNumber": null,
+      "page_index": null,
+      "location": "Sheet Sheet, row 32",
+      "section": null,
+      "preview": "This record comes from the Employee Directory - Sheet. Employee ID: EMP031 Employee Name: Varun Hegde Official Email: varun.hegde@querya.ai Department: Human Resources Designation: HR Operations Executive Phone: +91 9876…",
+      "bbox": null,
+      "chunk_id": 0,
+      "chunk_index": 31,
+      "document_title": "Employee Directory - Sheet",
+      "sheet_name": "Sheet",
+      "row_number": 32,
+      "slide_number": null,
+      "chunk_text": "This record comes from the Employee Directory - Sheet.\nEmployee ID: EMP031\nEmployee Name: Varun Hegde\nOfficial Email: varun.hegde@querya.ai\nDepartment: Human Resources\nDesignation: HR Operations Executive\nPhone: +91 9876501031\nOffice Floor: Floor 1\nJoining Date: 2023-10-29 00:00:00\nSheet: Sheet",
+      "semantic_score": 0.511489928,
+      "keyword_score": 4.729513395163895,
+      "rrf_score": 0.02938045560996381,
+      "similarity_score": 0.5115,
+      "sourceType": "data",
+      "textOrigin": null,
+      "text_origin": null,
+      "evidenceType": "text",
+      "highlight_rows": [],
+      "highlight_cells": [],
+      "highlight_spans": [],
+      "highlight_regions": [],
+      "evidence_map": [],
+      "metadata": {
+        "chunk_id": 0,
+        "chunk_index": 31,
+        "columns": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "content_type": "data",
+        "doc_type": "table_row",
+        "document_title": "Employee Directory - Sheet",
+        "file_extension": ".xlsx",
+        "headers": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "ingested_at": "2026-09-15T10:47:04.023589+00:00",
+        "preview": "This record comes from the Employee Directory - Sheet. Employee ID: EMP031 Employee Name: Varun Hegde Official Email: varun.hegde@querya.ai Department: Human Resources Designation: HR Operations Executive Phone: +91 9876…",
+        "row": 32,
+        "sheet": "Sheet",
+        "source": "Employee_Directory.xlsx",
+        "source_file": "Employee_Directory.xlsx",
+        "source_type": "data",
+        "structured_id": "structured:57049878cd485ddd",
+        "table_schema": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "workbook": "Employee_Directory",
+        "workspace": "enterprise"
+      },
+      "relevance": 0.5115
+    }
+  ],
+  "source_metadata": [
+    {
+      "documentName": "Employee_Directory.xlsx",
+      "filename": "Employee_Directory.xlsx",
+      "source_file": "Employee_Directory.xlsx",
+      "source_type": "data",
+      "location": "Sheet Sheet, row 32",
+      "sheet_name": "Sheet",
+      "row_number": 32,
+      "chunk_id": 0,
+      "metadata": {
+        "chunk_id": 0,
+        "chunk_index": 31,
+        "columns": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "content_type": "data",
+        "doc_type": "table_row",
+        "document_title": "Employee Directory - Sheet",
+        "file_extension": ".xlsx",
+        "headers": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "ingested_at": "2026-09-15T10:47:04.023589+00:00",
+        "preview": "This record comes from the Employee Directory - Sheet. Employee ID: EMP031 Employee Name: Varun Hegde Official Email: varun.hegde@querya.ai Department: Human Resources Designation: HR Operations Executive Phone: +91 9876…",
+        "row": 32,
+        "sheet": "Sheet",
+        "source": "Employee_Directory.xlsx",
+        "source_file": "Employee_Directory.xlsx",
+        "source_type": "data",
+        "structured_id": "structured:57049878cd485ddd",
+        "table_schema": [
+          "Employee ID",
+          "Employee Name",
+          "Official Email",
+          "Department",
+          "Designation",
+          "Phone",
+          "Office Floor",
+          "Joining Date"
+        ],
+        "workbook": "Employee_Directory",
+        "workspace": "enterprise"
+      }
+    }
+  ],
+  "citations": [
+    "Employee_Directory.xlsx"
+  ],
+  "latency_ms": 23330.675399978645,
+  "metrics": [
+    {
+      "metric_name": "faithfulness",
+      "name": "faithfulness",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 content-bearing answer claims supported by retrieved context (token coverage >= 0.5; per-claim 1.00+).",
+      "reason": "1/1 content-bearing answer claims supported by retrieved context (token coverage >= 0.5; per-claim 1.00+)."
+    },
+    {
+      "metric_name": "answer_relevancy",
+      "name": "answer_relevancy",
+      "score": 0.0,
+      "value": 0.0,
+      "status": "computed",
+      "explanation": "0/3 query-scope tokens appear in the generated answer (intent=specific_factual); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge.",
+      "reason": "0/3 query-scope tokens appear in the generated answer (intent=specific_factual); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge."
+    },
+    {
+      "metric_name": "context_precision",
+      "name": "context_precision",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 retrieved chunks contain question-relevant tokens (coverage >= 0.25 or >= 1 overlapping content tokens).",
+      "reason": "1/1 retrieved chunks contain question-relevant tokens (coverage >= 0.25 or >= 1 overlapping content tokens)."
+    },
+    {
+      "metric_name": "context_recall",
+      "name": "context_recall",
+      "score": 0.6,
+      "value": 0.6,
+      "status": "computed",
+      "explanation": "3/5 ground-truth content tokens appear in retrieved context.",
+      "reason": "3/5 ground-truth content tokens appear in retrieved context."
+    },
+    {
+      "metric_name": "citation_correctness",
+      "name": "citation_correctness",
+      "score": 0.0,
+      "value": 0.0,
+      "status": "computed",
+      "explanation": "0/1 citations supported by retrieved/source evidence (Employee_Directory.xlsx:no retrieved support for answer claims).",
+      "reason": "0/1 citations supported by retrieved/source evidence (Employee_Directory.xlsx:no retrieved support for answer claims)."
+    },
+    {
+      "metric_name": "response_latency",
+      "name": "response_latency",
+      "score": 23330.675399978645,
+      "value": 23330.675399978645,
+      "status": "computed",
+      "explanation": "Measured RAG response latency in milliseconds.",
+      "reason": "Measured RAG response latency in milliseconds."
+    }
+  ],
+  "timestamp": "2026-10-04T07:47:36.162557+00:00",
+  "difficulty": "medium",
+  "expected_sources": [
+    "floor_plan.png"
+  ],
+  "ground_truth": "Floor 1, Room 101 (HR Department).",
+  "cache_status": "bypassed",
+  "benchmark_run_id": "smoke25_corrected_20261004",
+  "status": "completed",
+  "started_at": "2026-10-04T07:47:12.831021+00:00",
+  "completed_at": "2026-10-04T07:47:36.175763+00:00",
+  "error": null,
+  "timings": {
+    "planning_time": 5279.388,
+    "structured_retrieval_time": 0.191,
+    "context_preparation_time": 2.428,
+    "embedding_time": 0.054,
+    "bm25_time": 2.933,
+    "pinecone_time": 3217.288,
+    "cross_encoder_time": 12115.431,
+    "reranking_time": 12115.779,
+    "hybrid_retrieval_time": 15340.134,
+    "retrieval_time": 15376.4,
+    "generation_time": 2642.707,
+    "database_persistence_time": 31.376,
+    "rag_time": 23330.675,
+    "total_time": 23343.792,
+    "persistence_time": 7.196,
+    "metric_time": 5.483
+  }
+}

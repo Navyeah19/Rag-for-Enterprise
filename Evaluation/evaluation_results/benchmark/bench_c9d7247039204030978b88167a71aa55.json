@@ -1,0 +1,195 @@
+{
+  "evaluation_type": "benchmark",
+  "record_id": "bench_c9d7247039204030978b88167a71aa55",
+  "question_id": "Q121",
+  "category": "Security Policy",
+  "question": "What are the core information security principles?",
+  "answer": "**Core Information Security Principles**: Confidentiality, Integrity, Availability, Least-privilege access, Secure authentication, Responsible data handling, Continuous incident reporting and response.",
+  "contexts": [
+    "security policy.pdf: 1 Querya Technologies Pvt. Ltd. IT & Information Security Policy Document ID: SEC-POL-2026-01 Version: 2.0 Effective Date: 01 January 2026 Policy Owner: Information Security Review Cycle: Annual 1. Purpose This policy establishes the security requirements for protecting Querya Technologies' information, systems, applications, devices, and networks. The policy applies to all employees, contractors, interns, and authorized users who access company systems or information. 2. Information Security Principles Querya Technologies follows these core security principles: • Confidentiality • Integrity • Availability • Least-privilege access • Secure authentication • Responsible data handling • Continuous incident reporting and response Users should only access information and systems required for"
+  ],
+  "retrieved_contexts": [
+    {
+      "documentName": "security policy.pdf",
+      "filename": "security policy.pdf",
+      "path": "knowledge_base\\security policy.pdf",
+      "source_file": "security policy.pdf",
+      "source_type": "document",
+      "page": 1,
+      "pageNumber": 1,
+      "page_index": 0,
+      "location": "Page 1",
+      "section": null,
+      "preview": "1 Querya Technologies Pvt. Ltd. IT & Information Security Policy Document ID: SEC-POL-2026-01 Version: 2.0 Effective Date: 01 January 2026 Policy Owner: Information Security Review Cycle: Annual 1. Purpose This policy es…",
+      "bbox": [
+        0.0,
+        0.0,
+        595.3200073242188,
+        841.9199829101562
+      ],
+      "chunk_id": 0,
+      "chunk_index": 195,
+      "document_title": "security policy",
+      "sheet_name": null,
+      "row_number": null,
+      "slide_number": null,
+      "chunk_text": "1 Querya Technologies Pvt. Ltd. IT & Information Security Policy Document ID: SEC-POL-2026-01 Version: 2.0 Effective Date: 01 January 2026 Policy Owner: Information Security Review Cycle: Annual 1. Purpose This policy establishes the security requirements for protecting Querya Technologies' information, systems, applications, devices, and networks. The policy applies to all employees, contractors, interns, and authorized users who access company systems or information. 2. Information Security Principles Querya Technologies follows these core security principles: • Confidentiality • Integrity • Availability • Least-privilege access • Secure authentication • Responsible data handling • Continuous incident reporting and response Users should only access information and systems required for",
+      "semantic_score": 0.590265751,
+      "keyword_score": 14.759320821082252,
+      "rrf_score": 0.03278688524590164,
+      "similarity_score": 0.9986,
+      "sourceType": "document",
+      "textOrigin": null,
+      "text_origin": null,
+      "evidenceType": "text",
+      "highlight_rows": [],
+      "highlight_cells": [],
+      "highlight_spans": [],
+      "highlight_regions": [],
+      "evidence_map": [],
+      "metadata": {
+        "bbox": "[0.0, 0.0, 595.3200073242188, 841.9199829101562]",
+        "chunk_id": 0,
+        "chunk_index": 195,
+        "content_hash": "239a2cc2d1862a42bba8d22a0f48422245e43fcdd9d8d9901a3dc04af962df1d",
+        "content_type": "pdf",
+        "document_title": "security policy",
+        "file_extension": ".pdf",
+        "image_count": 0,
+        "ingested_at": "2026-09-15T10:49:53.060456+00:00",
+        "page": 1,
+        "page_height": 841.9199829101562,
+        "page_index": 0,
+        "page_width": 595.3200073242188,
+        "preview": "1 Querya Technologies Pvt. Ltd. IT & Information Security Policy Document ID: SEC-POL-2026-01 Version: 2.0 Effective Date: 01 January 2026 Policy Owner: Information Security Review Cycle: Annual 1. Purpose This policy es…",
+        "source": "knowledge_base\\security policy.pdf",
+        "source_file": "knowledge_base\\security policy.pdf",
+        "source_type": "document",
+        "workspace": "enterprise"
+      },
+      "relevance": 0.9986
+    }
+  ],
+  "source_metadata": [
+    {
+      "documentName": "security policy.pdf",
+      "filename": "security policy.pdf",
+      "source_file": "security policy.pdf",
+      "source_type": "document",
+      "page": 1,
+      "pageNumber": 1,
+      "location": "Page 1",
+      "chunk_id": 0,
+      "metadata": {
+        "bbox": "[0.0, 0.0, 595.3200073242188, 841.9199829101562]",
+        "chunk_id": 0,
+        "chunk_index": 195,
+        "content_hash": "239a2cc2d1862a42bba8d22a0f48422245e43fcdd9d8d9901a3dc04af962df1d",
+        "content_type": "pdf",
+        "document_title": "security policy",
+        "file_extension": ".pdf",
+        "image_count": 0,
+        "ingested_at": "2026-09-15T10:49:53.060456+00:00",
+        "page": 1,
+        "page_height": 841.9199829101562,
+        "page_index": 0,
+        "page_width": 595.3200073242188,
+        "preview": "1 Querya Technologies Pvt. Ltd. IT & Information Security Policy Document ID: SEC-POL-2026-01 Version: 2.0 Effective Date: 01 January 2026 Policy Owner: Information Security Review Cycle: Annual 1. Purpose This policy es…",
+        "source": "knowledge_base\\security policy.pdf",
+        "source_file": "knowledge_base\\security policy.pdf",
+        "source_type": "document",
+        "workspace": "enterprise"
+      }
+    }
+  ],
+  "citations": [
+    "security policy.pdf"
+  ],
+  "latency_ms": 5140.572400065139,
+  "metrics": [
+    {
+      "metric_name": "faithfulness",
+      "name": "faithfulness",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 content-bearing answer claims supported by retrieved context (token coverage >= 0.5; per-claim 1.00+).",
+      "reason": "1/1 content-bearing answer claims supported by retrieved context (token coverage >= 0.5; per-claim 1.00+)."
+    },
+    {
+      "metric_name": "answer_relevancy",
+      "name": "answer_relevancy",
+      "score": 0.5,
+      "value": 0.5,
+      "status": "computed",
+      "explanation": "4/4 query-scope tokens appear in the generated answer (intent=list; 1/2 minimum items for a plural/list request); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge.",
+      "reason": "4/4 query-scope tokens appear in the generated answer (intent=list; 1/2 minimum items for a plural/list request); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge."
+    },
+    {
+      "metric_name": "context_precision",
+      "name": "context_precision",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 retrieved chunks contain question-relevant tokens (coverage >= 0.25 or >= 2 overlapping content tokens).",
+      "reason": "1/1 retrieved chunks contain question-relevant tokens (coverage >= 0.25 or >= 2 overlapping content tokens)."
+    },
+    {
+      "metric_name": "context_recall",
+      "name": "context_recall",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "15/15 ground-truth content tokens appear in retrieved context.",
+      "reason": "15/15 ground-truth content tokens appear in retrieved context."
+    },
+    {
+      "metric_name": "citation_correctness",
+      "name": "citation_correctness",
+      "score": 1.0,
+      "value": 1.0,
+      "status": "computed",
+      "explanation": "1/1 citations supported by retrieved/source evidence (security policy.pdf:supports 1 answer claim(s)).",
+      "reason": "1/1 citations supported by retrieved/source evidence (security policy.pdf:supports 1 answer claim(s))."
+    },
+    {
+      "metric_name": "response_latency",
+      "name": "response_latency",
+      "score": 5140.572400065139,
+      "value": 5140.572400065139,
+      "status": "computed",
+      "explanation": "Measured RAG response latency in milliseconds.",
+      "reason": "Measured RAG response latency in milliseconds."
+    }
+  ],
+  "timestamp": "2026-10-04T07:23:00.755453+00:00",
+  "difficulty": "medium",
+  "expected_sources": [
+    "security policy.pdf"
+  ],
+  "ground_truth": "Confidentiality, integrity, availability, least-privilege access, secure authentication, responsible data handling, and continuous incident reporting and response.",
+  "cache_status": "bypassed",
+  "benchmark_run_id": "profile_verified_c3",
+  "status": "completed",
+  "started_at": "2026-10-04T07:22:55.614800+00:00",
+  "completed_at": "2026-10-04T07:23:00.764895+00:00",
+  "error": null,
+  "timings": {
+    "planning_time": 3016.425,
+    "embedding_time": 0.285,
+    "bm25_time": 5.256,
+    "pinecone_time": 715.125,
+    "cross_encoder_time": 692.746,
+    "reranking_time": 693.82,
+    "hybrid_retrieval_time": 1418.089,
+    "context_preparation_time": 3.548,
+    "structured_retrieval_time": 0.163,
+    "retrieval_time": 1424.018,
+    "generation_time": 679.591,
+    "database_persistence_time": 18.164,
+    "rag_time": 5140.572,
+    "total_time": 5150.067,
+    "persistence_time": 4.06,
+    "metric_time": 4.852
+  }
+}

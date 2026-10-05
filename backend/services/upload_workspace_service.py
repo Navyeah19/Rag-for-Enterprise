@@ -25,6 +25,7 @@ from backend.config import settings
 from backend.services.chunking import chunk_documents
 from backend.services.embedding_service import generate_embeddings
 from backend.services.evidence_filter import filter_by_grounding, filter_by_relevance
+from backend.services.evaluation_timing import capture_stage_timings, timing_span
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.pdf_loader import extract_pdf_pages
 from backend.services.pinecone_service import delete_by_filter, upload_chunks
@@ -232,32 +233,40 @@ def conversation_file_names(conversation_id: str) -> list[str]:
     return [record["filename"] for record in storage.list_conversation_files(conversation_id) if record.get("status") == "indexed"]
 
 
+@capture_stage_timings
 def chat_with_conversation_files(
     conversation_id: str,
     question: str,
     memory_context: str = "",
 ) -> dict:
     collection_id = _collection_id(conversation_id)
-    retrieval = hybrid_search_service.retrieve(
-        question,
-        collection_id=collection_id,
-        semantic_namespace=collection_id,
-    )
-    retrieval = filter_by_relevance(retrieval)
-    answer = generate_workspace_answer(
-        question,
-        retrieval.context,
-        memory_context=memory_context,
-        workspace="upload",
-        uploaded_files=conversation_file_names(conversation_id),
-    )
+    with timing_span("retrieval_time"):
+        retrieval = hybrid_search_service.retrieve(
+            question,
+            collection_id=collection_id,
+            semantic_namespace=collection_id,
+        )
+        retrieval = filter_by_relevance(retrieval)
+    prompt_context = retrieval.context
+    prompt_contexts = list(retrieval.citation_details or [])
+    with timing_span("generation_time"):
+        answer = generate_workspace_answer(
+            question,
+            prompt_context,
+            memory_context=memory_context,
+            workspace="upload",
+            uploaded_files=conversation_file_names(conversation_id),
+        )
     retrieval = filter_by_grounding(retrieval, answer)
     return {
         "question": question,
         "answer": answer,
         "citations": retrieval.citations,
         "citation_details": retrieval.citation_details,
+        "retrieved_contexts": prompt_contexts,
+        "retrieval_context_text": prompt_context,
         "workspace": "upload",
+        "timings": {},
     }
 
 

@@ -1,0 +1,7 @@
+# FILE: incident_log.csv
+Incident ID | Employee ID | Project ID | Incident Date | Incident Type | Severity | Description | Detection Method | Assigned Team | Status | Resolution Date
+INC001 | EMP034 | PRJ002 | 12-Feb-26 | Suspicious Login | High | Multiple unsuccessful authentication attempts detected | SIEM Alert | Cyber Security | Resolved | 13-Feb-26
+INC002 | EMP022 | PRJ002 | 21-Feb-26 | Infrastructure Alert | Medium | Unusual resource utilization detected | Infrastructure Monitoring | Cloud Engineering | Resolved | 21-Feb-26
+INC003 | EMP013 | PRJ001 | 04-Mar-26 | Access Violation | High | Unauthorized access attempt detected on an internal service | Security Monitoring | Cyber Security | Investigating | —
+INC004 | EMP045 | PRJ003 | 16-Mar-26 | Phishing Attempt | Medium | Suspicious email containing an external link reported | Employee Report | Cyber Security | Resolved | 17-Mar-26
+INC005 | EMP048 | PRJ002 | 28-Mar-26 | Network Anomaly | High | Unusual network traffic detected from an internal endpoint | Network Monitoring | IT Support | Resolved | 29-Mar-26

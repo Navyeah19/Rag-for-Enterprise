@@ -1,0 +1,54 @@
+# FILE: project_allocation.xlsx
+
+## Sheet: Sheet1
+Employee ID | Project ID | Project Name | Project Role | Allocation (%) | Reporting Manager | Start Date | End Date | Status
+EMP001 | PRJ001 | Project Alpha | Executive Sponsor | 20 | - | 2025-01-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP002 | PRJ001 | Project Alpha | AI Lead | 100 | EMP001 | 2025-01-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP003 | PRJ003 | Project Phoenix | ML Engineer | 100 | EMP002 | 2025-02-15 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP004 | PRJ003 | Project Phoenix | Data Scientist | 100 | EMP002 | 2025-02-18 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP005 | PRJ001 | Project Alpha | NLP Engineer | 100 | EMP002 | 2025-03-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP006 | PRJ003 | Project Phoenix | Computer Vision Engineer | 100 | EMP002 | 2025-04-12 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP007 | PRJ001 | Project Alpha | AI Research Engineer | 100 | EMP002 | 2025-01-20 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP008 | PRJ001 | Project Alpha | Prompt Engineer | 100 | EMP002 | 2025-05-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP009 | PRJ001 | Project Alpha | LLM Engineer | 100 | EMP002 | 2025-06-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP010 | PRJ001 | Project Alpha | MLOps Engineer | 100 | EMP002 | 2025-04-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP011 | PRJ001 | Project Alpha | Engineering Manager | 40 | EMP001 | 2025-01-05 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP012 | PRJ001 | Project Alpha | Senior Software Engineer | 100 | EMP011 | 2025-01-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP013 | PRJ001 | Project Alpha | Backend Engineer | 100 | EMP011 | 2025-02-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP014 | PRJ001 | Project Alpha | Frontend Engineer | 100 | EMP011 | 2025-02-05 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP015 | PRJ003 | Project Phoenix | Full Stack Engineer | 100 | EMP011 | 2025-03-10 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP016 | PRJ001 | Project Alpha | QA Engineer | 100 | EMP011 | 2025-02-12 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP017 | PRJ001 | Project Alpha | API Developer | 100 | EMP011 | 2025-02-20 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP018 | PRJ003 | Project Phoenix | Mobile Developer | 100 | EMP011 | 2025-04-01 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP019 | PRJ004 | Project Atlas | Software Engineer | 100 | EMP011 | 2025-05-15 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP020 | PRJ004 | Project Atlas | UI Engineer | 100 | EMP011 | 2025-05-18 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP021 | PRJ002 | Project Orion | Cloud Architect | 40 | EMP001 | 2025-01-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP022 | PRJ002 | Project Orion | DevOps Engineer | 100 | EMP021 | 2025-01-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP023 | PRJ002 | Project Orion | Site Reliability Engineer | 100 | EMP021 | 2025-01-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP024 | PRJ002 | Project Orion | Kubernetes Engineer | 100 | EMP021 | 2025-01-20 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP025 | PRJ002 | Project Orion | Infrastructure Engineer | 100 | EMP021 | 2025-02-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP026 | PRJ002 | Project Orion | Platform Engineer | 100 | EMP021 | 2025-02-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP027 | PRJ002 | Project Orion | Cloud Security Engineer | 100 | EMP021 | 2025-02-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP028 | PRJ001 | Project Alpha | HR Director | 20 | EMP001 | 2025-01-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP029 | PRJ001 | Project Alpha | HR Business Partner | 30 | EMP028 | 2025-01-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP030 | PRJ004 | Project Atlas | Talent Acquisition Specialist | 20 | EMP028 | 2025-03-01 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP031 | PRJ003 | Project Phoenix | HR Operations Executive | 25 | EMP028 | 2025-04-01 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP032 | PRJ001 | Project Alpha | Learning & Development Manager | 20 | EMP028 | 2025-02-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP033 | PRJ002 | Project Orion | Security Manager | 40 | EMP021 | 2025-01-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP034 | PRJ002 | Project Orion | SOC Analyst | 100 | EMP033 | 2025-01-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP035 | PRJ002 | Project Orion | Security Engineer | 100 | EMP033 | 2025-01-20 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP036 | PRJ002 | Project Orion | Penetration Tester | 100 | EMP033 | 2025-02-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP037 | PRJ002 | Project Orion | GRC Analyst | 100 | EMP033 | 2025-02-05 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP038 | PRJ002 | Project Orion | Incident Response Engineer | 100 | EMP033 | 2025-02-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP039 | PRJ004 | Project Atlas | Finance Director | 25 | EMP001 | 2025-01-01 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP040 | PRJ004 | Project Atlas | Financial Analyst | 100 | EMP039 | 2025-01-15 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP041 | PRJ004 | Project Atlas | Budget Analyst | 100 | EMP039 | 2025-01-20 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP042 | PRJ004 | Project Atlas | Accounts Manager | 100 | EMP039 | 2025-02-01 00:00:00 | 2026-06-30 00:00:00 | Active
+EMP043 | PRJ003 | Project Phoenix | Product Sponsor | 20 | EMP001 | 2025-01-01 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP044 | PRJ003 | Project Phoenix | Senior Product Manager | 100 | EMP043 | 2025-01-15 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP045 | PRJ003 | Project Phoenix | Product Owner | 100 | EMP043 | 2025-01-20 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP046 | PRJ003 | Project Phoenix | Business Analyst | 100 | EMP043 | 2025-01-25 00:00:00 | 2026-11-30 00:00:00 | Active
+EMP047 | PRJ002 | Project Orion | IT Support Lead | 50 | EMP021 | 2025-02-01 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP048 | PRJ002 | Project Orion | System Administrator | 100 | EMP047 | 2025-02-10 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP049 | PRJ002 | Project Orion | Network Administrator | 100 | EMP047 | 2025-02-15 00:00:00 | 2026-12-31 00:00:00 | Active
+EMP050 | PRJ002 | Project Orion | Technical Support Engineer | 100 | EMP047 | 2025-02-20 00:00:00 | 2026-12-31 00:00:00 | Active

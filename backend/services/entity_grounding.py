@@ -545,6 +545,16 @@ def _structured_block(
     lines.append("")
 
     member_count = len(verified_members)
+    emp_to_dept = {
+        entry["values"].get("employeeid", ""): entry["values"].get("department", "")
+        for entry in dir_rows
+        if entry["values"].get("employeeid")
+    }
+    emp_to_mgr = {
+        entry["values"].get("employeeid", ""): entry["values"].get("manager", "")
+        for entry in dir_rows
+        if entry["values"].get("employeeid") and entry["values"].get("manager")
+    }
     if entity["kind"] == "project":
         project_name = entity["project_name"]
         project_id = entity["project_id"]
@@ -562,16 +572,6 @@ def _structured_block(
             lines.append(f"- {employee} | {name} | {role}")
         lines.append("")
         lines.append("EMPLOYEE DEPARTMENTS (joined by Employee ID from the employee directory):")
-        emp_to_dept = {
-            entry["values"].get("employeeid", ""): entry["values"].get("department", "")
-            for entry in dir_rows
-            if entry["values"].get("employeeid")
-        }
-        emp_to_mgr = {
-            entry["values"].get("employeeid", ""): entry["values"].get("manager", "")
-            for entry in dir_rows
-            if entry["values"].get("employeeid") and entry["values"].get("manager")
-        }
         for member in verified_members:
             employee = member["values"].get("employeeid", "?")
             dept = emp_to_dept.get(employee)

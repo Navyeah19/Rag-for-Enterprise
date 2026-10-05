@@ -1,0 +1,55 @@
+# FILE: Employee_Directory.xlsx
+
+## Sheet: Sheet
+Employee ID | Employee Name | Official Email | Department | Designation | Phone | Office Floor | Joining Date
+EMP001 | Aarav Sharma | aarav.sharma@querya.ai | AI Engineering | VP – AI & Research | +91 9876501001 | Floor 2 | 2018-01-15 00:00:00
+EMP002 | Ananya Reddy | ananya.reddy@querya.ai | AI Engineering | Senior AI Engineer | +91 9876501002 | Floor 2 | 2019-03-10 00:00:00
+EMP003 | Vihaan Mehta | vihaan.mehta@querya.ai | AI Engineering | Machine Learning Engineer | +91 9876501003 | Floor 2 | 2021-07-12 00:00:00
+EMP004 | Diya Nair | diya.nair@querya.ai | AI Engineering | Data Scientist | +91 9876501004 | Floor 2 | 2022-02-20 00:00:00
+EMP005 | Aditya Rao | aditya.rao@querya.ai | AI Engineering | NLP Engineer | +91 9876501005 | Floor 2 | 2020-11-18 00:00:00
+EMP006 | Isha Kulkarni | isha.kulkarni@querya.ai | AI Engineering | Computer Vision Engineer | +91 9876501006 | Floor 2 | 2021-08-08 00:00:00
+EMP007 | Karthik Iyer | karthik.iyer@querya.ai | AI Engineering | AI Research Engineer | +91 9876501007 | Floor 2 | 2019-06-25 00:00:00
+EMP008 | Kavya Menon | kavya.menon@querya.ai | AI Engineering | Prompt Engineer | +91 9876501008 | Floor 2 | 2023-05-05 00:00:00
+EMP009 | Rohan Deshmukh | rohan.deshmukh@querya.ai | AI Engineering | LLM Engineer | +91 9876501009 | Floor 2 | 2024-02-14 00:00:00
+EMP010 | Meera Joshi | meera.joshi@querya.ai | AI Engineering | MLOps Engineer | +91 9876501010 | Floor 2 | 2022-09-19 00:00:00
+EMP011 | Arjun Verma | arjun.verma@querya.ai | Software Engineering | Engineering Manager | +91 9876501011 | Floor 2 | 2017-04-02 00:00:00
+EMP012 | Nisha Bhat | nisha.bhat@querya.ai | Software Engineering | Senior Software Engineer | +91 9876501012 | Floor 2 | 2019-01-17 00:00:00
+EMP013 | Siddharth Kapoor | siddharth.kapoor@querya.ai | Software Engineering | Backend Engineer | +91 9876501013 | Floor 2 | 2021-10-09 00:00:00
+EMP014 | Priya Shetty | priya.shetty@querya.ai | Software Engineering | Frontend Engineer | +91 9876501014 | Floor 2 | 2022-06-21 00:00:00
+EMP015 | Yash Patil | yash.patil@querya.ai | Software Engineering | Full Stack Engineer | +91 9876501015 | Floor 2 | 2020-12-13 00:00:00
+EMP016 | Sneha Choudhary | sneha.choudhary@querya.ai | Software Engineering | QA Engineer | +91 9876501016 | Floor 2 | 2021-05-15 00:00:00
+EMP017 | Dev Malhotra | dev.malhotra@querya.ai | Software Engineering | API Developer | +91 9876501017 | Floor 2 | 2023-07-04 00:00:00
+EMP018 | Riya Khanna | riya.khanna@querya.ai | Software Engineering | Mobile Developer | +91 9876501018 | Floor 2 | 2022-11-11 00:00:00
+EMP019 | Akshay Nambiar | akshay.nambiar@querya.ai | Software Engineering | Software Engineer | +91 9876501019 | Floor 2 | 2024-01-26 00:00:00
+EMP020 | Aditi Ghosh | aditi.ghosh@querya.ai | Software Engineering | UI Engineer | +91 9876501020 | Floor 2 | 2023-08-08 00:00:00
+EMP021 | Harsh Vardhan | harsh.vardhan@querya.ai | Cloud Engineering | Cloud Architect | +91 9876501021 | Floor 2 | 2018-03-30 00:00:00
+EMP022 | Pooja Naik | pooja.naik@querya.ai | Cloud Engineering | DevOps Engineer | +91 9876501022 | Floor 2 | 2020-10-22 00:00:00
+EMP023 | Vivek Sinha | vivek.sinha@querya.ai | Cloud Engineering | Site Reliability Engineer | +91 9876501023 | Floor 2 | 2021-02-16 00:00:00
+EMP024 | Shreya Pillai | shreya.pillai@querya.ai | Cloud Engineering | Kubernetes Engineer | +91 9876501024 | Floor 2 | 2022-04-05 00:00:00
+EMP025 | Rahul Bansal | rahul.bansal@querya.ai | Cloud Engineering | Infrastructure Engineer | +91 9876501025 | Floor 2 | 2019-09-09 00:00:00
+EMP026 | Neha Arora | neha.arora@querya.ai | Cloud Engineering | Platform Engineer | +91 9876501026 | Floor 2 | 2023-01-28 00:00:00
+EMP027 | Aman Saxena | aman.saxena@querya.ai | Cloud Engineering | Cloud Security Engineer | +91 9876501027 | Floor 2 | 2024-06-03 00:00:00
+EMP028 | Shruti Kulkarni | shruti.kulkarni@querya.ai | Human Resources | HR Director | +91 9876501028 | Floor 1 | 2016-02-18 00:00:00
+EMP029 | Nikhil Joshi | nikhil.joshi@querya.ai | Human Resources | HR Business Partner | +91 9876501029 | Floor 1 | 2019-08-14 00:00:00
+EMP030 | Aishwarya Rao | aishwarya.rao@querya.ai | Human Resources | Talent Acquisition Specialist | +91 9876501030 | Floor 1 | 2022-01-11 00:00:00
+EMP031 | Varun Hegde | varun.hegde@querya.ai | Human Resources | HR Operations Executive | +91 9876501031 | Floor 1 | 2023-10-29 00:00:00
+EMP032 | Sanjana Iyer | sanjana.iyer@querya.ai | Human Resources | Learning & Development Manager | +91 9876501032 | Floor 1 | 2020-05-07 00:00:00
+EMP033 | Tanmay Kulshreshtha | tanmay.k@querya.ai | Cyber Security | Security Manager | +91 9876501033 | Floor 3 | 2018-06-10 00:00:00
+EMP034 | Ritu Agarwal | ritu.agarwal@querya.ai | Cyber Security | SOC Analyst | +91 9876501034 | Floor 3 | 2021-12-04 00:00:00
+EMP035 | Abhishek Mishra | abhishek.mishra@querya.ai | Cyber Security | Security Engineer | +91 9876501035 | Floor 3 | 2022-04-19 00:00:00
+EMP036 | Bhavya Jain | bhavya.jain@querya.ai | Cyber Security | Penetration Tester | +91 9876501036 | Floor 3 | 2023-01-24 00:00:00
+EMP037 | Kunal Srivastava | kunal.srivastava@querya.ai | Cyber Security | GRC Analyst | +91 9876501037 | Floor 3 | 2020-07-01 00:00:00
+EMP038 | Anjali Desai | anjali.desai@querya.ai | Cyber Security | Incident Response Engineer | +91 9876501038 | Floor 3 | 2024-02-15 00:00:00
+EMP039 | Rohit Mahajan | rohit.mahajan@querya.ai | Finance | Finance Director | +91 9876501039 | Floor 1 | 2017-03-12 00:00:00
+EMP040 | Ishita Batra | ishita.batra@querya.ai | Finance | Financial Analyst | +91 9876501040 | Floor 1 | 2021-06-08 00:00:00
+EMP041 | Manav Gupta | manav.gupta@querya.ai | Finance | Budget Analyst | +91 9876501041 | Floor 1 | 2022-11-14 00:00:00
+EMP042 | Simran Kaur | simran.kaur@querya.ai | Finance | Accounts Manager | +91 9876501042 | Floor 1 | 2020-01-21 00:00:00
+EMP043 | Dhruv Kapoor | dhruv.kapoor@querya.ai | Product Management | VP – Product | +91 9876501043 | Floor 2 | 2018-05-17 00:00:00
+EMP044 | Tanya Narang | tanya.narang@querya.ai | Product Management | Senior Product Manager | +91 9876501044 | Floor 2 | 2019-08-28 00:00:00
+EMP045 | Arnav Bhatia | arnav.bhatia@querya.ai | Product Management | Product Owner | +91 9876501045 | Floor 2 | 2021-04-12 00:00:00
+EMP046 | Rhea Malhotra | rhea.malhotra@querya.ai | Product Management | Business Analyst | +91 9876501046 | Floor 2 | 2022-10-06 00:00:00
+EMP047 | Pranav Shekhar | pranav.shekhar@querya.ai | IT Support | IT Support Lead | +91 9876501047 | Floor 3 | 2019-02-22 00:00:00
+EMP048 | Nandini Krishnan | nandini.krishnan@querya.ai | IT Support | System Administrator | +91 9876501048 | Floor 3 | 2020-07-11 00:00:00
+EMP049 | Adarsh Menon | adarsh.menon@querya.ai | IT Support | Network Administrator | +91 9876501049 | Floor 3 | 2022-12-05 00:00:00
+EMP048 | Nandini Krishnan | nandini.krishnan@querya.ai | IT Support | System Administrator | +91 9876501048 | Floor 3 | 2020-07-11 00:00:00
+EMP049 | Adarsh Menon | adarsh.menon@querya.ai | IT Support | Network Administrator | +91 9876501049 | Floor 3 | 2022-12-05 00:00:00

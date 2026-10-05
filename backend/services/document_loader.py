@@ -17,6 +17,7 @@ KNOWLEDGE_BASE = Path(settings.knowledge_base_path)
 
 
 def _all_files():
+    from backend.services.evaluation_service import is_evaluation_artifact
     from backend.services.ingestion_service import is_supported
 
     if not KNOWLEDGE_BASE.exists():
@@ -24,7 +25,7 @@ def _all_files():
     return [
         file
         for file in KNOWLEDGE_BASE.rglob("*")
-        if file.is_file() and is_supported(file)
+        if file.is_file() and is_supported(file) and not is_evaluation_artifact(file)
     ]
 
 

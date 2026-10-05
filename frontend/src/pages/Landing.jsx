@@ -25,7 +25,7 @@ const ModeCard = ({ title, description, icon: Icon, badges, gradient, delay, onC
     whileHover={{ scale: 1.02, y: -4 }}
     whileTap={{ scale: 0.98 }}
     onClick={onClick}
-    className="group relative w-full max-w-md text-left p-8 glass-card hover:border-primary/40 transition-all duration-300 cursor-pointer overflow-hidden"
+    className="querya-mode-card group relative w-full max-w-md text-left p-8 glass-card hover:border-primary/40 transition-all duration-300 cursor-pointer overflow-hidden"
   >
     <div
       className={`absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-br ${gradient}`}
@@ -34,8 +34,8 @@ const ModeCard = ({ title, description, icon: Icon, badges, gradient, delay, onC
     <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 bg-gradient-to-br from-primary/10 to-secondary/5" />
 
     <div className="relative z-10">
-      <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary to-secondary flex items-center justify-center mb-6 group-hover:shadow-glow transition-shadow">
-        <Icon className="w-7 h-7 text-white" />
+      <div className="querya-mode-icon-tile w-14 h-14 rounded-2xl flex items-center justify-center mb-6 transition-shadow">
+        <Icon className="querya-mode-icon w-7 h-7" />
       </div>
 
       <h2 className="text-2xl font-semibold text-white mb-3">{title}</h2>
@@ -95,7 +95,7 @@ const Landing = () => {
       <div className="absolute top-0 inset-x-0 flex items-center justify-between px-6 py-4 z-20">
         {user ? (
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-primary to-secondary flex items-center justify-center">
+            <div className="querya-brand-gradient w-8 h-8 rounded-full flex items-center justify-center">
               <span className="text-xs font-bold text-white">
                 {(user.name || user.email || '?').charAt(0).toUpperCase()}
               </span>
@@ -140,7 +140,7 @@ const Landing = () => {
         </div>
         <h1 className="text-4xl md:text-5xl font-bold text-white mb-4 tracking-tight">
           How would you like to{' '}
-          <span className="bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+          <span className="querya-accent-gradient-text">
             chat?
           </span>
         </h1>

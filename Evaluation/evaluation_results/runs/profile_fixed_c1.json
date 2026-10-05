@@ -1,0 +1,63 @@
+{
+  "run_id": "profile_fixed_c1",
+  "status": "interrupted",
+  "started_at": "2026-10-04T06:34:31.732434+00:00",
+  "completed_at": "2026-10-04T06:35:22.785389+00:00",
+  "total": 4,
+  "skipped": 0,
+  "effective_concurrency": 1,
+  "questions": {
+    "Q001": {
+      "status": "completed",
+      "started_at": "2026-10-04T06:34:31.738919+00:00",
+      "completed_at": "2026-10-04T06:35:22.750935+00:00",
+      "error": null,
+      "attempts": 1,
+      "record_id": "bench_5fb2e3a6a166403198259ddc848550de",
+      "timings": {
+        "planning_time": 27399.956,
+        "context_preparation_time": 5.618,
+        "embedding_time": 0.159,
+        "bm25_time": 117.364,
+        "pinecone_time": 3350.638,
+        "cross_encoder_time": 11032.228,
+        "reranking_time": 11033.457,
+        "hybrid_retrieval_time": 14401.472,
+        "structured_retrieval_time": 0.153,
+        "retrieval_time": 17088.788,
+        "generation_time": 6304.847,
+        "database_persistence_time": 54.853,
+        "rag_time": 50877.957,
+        "total_time": 50948.389,
+        "persistence_time": 11.973,
+        "metric_time": 56.695
+      }
+    },
+    "Q021": {
+      "status": "running",
+      "started_at": "2026-10-04T06:35:22.758931+00:00",
+      "completed_at": null,
+      "error": null,
+      "attempts": 1
+    },
+    "Q049": {
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "error": null,
+      "attempts": 0
+    },
+    "Q250": {
+      "status": "pending",
+      "started_at": null,
+      "completed_at": null,
+      "error": null,
+      "attempts": 0
+    }
+  },
+  "current_question": "Q021",
+  "active_workers": 1,
+  "pending_futures": 0,
+  "updated_at": "2026-10-04T06:35:22.750935+00:00",
+  "error": "[WinError 5] Access is denied: 'C:\\\\Users\\\\Navya\\\\Desktop\\\\Rag1\\\\Rag1\\\\Evaluation\\\\evaluation_results\\\\runs\\\\profile_fixed_c1.json.tmp' -> 'C:\\\\Users\\\\Navya\\\\Desktop\\\\Rag1\\\\Rag1\\\\Evaluation\\\\evaluation_results\\\\runs\\\\profile_fixed_c1.json'"
+}

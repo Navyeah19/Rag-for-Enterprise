@@ -67,7 +67,7 @@ def test_connector_synchronous_run_success(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.connector_service.upload_chunks", lambda *args, **kwargs: len(args[0]))
     monkeypatch.setattr(
         "backend.services.connector_service.generate_embeddings",
-        lambda texts: [[0.1] * 768 for _ in texts],
+        lambda texts: [[0.1] * 384 for _ in texts],
     )
 
     connector = storage.create_connector(
@@ -101,7 +101,7 @@ def test_connector_background_job_lifecycle(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.connector_service.upload_chunks", lambda *args, **kwargs: len(args[0]))
     monkeypatch.setattr(
         "backend.services.connector_service.generate_embeddings",
-        lambda texts: [[0.05] * 768 for _ in texts],
+        lambda texts: [[0.05] * 384 for _ in texts],
     )
 
     connector = storage.create_connector(
@@ -132,7 +132,7 @@ def test_duplicate_run_prevents_concurrent_jobs(tmp_path, monkeypatch):
 
     def slow_embeddings(texts):
         time.sleep(0.3)
-        return [[0.2] * 768 for _ in texts]
+        return [[0.2] * 384 for _ in texts]
 
     monkeypatch.setattr("backend.services.connector_service.upload_chunks", lambda *args, **kwargs: len(args[0]))
     monkeypatch.setattr("backend.services.connector_service.generate_embeddings", slow_embeddings)
@@ -202,7 +202,7 @@ def test_connector_progress_tracking(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.connector_service.upload_chunks", lambda *args, **kwargs: len(args[0]))
     monkeypatch.setattr(
         "backend.services.connector_service.generate_embeddings",
-        lambda texts: [[0.3] * 768 for _ in texts],
+        lambda texts: [[0.3] * 384 for _ in texts],
     )
 
     connector = storage.create_connector(
@@ -228,7 +228,7 @@ def test_connector_router_endpoints(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.connector_service.upload_chunks", lambda *args, **kwargs: len(args[0]))
     monkeypatch.setattr(
         "backend.services.connector_service.generate_embeddings",
-        lambda texts: [[0.4] * 768 for _ in texts],
+        lambda texts: [[0.4] * 384 for _ in texts],
     )
 
     user = storage.get_user_by_email("admin@company.com")

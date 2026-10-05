@@ -1,0 +1,153 @@
+{
+  "run_id": "profile_verified_c2",
+  "status": "completed",
+  "started_at": "2026-10-04T07:22:43.778182+00:00",
+  "completed_at": "2026-10-04T07:22:54.654592+00:00",
+  "total": 4,
+  "skipped": 0,
+  "effective_concurrency": 2,
+  "questions": {
+    "Q001": {
+      "status": "completed",
+      "started_at": "2026-10-04T07:22:44.006956+00:00",
+      "completed_at": "2026-10-04T07:22:45.858174+00:00",
+      "error": null,
+      "attempts": 1,
+      "record_id": "bench_dc9b754b23894a8bbf92cb17b4393155",
+      "timings": {
+        "planning_time": 1149.653,
+        "context_preparation_time": 0.42,
+        "retrieval_time": 1.681,
+        "generation_time": 639.488,
+        "database_persistence_time": 33.443,
+        "rag_time": 1826.138,
+        "total_time": 1836.402,
+        "persistence_time": 6.312,
+        "metric_time": 2.437
+      }
+    },
+    "Q070": {
+      "status": "completed",
+      "started_at": "2026-10-04T07:22:44.016949+00:00",
+      "completed_at": "2026-10-04T07:22:52.034254+00:00",
+      "error": null,
+      "attempts": 1,
+      "record_id": "bench_4b6fc8e881a242eea50bd90ce5d31bd3",
+      "timings": {
+        "planning_time": 4008.416,
+        "embedding_time": 0.146,
+        "bm25_time": 5.006,
+        "pinecone_time": 1822.402,
+        "cross_encoder_time": 1396.066,
+        "reranking_time": 1397.199,
+        "hybrid_retrieval_time": 3229.308,
+        "context_preparation_time": 3.807,
+        "structured_retrieval_time": 0.188,
+        "retrieval_time": 3235.81,
+        "generation_time": 656.992,
+        "database_persistence_time": 71.853,
+        "rag_time": 7976.129,
+        "total_time": 7994.077,
+        "persistence_time": 7.64,
+        "metric_time": 9.04
+      }
+    },
+    "Q121": {
+      "status": "completed",
+      "started_at": "2026-10-04T07:22:45.870197+00:00",
+      "completed_at": "2026-10-04T07:22:50.312939+00:00",
+      "error": null,
+      "attempts": 1,
+      "record_id": "bench_aae24b111c9747b0b13f7e8c9d39d519",
+      "timings": {
+        "planning_time": 999.413,
+        "embedding_time": 0.176,
+        "bm25_time": 6.432,
+        "pinecone_time": 1891.183,
+        "cross_encoder_time": 694.217,
+        "reranking_time": 695.417,
+        "hybrid_retrieval_time": 2599.238,
+        "context_preparation_time": 3.492,
+        "structured_retrieval_time": 0.178,
+        "retrieval_time": 2605.165,
+        "generation_time": 777.334,
+        "database_persistence_time": 1.283,
+        "rag_time": 4386.05,
+        "total_time": 4396.742,
+        "persistence_time": 5.127,
+        "metric_time": 4.89
+      }
+    },
+    "Q250": {
+      "status": "completed",
+      "started_at": "2026-10-04T07:22:50.319963+00:00",
+      "completed_at": "2026-10-04T07:22:54.646592+00:00",
+      "error": null,
+      "attempts": 1,
+      "record_id": "bench_2982eae7f0f043fa90249b44befcd05b",
+      "timings": {
+        "planning_time": 1248.15,
+        "structured_retrieval_time": 248.994,
+        "context_preparation_time": 65.546,
+        "embedding_time": 0.135,
+        "bm25_time": 5.865,
+        "pinecone_time": 647.642,
+        "cross_encoder_time": 915.112,
+        "reranking_time": 916.661,
+        "hybrid_retrieval_time": 1583.893,
+        "retrieval_time": 1873.62,
+        "generation_time": 1042.149,
+        "database_persistence_time": 1.368,
+        "rag_time": 4190.441,
+        "total_time": 4260.396,
+        "persistence_time": 10.011,
+        "metric_time": 55.556
+      }
+    }
+  },
+  "current_question": null,
+  "active_workers": 0,
+  "pending_futures": 0,
+  "updated_at": "2026-10-04T07:22:54.646592+00:00",
+  "wall_time_seconds": 10.887,
+  "performance": {
+    "wall_time_seconds": 10.887,
+    "questions_per_minute": 22.045,
+    "questions_per_hour": 1322.68,
+    "seconds_per_question": 2.722,
+    "p95_question_ms": 7994.077,
+    "stage_average_ms": {
+      "embedding_time": 0.152,
+      "pinecone_time": 1453.742,
+      "bm25_time": 5.768,
+      "hybrid_retrieval_time": 2470.813,
+      "structured_retrieval_time": 83.12,
+      "cross_encoder_time": 1001.798,
+      "reranking_time": 1003.092,
+      "context_preparation_time": 18.316,
+      "planning_time": 1851.408,
+      "retrieval_time": 1929.069,
+      "generation_time": 778.991,
+      "database_persistence_time": 26.987,
+      "rag_time": 4594.689,
+      "metric_time": 17.981,
+      "persistence_time": 7.272
+    },
+    "completed": 4,
+    "failed": 0,
+    "timeout": 0,
+    "not_answerable": 0,
+    "peak_active_workers": 2,
+    "peak_pending_futures": 2,
+    "resource_before": {
+      "thread_count": 7,
+      "rss_bytes": null
+    },
+    "resource_after": {
+      "thread_count": 7,
+      "rss_bytes": null
+    },
+    "sqlite_lock_errors": 0,
+    "ollama_contention_errors": 0
+  }
+}

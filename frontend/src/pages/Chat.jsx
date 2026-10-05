@@ -154,7 +154,7 @@ const Chat = () => {
   if (!currentWorkspace) return null;
 
   return (
-    <div className="flex flex-col h-full bg-background">
+    <div className="querya-chat-shell flex flex-col h-full">
       <Header workspace={currentWorkspace} onBack={handleBack} />
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
@@ -175,7 +175,7 @@ const Chat = () => {
           />
         </div>
 
-        <main className="flex-1 flex flex-col min-w-0 border-x border-border">
+        <main className="querya-chat-stage flex-1 flex flex-col min-w-0 border-x border-border">
           <ChatWindow
             workspace={currentWorkspace}
             conversation={activeConversation}
