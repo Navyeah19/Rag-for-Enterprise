@@ -712,6 +712,24 @@ class HybridSearchService:
                 keyword = []
 
         fused = self._rrf(semantic, keyword)
+        
+        # SPRINT 3 FIX: Apply metadata filter AFTER RRF fusion to ensure
+        # unrelated incident rows, employee records, or documents do not
+        # survive the merge when a metadata filter is explicitly targeted.
+        if metadata_filter:
+            filtered_fused = [
+                chunk for chunk in fused 
+                if self._matches_filters(chunk, metadata_filter)
+            ]
+            if filtered_fused:  # Only use filtered result if it's non-empty
+                fused = filtered_fused
+                self._log_chunks("metadata_filter_applied_post_rrf", fused, collection_id)
+            else:
+                # If filtering eliminated all results, log and proceed with unfiltered
+                # (safety fallback to ensure query doesn't return zero results)
+                logger.warning("metadata_filter_eliminated_all_results_fallback", 
+                               extra={"filter": metadata_filter, "query": query})
+        
         expanded = self._expand_table_candidates(fused, collection_id, metadata_filter, query=query)
         intent = classify_query_intent(query)
         # Sprint 2 Phase 5: LIST queries need a broader candidate pool.
