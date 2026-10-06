@@ -392,8 +392,23 @@ class HybridSearchService:
     ) -> RetrievalResult:
         budget = settings.context_character_limit
         intent = classify_query_intent(query) if query else None
+        # Sprint 2 Phase 3: Leave Policy special case.
+        # Leave Policy questions require 5+ distinct concepts (entitlement,
+        # request process, approval, cancellation, carry-over). The default
+        # 6-chunk budget only covers 3-4. Detect via domain=policy + leave keywords.
+        _is_leave_policy_query = (
+            query
+            and intent is not None
+            and intent.domain == "policy"
+            and bool(re.search(
+                r"\b(leave|vacation|annual|maternity|paternity|time[- ]off|time\s+off)\b",
+                query,
+                re.IGNORECASE,
+            ))
+        )
         max_chunks = (
             8 if intent and intent.kind == "summary"
+            else 8 if _is_leave_policy_query
             else broad_context_limit(query, settings.context_max_chunks) if query
             else settings.context_max_chunks
         )
@@ -509,6 +524,7 @@ class HybridSearchService:
         fused: list[RetrievedChunk],
         collection_id: str,
         metadata_filter: dict[str, Any] | None,
+        query: str = "",
     ) -> list[RetrievedChunk]:
         """Re-attach sibling rows for tables whose schema chunk matched.
 
@@ -521,6 +537,11 @@ class HybridSearchService:
         signal and the table's ``structured_id`` metadata. Tables without a
         schema hit, and collections with no structured content, are untouched.
         """
+        if query:
+            from backend.services.query_routing import classify_query
+            if classify_query(query) == "visual" or re.search(r"\b(floor\s*plan|office\s*map|room\s*\d+|where\s+is\b)", query, re.I):
+                return fused
+
         schema_tables = {
             chunk.metadata.get("structured_id")
             for chunk in fused
@@ -691,9 +712,18 @@ class HybridSearchService:
                 keyword = []
 
         fused = self._rrf(semantic, keyword)
-        expanded = self._expand_table_candidates(fused, collection_id, metadata_filter)
+        expanded = self._expand_table_candidates(fused, collection_id, metadata_filter, query=query)
         intent = classify_query_intent(query)
-        widen_retrieval = intent.broad or intent.kind in {"cross_document", "comparison", "summary"}
+        # Sprint 2 Phase 5: LIST queries need a broader candidate pool.
+        # "Which employees belong to AI Engineering?" and similar list queries
+        # must surface ALL matching entities, not just the top-3 by semantic
+        # similarity. Raising the candidate limit lets the CrossEncoder see
+        # more rows and the context builder selects them all (structured rows
+        # bypass the max_chunks cap). Multiplier: 1.33x (16 vs 12 default).
+        _LIST_SEMANTIC_TOP_K = 16
+        _LIST_KEYWORD_TOP_K = 16
+        _is_list_intent = intent.kind == "list"
+        widen_retrieval = intent.broad or intent.kind in {"cross_document", "comparison", "summary"} or _is_list_intent
         candidate_limit = (
             min(settings.fusion_candidate_limit, max(settings.rerank_candidate_limit, 15))
             if widen_retrieval
@@ -703,6 +733,9 @@ class HybridSearchService:
         effective_top_k = rerank_top_k
         if intent.kind == "summary" and effective_top_k is None:
             effective_top_k = min(12, max(settings.rerank_top_k, 8))
+        elif _is_list_intent and effective_top_k is None:
+            # LIST: use a larger top-k so all matched entities clear the rerank cut.
+            effective_top_k = max(settings.rerank_top_k, _LIST_SEMANTIC_TOP_K)
         with timing_span("reranking_time"):
             if effective_top_k is not None:
                 reranked = self._rerank(
@@ -982,15 +1015,19 @@ class HybridSearchService:
         # Extract project name from query for filtering (e.g., "Project Apollo" -> "Apollo")
         project_filter = None
         if intent.operation == "list" and any(hint in intent.hints for hint in ("who_verb_prep", "who_is_on")):
-            # Try to extract project name from query
-            import re
-            # Match patterns like "Project X", "the X project", "X project"
-            project_match = re.search(r'\b(?:the\s+)?(?:project\s+)?([A-Z][A-Za-z\s]+?)\s*(?:project)?\b(?:\s+(?:team|members|roster|allocation|allocations|employees))?', query, re.IGNORECASE)
+            # Match explicit project patterns: "Project Alpha", "Alpha project", etc.
+            project_match = re.search(r'\b(?:project\s+([A-Za-z0-9_-]+)|([A-Za-z0-9_-]+)\s+project)\b', query, re.IGNORECASE)
             if project_match:
-                project_filter = project_match.group(1).strip()
-                # If they said "Project X", extract just "X"
-                if project_filter.lower().startswith("project "):
-                    project_filter = project_filter[8:].strip()
+                project_filter = (project_match.group(1) or project_match.group(2) or "").strip()
+
+        # Extract department name from query for filtering (e.g., "belong to AI Engineering" -> "AI Engineering")
+        dept_filter = None
+        for t in tables.values():
+            for r in t.get("rows", []):
+                d = r.get("values", {}).get("department")
+                if d and d.strip().lower() in query.lower():
+                    if not dept_filter or len(d.strip()) > len(dept_filter):
+                        dept_filter = d.strip()
 
         schema_chunks = self._schema_chunks(collection_id)
         existing_ids = {chunk.id for chunk in result.chunks}
@@ -1008,15 +1045,18 @@ class HybridSearchService:
                 existing_ids.add(anchor.id)
                 extra.append(anchor)
             
-            # Filter rows by project name if specified in query
+            # Filter rows by project name if specified in query and table has project columns
             rows = [
                 entry
                 for entry in table["rows"]
                 if self._entry_matches_filter(entry, metadata_filter)
             ]
             
-            # Additional project name filtering
-            if project_filter:
+            headers_norm = {_norm_structured(h) for h in table.get("headers", [])}
+            is_project_table = "projectname" in headers_norm or "projectid" in headers_norm
+            is_dept_table = "department" in headers_norm
+
+            if project_filter and is_project_table:
                 project_filter_norm = _norm_structured(project_filter)
                 filtered_rows = []
                 for entry in rows:
@@ -1029,10 +1069,21 @@ class HybridSearchService:
                         _norm_structured(project_name) in project_filter_norm):
                         filtered_rows.append(entry)
                 rows = filtered_rows
+
+            if dept_filter and is_dept_table:
+                dept_filter_norm = _norm_structured(dept_filter)
+                filtered_rows = []
+                for entry in rows:
+                    values = entry.get("values", {})
+                    dept_val = values.get("department", "")
+                    if dept_filter_norm in _norm_structured(dept_val):
+                        filtered_rows.append(entry)
+                rows = filtered_rows
             
-            # If no rows match the project filter, return empty result (will trigger "not found")
-            if project_filter and not rows:
-                return RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
+            if project_filter and is_project_table and not rows:
+                continue
+            if dept_filter and is_dept_table and not rows:
+                continue
             
             note = self._structured_aggregate_note(intent.operation, sid, table, anchor, rows, query)
             if note is not None:
@@ -1060,8 +1111,8 @@ class HybridSearchService:
             if not join.keys:
                 continue
             
-            # Filter join records by project name if specified
-            if project_filter:
+            # Filter join records by project name if specified and applicable
+            if project_filter and is_project_table:
                 project_filter_norm = _norm_structured(project_filter)
                 from backend.services.structured_joins import JoinResult, RelatedRecord
                 filtered_records = []
@@ -1082,11 +1133,30 @@ class HybridSearchService:
                 )
                 if not join.records:
                     continue
+
+            # Filter join records by department name if specified and applicable
+            if dept_filter and is_dept_table:
+                dept_filter_norm = _norm_structured(dept_filter)
+                from backend.services.structured_joins import JoinResult
+                filtered_records = []
+                for record in join.records:
+                    dept_val = record.base.values.get("department", "")
+                    if dept_filter_norm in _norm_structured(dept_val):
+                        filtered_records.append(record)
+                join = JoinResult(
+                    base_sid=join.base_sid,
+                    keys=join.keys,
+                    records=filtered_records,
+                    related_headers=join.related_headers,
+                )
+                if not join.records:
+                    continue
             
             block = render_join_block(join)
             if not block:
                 continue
-            table_markdown = render_join_table(join, title=table.get("title") or anchor.metadata.get("document_title"))
+            table_title = f"Employees Who Belong to {dept_filter}" if dept_filter else (table.get("title") or anchor.metadata.get("document_title"))
+            table_markdown = render_join_table(join, title=table_title)
             combined_text = (
                 f"AUTHORITATIVE TABLE (render this markdown table with its concise heading for structured cross-table questions):\n{table_markdown}\n\n{block}"
                 if table_markdown

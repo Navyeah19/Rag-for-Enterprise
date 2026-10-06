@@ -76,6 +76,28 @@ def extract_metadata_filter(query: str) -> dict[str, Any] | None:
     if not query or not query.strip():
         return None
 
+    # Sprint 2 Phase 4: Entity-ID fast path.
+    # When the query contains an explicit structured entity ID, narrow to
+    # its authoritative source file immediately. This reduces noise from
+    # multi-document semantic search and avoids the CrossEncoder ranking
+    # the wrong table first.
+    _ENTITY_ID_PATTERNS: list[tuple[re.Pattern, str]] = [
+        # Employee IDs → Employee Directory
+        (re.compile(r"\bEMP\d+\b", re.IGNORECASE), "Employee_Directory.xlsx"),
+        # Incident IDs → incident log
+        (re.compile(r"\bINC\d+\b", re.IGNORECASE), "incident_log.csv"),
+        # Project IDs (PRJ prefix, not project names) → project allocation
+        (re.compile(r"\bPRJ\d+\b", re.IGNORECASE), "project_allocation.xlsx"),
+    ]
+    entity_matched_files: set[str] = set()
+    for eid_pattern, eid_filename in _ENTITY_ID_PATTERNS:
+        if eid_pattern.search(query):
+            entity_matched_files.add(eid_filename)
+    # Only apply a single-file entity filter when exactly one source type matched.
+    # If the query mixes e.g. EMP + INC, fall through to the normal logic.
+    if len(entity_matched_files) == 1:
+        return {"filename": next(iter(entity_matched_files))}
+
     matched_filenames: set[str] = set()
 
     for pattern, filename in _DOCUMENT_FILTER_PATTERNS:
