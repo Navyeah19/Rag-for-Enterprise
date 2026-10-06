@@ -36,10 +36,10 @@ _PROJECT_PHRASE_RE = re.compile(
 )
 _DEPT_BEFORE_RE = re.compile(r"\b([A-Z][A-Za-z0-9 &()-]{1,40}?)\s+departments?\b")
 _DEPT_OF_RE = re.compile(r"\bdepartments?\s+(?:of\s+)?([A-Z][A-Za-z0-9 &()-]{1,40}?)\b")
-_CAPITALIZED_RE = re.compile(r"\b([A-Z][A-Za-z0-9&. -]{2,40}?)\b")
+_CAPITALIZED_RE = re.compile(r"\b([A-Z][A-Za-z0-9&.-]*(?:\s+[A-Z][A-Za-z0-9&.-]*)*)\b")
 _DEPT_SIGNAL_RE = re.compile(
     r"\b(?:who works in|works in|work in|located|which floor|where is|where are|"
-    r"department|dept\.?|team|staff|works at)\b",
+    r"department|dept\.?|team|staff|works at|belong to|belongs to|belong in|belong|member of|part of)\b",
     re.I,
 )
 _FLOOR_HEADER_RE = re.compile(r"FLOOR\s+(\d+)(?:\s*\(([^)]*)\))?", re.I)
@@ -55,14 +55,22 @@ _MEMBERSHIP_HINTS = (
     r"\b(?:are|is)\s+working\s+on\b",
     r"\bworks?\s+on\s+(?:the\s+)?(?:project|team)\b",
     r"\bwhich\s+employees?\b",
-    r"\bemployees?\s+(?:assigned|working|listed|included|on|in)\b",
+    r"\bemployees?\s+(?:assigned|working|listed|included|on|in|belonging|belong)\b",
     r"\bassigned\s+to\b",
+    r"\bbelong(?:s|ing)?\s+to\b",
     r"\bproject\s+(?:team|members?|roster|roles?)\b",
     r"\blist\s+(?:all\s+)?(?:the\s+)?employees?\b",
     r"\bteam\s+members\b",
     r"\bmembers?\s+(?:of|on)\s+(?:the\s+)?project\b",
     r"\bwho\s+is\s+part\s+of\b",
     r"\b(?:who|which)\b.*\bwork(?:ing|s)?\b.*\b(?:project|team)\b",
+    # SPRINT 3 FIX: Role-lookup patterns (sponsor, manager, lead, contact, responsible)
+    r"\bwho\s+is\s+(?:the\s+)?(?:sponsor|lead|leader|manager|point\s+of\s+contact|poc|head)\b",
+    r"\b(?:sponsor|lead|leader|manager|point\s+of\s+contact|poc|head)\s+(?:of|for)\b",
+    r"\b(?:led|run|managed?|headed?)\s+by\b",
+    r"\bresponsible\s+for\b",
+    r"\bwho\s+(?:leads?|manages?|heads?|runs?)\b",
+    r"\bcontact\s+(?:person|for|information)\b",
 )
 
 _OVERVIEW_HINTS = (
@@ -346,7 +354,16 @@ def _resolve_entity(question: str, store: RelationalStore) -> dict | None:
         candidates.extend(store.resolve_departments(match.group(1)))
     if not candidates and _DEPT_SIGNAL_RE.search(text):
         for match in _CAPITALIZED_RE.finditer(text):
-            candidates.extend(store.resolve_departments(match.group(1)))
+            resolved = store.resolve_departments(match.group(1))
+            for d in resolved:
+                if _norm(d["department"]) == _norm(match.group(1)):
+                    candidates = [d]
+                    break
+            if candidates:
+                break
+        if not candidates:
+            for match in _CAPITALIZED_RE.finditer(text):
+                candidates.extend(store.resolve_departments(match.group(1)))
     if not candidates:
         return None
 
@@ -669,7 +686,7 @@ def _structured_block(
         dept_name = entity.get("hint") or "Department"
         lines.append("")
         lines.append("AUTHORITATIVE TABLE (render this markdown table with its concise heading for structured cross-table questions):")
-        lines.append(f"### {dept_name} Department Team")
+        lines.append(f"### Employees Who Belong to {dept_name}")
         lines.append("")
         cols = ["Employee ID", "Employee Name", "Department", "Project Role", "Location"]
         has_mgr = any((entry.get("values") or {}).get("manager") for entry in dir_rows)
