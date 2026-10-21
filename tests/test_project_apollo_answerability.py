@@ -7,9 +7,10 @@ from openpyxl import load_workbook
 from pptx import Presentation
 
 
+from knowledge_base_paths import knowledge_base_file
+
 ROOT = Path(__file__).resolve().parents[1]
 DATASET = ROOT / "Evaluation" / "evaluation_dataset.json"
-KNOWLEDGE_BASE = ROOT / "knowledge_base"
 
 
 def test_project_apollo_question_remains_unanswerable_without_source_evidence():
@@ -24,7 +25,7 @@ def test_project_apollo_question_remains_unanswerable_without_source_evidence():
     assert question["is_unanswerable"] is True
     assert source_names == ["project_allocation.xlsx"]
 
-    source_paths = [KNOWLEDGE_BASE / name for name in source_names]
+    source_paths = [knowledge_base_file(name) for name in source_names]
     assert all(path.is_file() for path in source_paths)
 
     workbook = load_workbook(source_paths[0], data_only=True, read_only=True)
@@ -35,7 +36,7 @@ def test_project_apollo_question_remains_unanswerable_without_source_evidence():
         for value in row
         if value is not None
     ]
-    portfolio = Presentation(KNOWLEDGE_BASE / "Project Portfolio.pptx")
+    portfolio = Presentation(knowledge_base_file("Project Portfolio.pptx"))
     portfolio_text = "\n".join(
         shape.text
         for slide in portfolio.slides

@@ -12,6 +12,7 @@ import {
   Moon,
   Sun,
   Settings,
+  Activity,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { checkHealth } from '../services/api';
@@ -72,24 +73,33 @@ const Header = ({ workspace, onBack }) => {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-1.5 hidden sm:flex">
+        <div className="status-pill hidden sm:inline-flex">
           {isOnline ? (
             <>
               <Wifi className="w-3.5 h-3.5 text-success" />
-              <span className="text-xs text-success">Connected</span>
+              <span className="text-success">Connected</span>
             </>
           ) : (
             <>
               <WifiOff className="w-3.5 h-3.5 text-error" />
-              <span className="text-xs text-error">Disconnected</span>
+              <span className="text-error">Disconnected</span>
             </>
           )}
         </div>
 
+        <button
+          onClick={() => navigate('/impact')}
+          className="ghost-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
+          title="Change Impact & Risk Analyzer"
+        >
+          <Activity className="w-3.5 h-3.5 text-primary" />
+          <span className="hidden sm:inline">Impact</span>
+        </button>
+
         {user?.role === 'admin' && (
           <button
             onClick={() => navigate('/admin')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-secondary-text bg-white/[0.04] border border-border hover:border-primary/40 transition-colors"
+            className="ghost-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs"
             title="Admin dashboard"
           >
             <ShieldCheck className="w-3.5 h-3.5 text-glow" />
@@ -99,14 +109,14 @@ const Header = ({ workspace, onBack }) => {
 
         <button
           onClick={toggleTheme}
-          className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-white transition-colors"
+          className="ghost-btn p-2 rounded-lg"
           title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
         >
           {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
         </button>
 
         {user && (
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/[0.04] border border-border">
+          <div className="glass-raised flex items-center gap-2 px-3 py-1.5 rounded-lg">
             <div className="querya-brand-gradient flex items-center justify-center w-6 h-6 rounded-full">
               <span className="text-[10px] font-bold text-white">
                 {(user.name || user.email || '?').charAt(0).toUpperCase()}
@@ -121,7 +131,7 @@ const Header = ({ workspace, onBack }) => {
 
         <button
           onClick={handleLogout}
-          className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40 transition-colors"
+          className="ghost-btn p-2 rounded-lg hover:!text-error hover:!border-error/40"
           title="Sign out"
         >
           <LogOut className="w-4 h-4" />

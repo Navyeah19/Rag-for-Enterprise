@@ -174,6 +174,22 @@ CREATE TABLE IF NOT EXISTS connectors (
     updated_at       TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS google_drive_credentials (
+    user_id          TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace        TEXT NOT NULL,
+    token_ciphertext TEXT NOT NULL,
+    updated_at       TEXT NOT NULL,
+    PRIMARY KEY (user_id, workspace)
+);
+
+CREATE TABLE IF NOT EXISTS google_drive_oauth_states (
+    state_hash  TEXT PRIMARY KEY,
+    user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    workspace   TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS kb_versions (
     id          TEXT PRIMARY KEY,
     filename    TEXT NOT NULL,
@@ -292,6 +308,10 @@ class ConversationStore:
             conn.execute("ALTER TABLE kb_documents ADD COLUMN vision_status TEXT")
         if "vision_model" not in kb_columns:
             conn.execute("ALTER TABLE kb_documents ADD COLUMN vision_model TEXT")
+        if "error" not in kb_columns:
+            conn.execute("ALTER TABLE kb_documents ADD COLUMN error TEXT")
+        if "failed_stage" not in kb_columns:
+            conn.execute("ALTER TABLE kb_documents ADD COLUMN failed_stage TEXT")
 
         conn_columns = {row["name"] for row in conn.execute("PRAGMA table_info(connectors)")}
         if "processed_chunks" not in conn_columns:
@@ -663,6 +683,21 @@ class ConversationStore:
             )
             self._conn.commit()
 
+    def merge_file_metadata(self, file_id: str, extra: dict) -> dict | None:
+        """Merge ingestion details (report, counts) into a file record's metadata."""
+        row = self.get_conversation_file(file_id)
+        if not row:
+            return None
+        metadata = dict(row.get("metadata") or {})
+        metadata.update(extra or {})
+        with self._lock:
+            self._conn.execute(
+                "UPDATE conversation_files SET metadata = ? WHERE id = ?",
+                (json.dumps(metadata), file_id),
+            )
+            self._conn.commit()
+        return self.get_conversation_file(file_id)
+
     # ── Knowledge base documents ────────────────────────────────────────────
 
     def upsert_kb_document(self, filename: str, data: dict) -> dict:
@@ -681,17 +716,20 @@ class ConversationStore:
             "ocr_status": data.get("ocr_status"),
             "vision_status": data.get("vision_status"),
             "vision_model": data.get("vision_model"),
+            "error": data.get("error"),
+            "failed_stage": data.get("failed_stage"),
         }
         with self._lock:
             self._conn.execute(
-                "INSERT INTO kb_documents (filename, path, size, chunk_count, status, indexed_at, updated_at, content_hash, mtime, source_type, last_synced_at, ocr_status, vision_status, vision_model) "
-                "VALUES (:filename, :path, :size, :chunk_count, :status, :indexed_at, :updated_at, :content_hash, :mtime, :source_type, :last_synced_at, :ocr_status, :vision_status, :vision_model) "
+                "INSERT INTO kb_documents (filename, path, size, chunk_count, status, indexed_at, updated_at, content_hash, mtime, source_type, last_synced_at, ocr_status, vision_status, vision_model, error, failed_stage) "
+                "VALUES (:filename, :path, :size, :chunk_count, :status, :indexed_at, :updated_at, :content_hash, :mtime, :source_type, :last_synced_at, :ocr_status, :vision_status, :vision_model, :error, :failed_stage) "
                 "ON CONFLICT(filename) DO UPDATE SET "
                 "path=excluded.path, size=excluded.size, chunk_count=excluded.chunk_count, "
                 "status=excluded.status, indexed_at=excluded.indexed_at, updated_at=excluded.updated_at, "
                 "content_hash=excluded.content_hash, mtime=excluded.mtime, source_type=excluded.source_type, "
                 "last_synced_at=excluded.last_synced_at, ocr_status=excluded.ocr_status, "
-                "vision_status=excluded.vision_status, vision_model=excluded.vision_model",
+                "vision_status=excluded.vision_status, vision_model=excluded.vision_model, "
+                "error=excluded.error, failed_stage=excluded.failed_stage",
                 row,
             )
             self._conn.commit()
@@ -719,12 +757,21 @@ class ConversationStore:
             self._conn.commit()
         return cur.rowcount > 0
 
-    def set_kb_document_status(self, filename: str, status: str, chunk_count: int | None = None) -> None:
+    def set_kb_document_status(
+        self,
+        filename: str,
+        status: str,
+        chunk_count: int | None = None,
+        error: str | None = None,
+        failed_stage: str | None = None,
+    ) -> None:
         sql = "UPDATE kb_documents SET status = ?, updated_at = ?"
         params: list[Any] = [status, _now()]
         if chunk_count is not None:
             sql += ", chunk_count = ?"
             params.append(chunk_count)
+        sql += ", error = ?, failed_stage = ?"
+        params.extend([error, failed_stage])
         sql += " WHERE filename = ?"
         params.append(_doc_filename(filename))
         with self._lock:
@@ -1129,6 +1176,53 @@ class ConversationStore:
         return [self._row_to_email_log(row) for row in rows]
 
     # ── Connectors ───────────────────────────────────────────────────────────
+
+    def save_google_drive_credentials(self, user_id: str, workspace: str, ciphertext: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO google_drive_credentials (user_id, workspace, token_ciphertext, updated_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(user_id, workspace) DO UPDATE SET token_ciphertext = excluded.token_ciphertext, updated_at = excluded.updated_at",
+                (user_id, workspace, ciphertext, _now()),
+            )
+            self._conn.commit()
+
+    def get_google_drive_credentials(self, user_id: str, workspace: str) -> str | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT token_ciphertext FROM google_drive_credentials WHERE user_id = ? AND workspace = ?",
+                (user_id, workspace),
+            ).fetchone()
+        return row["token_ciphertext"] if row else None
+
+    def delete_google_drive_credentials(self, user_id: str, workspace: str) -> bool:
+        with self._lock:
+            cursor = self._conn.execute(
+                "DELETE FROM google_drive_credentials WHERE user_id = ? AND workspace = ?",
+                (user_id, workspace),
+            )
+            self._conn.commit()
+        return cursor.rowcount > 0
+
+    def create_google_drive_oauth_state(self, state_hash: str, user_id: str, workspace: str, expires_at: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM google_drive_oauth_states WHERE expires_at < ?", (_now(),))
+            self._conn.execute(
+                "INSERT INTO google_drive_oauth_states (state_hash, user_id, workspace, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
+                (state_hash, user_id, workspace, expires_at, _now()),
+            )
+            self._conn.commit()
+
+    def consume_google_drive_oauth_state(self, state_hash: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT user_id, workspace, expires_at FROM google_drive_oauth_states WHERE state_hash = ?",
+                (state_hash,),
+            ).fetchone()
+            self._conn.execute("DELETE FROM google_drive_oauth_states WHERE state_hash = ?", (state_hash,))
+            self._conn.commit()
+        if not row or row["expires_at"] < _now():
+            return None
+        return {"user_id": row["user_id"], "workspace": row["workspace"]}
 
     def create_connector(
         self,
@@ -1589,6 +1683,7 @@ class ConversationStore:
 
     @staticmethod
     def _row_to_kb_document(row: sqlite3.Row) -> dict:
+        keys = row.keys()
         return {
             "filename": row["filename"],
             "path": row["path"],
@@ -1601,6 +1696,8 @@ class ConversationStore:
             "mtime": row["mtime"],
             "source_type": row["source_type"],
             "last_synced_at": row["last_synced_at"],
+            "error": row["error"] if "error" in keys else None,
+            "failed_stage": row["failed_stage"] if "failed_stage" in keys else None,
             "ocr_status": row["ocr_status"],
             "vision_status": row["vision_status"],
             "vision_model": row["vision_model"],

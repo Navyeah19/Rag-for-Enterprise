@@ -1,0 +1,129 @@
+{
+  "metadata": {
+    "name": "Change Impact & Risk Analyzer — manually verified test set",
+    "description": "Scenarios are labeled by hand against the fixture corpus defined in Evaluation/change_impact_evaluation.py. Expected affected items, confirmed statuses, and risk orderings were verified by reading the corpus documents, not by copying system output. The harness runs the deterministic pipeline (semantic search off, LLM extraction off).",
+    "ground_truth_status": "verified",
+    "categories": [
+      "document_change",
+      "policy_scenario",
+      "project_dependency",
+      "missing_evidence",
+      "conflicting_sources",
+      "scenario_comparison",
+      "integration_dependency",
+      "system_scenario"
+    ]
+  },
+  "scenarios": [
+    {
+      "id": "CI-001",
+      "category": "policy_scenario",
+      "scenario": "What if we reduce remote work from 3 days to 2 days per week for all departments?",
+      "expected": {
+        "affected_items": ["remote_work_policy.md"],
+        "confirmed_items": ["remote_work_policy.md"],
+        "hypothetical_items": [],
+        "expect_situation": "compatible",
+        "expect_conflict": false,
+        "notes": "Only the remote work policy describes the 3-day rule; it names remote work, days, week and departments."
+      }
+    },
+    {
+      "id": "CI-002",
+      "category": "document_change",
+      "scenario": "Apply the updated remote work policy.",
+      "current_document": "Remote Work Policy. Employees may work remotely up to 3 days per week. The People Operations team owns this policy.",
+      "proposed_document": "Remote Work Policy. Employees may work remotely up to 2 days per week. The People Operations team owns this policy.",
+      "expected": {
+        "affected_items": ["remote_work_policy.md"],
+        "confirmed_items": ["remote_work_policy.md"],
+        "hypothetical_items": [],
+        "expect_situation": "compatible",
+        "expect_conflict": false,
+        "expect_diff_changes": true,
+        "notes": "The old/new diff must surface the 3-to-2 day change explicitly and confirm the policy document."
+      }
+    },
+    {
+      "id": "CI-003",
+      "category": "project_dependency",
+      "scenario": "We want to retire Project Atlas and the Atlas API integration with Beacon.",
+      "expected": {
+        "affected_items": ["Project Atlas", "Atlas API", "Beacon", "project_atlas.md", "atlas_team.xlsx", "reporting_platform_system.md", "integration_catalog.md"],
+        "confirmed_items": ["Project Atlas", "Atlas API", "Beacon", "project_atlas.md", "atlas_team.xlsx", "integration_catalog.md"],
+        "hypothetical_items": [],
+        "expect_situation": "compatible",
+        "expect_conflict": false,
+        "notes": "The charter names Atlas, the Atlas API, Beacon and the reporting platform; the roster assigns the Cyber Security team to Atlas; the integration catalog documents the Beacon connector, so retiring Beacon affects it. The system page shares Atlas/Beacon/API terms but only describes the platform, so it is expected affected without confirmed status."
+      }
+    },
+    {
+      "id": "CI-004",
+      "category": "missing_evidence",
+      "scenario": "What if we migrate Project Zeta to the Aurora CRM instance?",
+      "expected": {
+        "affected_items": ["Project Zeta", "Aurora CRM"],
+        "confirmed_items": [],
+        "hypothetical_items": ["Project Zeta", "Aurora CRM"],
+        "expect_situation": "missing",
+        "expect_conflict": false,
+        "notes": "Zeta and Aurora appear nowhere in the corpus; both impacts must stay hypothetical with no citation. No retrieved chunk connects to the change, so the scoped evidence situation is missing."
+      }
+    },
+    {
+      "id": "CI-005",
+      "category": "conflicting_sources",
+      "scenario": "We plan to change the on-call compensation policy for engineers.",
+      "expected": {
+        "affected_items": ["oncall_policy_v1.md", "oncall_policy_v2.md"],
+        "confirmed_items": ["oncall_policy_v1.md", "oncall_policy_v2.md"],
+        "hypothetical_items": [],
+        "expect_situation": "conflict",
+        "expect_conflict": true,
+        "notes": "oncall_policy_v1 permits engineer compensation, oncall_policy_v2 prohibits it: the detector must flag the conflict and the impacts must inherit it."
+      }
+    },
+    {
+      "id": "CI-006",
+      "category": "integration_dependency",
+      "scenario": "We plan to update the Beacon connector schedule.",
+      "expected": {
+        "affected_items": ["Beacon", "integration_catalog.md", "reporting_platform_system.md"],
+        "confirmed_items": ["Beacon", "integration_catalog.md", "reporting_platform_system.md"],
+        "hypothetical_items": [],
+        "expect_situation": "compatible",
+        "expect_conflict": false,
+        "notes": "The integration catalog owns the Beacon connector schedule; the system page names the Beacon connector. The Atlas charter mentions Beacon only once and shares no other change term, so a deterministic single-term guard deliberately does not flag it (known recall limit of the heuristic, disclosed in analysis limitations)."
+      }
+    },
+    {
+      "id": "CI-007",
+      "category": "system_scenario",
+      "scenario": "We want to upgrade the reporting platform system this quarter.",
+      "expected": {
+        "affected_items": ["reporting_platform_system.md", "project_atlas.md", "deployment_procedure.md"],
+        "confirmed_items": ["reporting_platform_system.md", "project_atlas.md", "deployment_procedure.md"],
+        "hypothetical_items": [],
+        "expect_situation": "compatible",
+        "expect_conflict": false,
+        "notes": "The platform page, the Atlas charter and the deployment procedure all describe the reporting platform system."
+      }
+    },
+    {
+      "id": "CI-008",
+      "category": "scenario_comparison",
+      "scenario": "Compare remote-work reduction alternatives.",
+      "comparison": {
+        "current_scenario": "Reduce remote work to 2 days per week across all departments.",
+        "alternatives": [
+          "Reduce remote work to 2 days per week for Project Atlas only.",
+          "Reduce remote work to 2 days per week across all departments and retire the reporting platform system."
+        ]
+      },
+      "expected": {
+        "risk_order": ["current", "alternative_1", "alternative_2"],
+        "notes": "Alternative 2 adds retiring a system on top of the current state and must rank highest. Alternative 1 explicitly names Project Atlas, and the charter establishes that the project exists, so by the same confirmation semantics used throughout (evidence establishes the item, the change names it) Atlas becomes a confirmed project impact; under the documented per-impact accumulation the narrowed scope still scores above the policy-only company-wide change (3.0 + 2.5 = 5.5 vs 3.0 + 1.0 scope bonus = 4.0)."
+      }
+    }
+  ]
+}

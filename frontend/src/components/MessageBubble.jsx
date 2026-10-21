@@ -10,10 +10,12 @@ import {
   ThumbsDown,
   User,
   Bot,
+  FileText,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CitationCard from './CitationCard';
 import TypingIndicator from './TypingIndicator';
+import { detectSourceType } from '../utils/citationUtils';
 
 const formatTime = (iso) => {
   if (!iso) return '';
@@ -46,7 +48,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
         <div className="querya-brand-gradient w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0">
           <Bot className="w-4 h-4 text-white" />
         </div>
-        <div className="flex-1 glass-card p-4 max-w-[85%]">
+        <div className="flex-1 chat-message-loading p-5 max-w-[85%]">
           <TypingIndicator />
         </div>
       </motion.div>
@@ -75,33 +77,75 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
 
       <div className={`flex-1 max-w-[85%] ${isUser ? 'flex flex-col items-end' : ''}`}>
         <div
-          className={`p-4 rounded-card ${
+          className={`p-5 rounded-[22px] ${
             isUser
-              ? 'bg-primary/20 border border-primary/30 text-white'
+              ? 'chat-message-user text-white'
               : message.isError
-              ? 'glass-card border border-error/30'
-              : 'glass-card'
+                ? 'chat-message-assistant chat-message-error'
+                : 'chat-message-assistant'
           }`}
         >
           {isUser ? (
             <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
           ) : (
             <div className="markdown-body text-sm">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                components={{
+                  table: ({ children }) => (
+                    <div className="table-wrapper">
+                      <table>{children}</table>
+                    </div>
+                  ),
+                }}
+              >
+                {message.content}
+              </ReactMarkdown>
             </div>
           )}
         </div>
 
         {!isUser && message.citations?.length > 0 && (
           <div className="mt-3 space-y-2 w-full">
-            <p className="text-[10px] uppercase tracking-widest text-muted">Sources</p>
+            <div className="flex items-center justify-between">
+              <p className="micro-label">Sources</p>
+              {message.citations.some((c) => detectSourceType(c) === 'pdf') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstPdfIndex = message.citations.findIndex((c) => detectSourceType(c) === 'pdf');
+                    const idx = firstPdfIndex >= 0 ? firstPdfIndex : 0;
+                    onOpenEvidence?.(
+                      message.citations[idx],
+                      idx,
+                      message.citations,
+                      message.evidenceContract,
+                      message.query || message.question || ''
+                    );
+                  }}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-500/10 border border-pink-500/25 text-[#F4A7BB] hover:bg-pink-500/20 hover:text-white transition-all text-[11px] font-medium"
+                  title="Open all cited PDF pages with pale-pink evidence highlights"
+                >
+                  <FileText className="w-3.5 h-3.5 text-pink-300" />
+                  <span>Combined PDF Evidence</span>
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {message.citations.map((citation, i) => (
                 <CitationCard
                   key={i}
                   citation={citation}
                   index={i}
-                  onOpen={onOpenEvidence}
+                  onOpen={(citation, index, allCitations) =>
+                    onOpenEvidence?.(
+                      citation,
+                      index,
+                      allCitations,
+                      message.evidenceContract,
+                      message.query || message.question || ''
+                    )
+                  }
                   allCitations={message.citations}
                 />
               ))}

@@ -22,10 +22,13 @@ from typing import Any
 from backend.config import settings
 from backend.services.cache_service import BM25CorpusCache
 from backend.services.retrieval_models import (
+    APPLIED_PREDICATES_KEY,
     RetrievedChunk,
     RetrievalResult,
+    authoritative_table_note,
     build_source_aware_context,
     detail_from_chunk,
+    is_record_engine_chunk,
 )
 
 logger = logging.getLogger(__name__)
@@ -101,16 +104,28 @@ def _is_visual_evidence(chunk: RetrievedChunk) -> bool:
 
 
 def _parse_row(record: dict) -> tuple[list[str], dict[str, str]]:
-    """Re-derive (headers, {header: value}) from a persisted row record."""
+    """Re-derive (headers, {header: value}) from a persisted row record.
+
+    A row labels each value with the column's display name, and every consumer
+    reads the result back through ``_norm``, so the label is matched the same
+    way: a header that differs from the label by case, spacing or punctuation
+    still binds. Matching them literally instead leaves the record with no
+    values at all, and an identifier it does state then reads as absent.
+    """
     metadata = record.get("metadata") or {}
     headers = [header for header in (metadata.get("headers") or []) if header]
+    by_label = {}
+    for header in headers:
+        by_label.setdefault(_norm(header), header)
     text = record.get("text") or ""
     values: dict[str, str] = {}
-    for header in headers:
-        prefix = f"{header}: "
-        for line in text.splitlines():
-            if line.startswith(prefix):
-                values[header] = line[len(prefix) :].strip()
+    for line in text.splitlines():
+        label, separator, value = line.partition(":")
+        if not separator:
+            continue
+        header = by_label.get(_norm(label))
+        if header is not None:
+            values[header] = value.strip()
     return headers, values
 
 
@@ -544,6 +559,37 @@ def _source_names(store: RelationalStore, entity: dict) -> list[str]:
     return names
 
 
+_MISSING_ROSTER_CELL = "—"
+_ROSTER_ORIGIN_NOTE = (
+    "Each value is taken from the indexed record of the employee on that row; "
+    "a dash means no indexed record states it."
+)
+
+
+def _roster_table_lines(roster: list[dict[str, str]]) -> list[str]:
+    """Markdown lines for a roster, showing only the columns some member fills.
+
+    A column no record states would render as a full column of placeholders,
+    which reads as evidence about the records rather than as the absence of one,
+    so it is left out. A gap in an otherwise useful column stays, marked with a
+    dash and explained by the note printed under the table.
+    """
+    if not roster:
+        return []
+    columns = [name for name in roster[0] if any(row[name] for row in roster)]
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "|" + "|".join("---" for _ in columns) + "|",
+    ]
+    for row in roster:
+        lines.append(
+            "| "
+            + " | ".join(row.get(column) or _MISSING_ROSTER_CELL for column in columns)
+            + " |"
+        )
+    return lines
+
+
 def _structured_block(
     entity: dict,
     verified_members: list[dict],
@@ -656,44 +702,36 @@ def _structured_block(
         lines.append("AUTHORITATIVE TABLE (render this markdown table with its concise heading for structured cross-table questions):")
         lines.append(f"### {project_title} Team")
         lines.append("")
-        has_mgr = bool(any(emp_to_mgr.values()))
-        cols = ["Employee ID", "Employee Name", "Project Role", "Department", "Location"]
-        if has_mgr:
-            cols.append("Manager")
-        lines.append("| " + " | ".join(cols) + " |")
-        lines.append("|" + "|".join("---" for _ in cols) + "|")
+        roster: list[dict[str, str]] = []
         for member in verified_members:
             employee = member["values"].get("employeeid", "?")
-            role = member["values"].get("projectrole") or "unknown"
-            name = member.get("employee_name")
-            if not name or name == "-":
-                name = "unknown"
-            dept = emp_to_dept.get(employee) or "unknown"
-            if dept != "unknown" and dept in locations:
+            name = member.get("employee_name") or ""
+            dept = emp_to_dept.get(employee) or ""
+            loc_str = ""
+            if dept and dept in locations:
                 loc_info = locations[dept]
                 if loc_info.get("room") is not None:
                     loc_str = f"Floor {loc_info['floor']}, Room {loc_info['room']}"
                 else:
                     loc_str = f"Floor {loc_info['floor']}"
-            else:
-                loc_str = "unknown"
-            row_vals = [employee, name, role, dept, loc_str]
-            if has_mgr:
-                mgr = emp_to_mgr.get(employee) or "unknown"
-                row_vals.append(mgr)
-            lines.append("| " + " | ".join(row_vals) + " |")
+            roster.append({
+                "Employee ID": employee,
+                "Employee Name": "" if name == "-" else name,
+                "Project Role": member["values"].get("projectrole") or "",
+                "Department": dept,
+                "Location": loc_str,
+                "Manager": emp_to_mgr.get(employee) or "",
+            })
+        lines.extend(_roster_table_lines(roster))
+        lines.append("")
+        lines.append(_ROSTER_ORIGIN_NOTE)
     elif entity.get("kind") == "department" and dir_rows:
         dept_name = entity.get("hint") or "Department"
         lines.append("")
         lines.append("AUTHORITATIVE TABLE (render this markdown table with its concise heading for structured cross-table questions):")
         lines.append(f"### Employees Who Belong to {dept_name}")
         lines.append("")
-        cols = ["Employee ID", "Employee Name", "Department", "Project Role", "Location"]
-        has_mgr = any((entry.get("values") or {}).get("manager") for entry in dir_rows)
-        if has_mgr:
-            cols.append("Manager")
-        lines.append("| " + " | ".join(cols) + " |")
-        lines.append("|" + "|".join("---" for _ in cols) + "|")
+        roster = []
         emp_to_alloc = {}
         for entry in alloc_rows:
             emp = entry["values"].get("employeeid")
@@ -702,23 +740,26 @@ def _structured_block(
         for entry in sorted(dir_rows, key=lambda e: _norm(e["values"].get("employeeid", ""))):
             vals = entry.get("values") or {}
             employee = vals.get("employeeid", "?")
-            name = vals.get("employeename") or "unknown"
             dept = vals.get("department") or dept_name
-            alloc_val = emp_to_alloc.get(employee, {})
-            role = alloc_val.get("projectrole") or "unknown"
+            loc_str = ""
             if dept in locations:
                 loc_info = locations[dept]
                 if loc_info.get("room") is not None:
                     loc_str = f"Floor {loc_info['floor']}, Room {loc_info['room']}"
                 else:
                     loc_str = f"Floor {loc_info['floor']}"
-            else:
-                loc_str = "unknown"
-            row_vals = [employee, name, dept, role, loc_str]
-            if has_mgr:
-                mgr = vals.get("manager") or "unknown"
-                row_vals.append(mgr)
-            lines.append("| " + " | ".join(row_vals) + " |")
+            alloc_val = emp_to_alloc.get(employee, {})
+            roster.append({
+                "Employee ID": employee,
+                "Employee Name": vals.get("employeename") or "",
+                "Department": dept,
+                "Project Role": alloc_val.get("projectrole") or "",
+                "Location": loc_str,
+                "Manager": vals.get("manager") or "",
+            })
+        lines.extend(_roster_table_lines(roster))
+        lines.append("")
+        lines.append(_ROSTER_ORIGIN_NOTE)
 
         lines.append("")
         lines.append(
@@ -804,6 +845,99 @@ def _compose_result(chunks: list[RetrievedChunk]) -> RetrievalResult:
         citations=citations,
         citation_details=details,
     )
+
+
+def _header_for(table: dict, name: str) -> str | None:
+    """The table's own header that normalizes to ``name``, in its stored spelling."""
+    for header in table.get("headers") or []:
+        if _norm(header) == _norm(name):
+            return header
+    return None
+
+
+def _grounded_predicates(
+    store: "RelationalStore",
+    entity_kind: str,
+    project_id: str | None,
+    project_name: str | None,
+    dept_names: list[str],
+    alloc_rows: list[dict],
+    dir_rows: list[dict],
+) -> list[dict[str, Any]]:
+    """The filters grounding executed to assemble this roster, and the rows each kept.
+
+    Grounding selects records by the resolved entity's own key column — the
+    allocation table's project column, or the directory's department column — so
+    those are the predicates it can report. Row numbers come from the selected
+    records' stored metadata, never re-derived from the question's wording, which
+    is what lets a later stage check the rendered roster against the execution.
+    """
+    tables = store.tables()
+
+    def rows_by_sid(entries: list[dict]) -> dict[str, list[int]]:
+        selected = {entry.get("id") for entry in entries}
+        grouped: dict[str, list[int]] = {}
+        for sid, table in tables.items():
+            for row in table.get("rows") or []:
+                if row.get("id") not in selected or not isinstance(row.get("row"), int):
+                    continue
+                rows = grouped.setdefault(sid, [])
+                if row["row"] not in rows:
+                    rows.append(row["row"])
+        return grouped
+
+    recorded: list[dict[str, Any]] = []
+    if entity_kind == "project":
+        grouped = rows_by_sid(alloc_rows)
+        for sid, table in tables.items():
+            rows = grouped.get(sid)
+            if not rows:
+                continue
+            header = _header_for(table, "projectid") or _header_for(table, "projectname")
+            if not header:
+                continue
+            recorded.append(
+                {
+                    "column": header,
+                    "operator": "=",
+                    "value": (project_id or project_name or ""),
+                    "structured_id": sid,
+                    "source": table.get("filename") or "",
+                    "row_numbers": sorted(rows),
+                }
+            )
+        return recorded
+
+    grouped = rows_by_sid(dir_rows)
+    department_key = _norm("department")
+    for sid, table in tables.items():
+        rows = grouped.get(sid)
+        header = _header_for(table, "department")
+        if not rows or not header:
+            continue
+        for dept in dept_names:
+            dept_rows = sorted(
+                {
+                    row["row"]
+                    for row in (table.get("rows") or [])
+                    if row.get("id") in {entry.get("id") for entry in dir_rows}
+                    and (row.get("values") or {}).get(department_key) == dept
+                    and isinstance(row.get("row"), int)
+                }
+            )
+            if not dept_rows:
+                continue
+            recorded.append(
+                {
+                    "column": header,
+                    "operator": "=",
+                    "value": dept,
+                    "structured_id": sid,
+                    "source": table.get("filename") or "",
+                    "row_numbers": dept_rows,
+                }
+            )
+    return recorded
 
 
 def _ground(
@@ -1007,6 +1141,13 @@ def _ground(
         match = re.search(r"floor\s*(\d+)", office_floor or "", re.I)
         if match:
             supported_floors.add(match.group(1))
+
+    grounded_predicates = _grounded_predicates(
+        store, entity_kind, project_id, project_name, dept_names, alloc_rows, dir_rows
+    )
+    for chunk in composed.chunks:
+        if is_record_engine_chunk(chunk) or authoritative_table_note(chunk):
+            chunk.metadata = {**chunk.metadata, APPLIED_PREDICATES_KEY: grounded_predicates}
 
     meta = {
         "entity_kind": entity_kind,
@@ -1246,36 +1387,25 @@ def render_grounding_table(grounding: EntityGrounding | None) -> str:
         dept_name = entity.get("hint") or "Department"
         heading = f"### {dept_name} Department Team"
 
-    cols = ["Employee ID", "Employee Name", "Project Role", "Department", "Location"]
-    has_mgr = any(m.get("values", {}).get("manager") for m in members) or any(
-        m.get("manager") for m in members
-    )
-    if has_mgr:
-        cols.append("Manager")
-
-    header_row = "| " + " | ".join(cols) + " |"
-    sep_row = "|" + "|".join("---" for _ in cols) + "|"
-
-    rows: list[str] = []
+    roster: list[dict[str, str]] = []
     for member in members:
         values = member.get("values") or {}
-        emp_id = values.get("employeeid") or "unknown"
-        name = member.get("employee_name")
-        if not name or name == "-":
-            name = "unknown"
-        role = values.get("projectrole") or "unknown"
-        dept = values.get("department") or member.get("department") or "unknown"
-        loc_str = member.get("location") or "unknown"
-        if loc_str == "unknown" and dept != "unknown":
+        dept = values.get("department") or member.get("department") or ""
+        loc_str = member.get("location") or ""
+        if not loc_str and dept:
             dept_locs = grounding.meta.get("departments_with_location") or []
             if dept in dept_locs and grounding.supported_floors:
                 floor = sorted(grounding.supported_floors)[0]
                 loc_str = f"Floor {floor}"
-        row_vals = [emp_id, name, role, dept, loc_str]
-        if has_mgr:
-            mgr = values.get("manager") or member.get("manager") or "unknown"
-            row_vals.append(mgr)
-        rows.append("| " + " | ".join(row_vals) + " |")
+        name = member.get("employee_name") or ""
+        roster.append({
+            "Employee ID": values.get("employeeid") or "",
+            "Employee Name": "" if name == "-" else name,
+            "Project Role": values.get("projectrole") or "",
+            "Department": dept,
+            "Location": loc_str,
+            "Manager": values.get("manager") or member.get("manager") or "",
+        })
 
-    return f"{heading}\n\n{header_row}\n{sep_row}\n" + "\n".join(rows)
+    return "\n".join([heading, "", *_roster_table_lines(roster), "", _ROSTER_ORIGIN_NOTE])
 

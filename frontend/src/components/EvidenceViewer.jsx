@@ -18,15 +18,21 @@ import {
   Layers,
   AlertTriangle,
   Highlighter,
+  Download,
 } from 'lucide-react';
 import {
   detectSourceType,
   getDocumentUrl,
   getPreviewUrl,
   getLocationLabel,
+  getEvidenceRows,
+  getEvidenceColumns,
+  getAppliedPredicates,
   normalizeHighlights,
+  PALE_PINK_COLOR,
+  PALE_PINK_BORDER,
 } from '../utils/citationUtils';
-import { getDocumentPreview, getAccessToken } from '../services/api';
+import { getDocumentPreview, getAccessToken, fetchCombinedEvidencePdf } from '../services/api';
 
 if (typeof window !== 'undefined' && typeof pdfjs !== 'undefined' && pdfjs?.GlobalWorkerOptions) {
   try {
@@ -45,7 +51,7 @@ if (typeof window !== 'undefined' && typeof pdfjs !== 'undefined' && pdfjs?.Glob
 const escapeRegExp = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Generic text highlighter that highlights phrases and keywords matching the retrieved evidence.
+ * Generic text highlighter that highlights phrases and keywords matching the retrieved evidence in pale pink.
  */
 const HighlightedText = ({ text, evidence }) => {
   if (!text) return null;
@@ -72,7 +78,7 @@ const HighlightedText = ({ text, evidence }) => {
         pattern.test(part) ? (
           <mark
             key={idx}
-            className="bg-yellow-400/35 text-yellow-200 px-1 py-0.5 rounded font-medium border-b border-yellow-400/60"
+            className="bg-[#F8DDE6]/40 text-[#FCE7F0] px-1 py-0.5 rounded font-medium border-b border-[#F4A7BB]/60"
           >
             {part}
           </mark>
@@ -93,6 +99,8 @@ const EvidenceViewer = ({
   currentIndex = 0,
   mode = 'enterprise',
   conversationId,
+  evidenceContract = null,
+  question = '',
   onClose,
 }) => {
   const [activeCitationIndex, setActiveCitationIndex] = useState(currentIndex);
@@ -107,14 +115,21 @@ const EvidenceViewer = ({
   const sourceType = detectSourceType(activeCitation);
   const targetPage = activeCitation?.pageNumber || activeCitation?.page || initialPage || 1;
   const targetSheet = activeCitation?.sheet_name || activeCitation?.sheet;
-  const explicitRow = activeCitation?.row_number || activeCitation?.row;
+  const evidenceRows = useMemo(
+    () => getEvidenceRows(activeCitation, evidenceContract),
+    [activeCitation, evidenceContract]
+  );
+  const appliedPredicates = useMemo(
+    () => getAppliedPredicates(activeCitation, evidenceContract),
+    [activeCitation, evidenceContract]
+  );
   const targetSlide = activeCitation?.slide_number || activeCitation?.slide || 1;
   const evidenceText = activeCitation?.chunk_text || activeCitation?.evidence || activeCitation?.preview || '';
   const locationLabel = getLocationLabel(activeCitation);
   const docUrl = getDocumentUrl(activeCitation, mode, conversationId) || initialFile;
   const previewUrl = getPreviewUrl(activeCitation, mode, conversationId);
 
-  // PDF Viewer State
+  // PDF Viewer State (supports full-page combined multi-document PDF)
   const [numPages, setNumPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(targetPage);
   const [scale, setScale] = useState(1.0);
@@ -122,6 +137,11 @@ const EvidenceViewer = ({
   const [pageHeight, setPageHeight] = useState(0);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [pdfError, setPdfError] = useState(null);
+
+  // Combined Evidence PDF state
+  const [combinedPdfUrl, setCombinedPdfUrl] = useState(null);
+  const [combinedMapping, setCombinedMapping] = useState([]);
+  const [activeCombinedPage, setActiveCombinedPage] = useState(1);
 
   // Structured Data Preview State (Spreadsheet, PPTX, Doc)
   const [previewData, setPreviewData] = useState(null);
@@ -131,13 +151,120 @@ const EvidenceViewer = ({
   const [currentSlideIndex, setCurrentSlideIndex] = useState(targetSlide);
 
   const tableRowRef = useRef(null);
+  const scrollContainerRef = useRef(null);
+  const pageRefs = useRef({});
 
   // Sync state when citation switches
   useEffect(() => {
     setCurrentPage(targetPage);
     setCurrentSlideIndex(targetSlide);
-    if (targetSheet) setActiveSheet(targetSheet);
+    setActiveSheet(targetSheet || null);
+    setPreviewData(null);
+    setPreviewError(null);
+    setPreviewLoading(false);
   }, [activeCitationIndex, targetPage, targetSlide, targetSheet]);
+
+  // Fetch combined evidence PDF for PDF citations
+  useEffect(() => {
+    let isCancelled = false;
+    const hasPdfSources = sourceType === 'pdf' || (citations || []).some((c) => detectSourceType(c) === 'pdf');
+
+    if (hasPdfSources) {
+      setPdfLoading(true);
+      setPdfError(null);
+
+      const pdfList = (citations && citations.length > 0) ? citations : (activeCitation ? [activeCitation] : []);
+
+      if (typeof fetchCombinedEvidencePdf === 'function') {
+        fetchCombinedEvidencePdf({
+          citations: pdfList,
+          question: question || evidenceContract?.question || '',
+          workspace: mode,
+          conversationId,
+        })
+          .then(({ blobUrl, mapping }) => {
+            if (isCancelled) return;
+            setCombinedPdfUrl(blobUrl);
+            setCombinedMapping(mapping || []);
+
+            // Locate starting combined page for currently active citation
+            const currentDoc = (activeCitation?.documentName || activeCitation?.filename || '').toLowerCase();
+            const targetEntry = (mapping || []).find(
+              (m) => m.source_filename?.toLowerCase() === currentDoc && m.original_page === targetPage
+            );
+
+            if (targetEntry) {
+              setActiveCombinedPage(targetEntry.combined_page);
+            } else if (mapping && mapping.length > 1) {
+              setActiveCombinedPage(2); // First evidence page
+            } else {
+              setActiveCombinedPage(1);
+            }
+            setPdfLoading(false);
+          })
+          .catch((err) => {
+            if (isCancelled) return;
+            // Fallback gracefully to individual file URL
+            loggerWarning('combined_pdf_fallback', err);
+            setPdfLoading(false);
+          });
+      } else {
+        setPdfLoading(false);
+      }
+    }
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [citations, mode, conversationId, question, evidenceContract]);
+
+  const loggerWarning = (tag, err) => {
+    if (typeof console !== 'undefined' && console.warn) {
+      console.warn(tag, err);
+    }
+  };
+
+  // Scroll to target page when active citation changes
+  useEffect(() => {
+    if (sourceType === 'pdf' && combinedMapping?.length > 0) {
+      const currentDoc = (activeCitation?.documentName || activeCitation?.filename || '').toLowerCase();
+      const targetEntry = combinedMapping.find(
+        (m) => m.source_filename?.toLowerCase() === currentDoc && m.original_page === targetPage
+      );
+      const targetCombinedPage = targetEntry ? targetEntry.combined_page : (targetPage > 1 ? targetPage : 2);
+      setActiveCombinedPage(targetCombinedPage);
+
+      const targetEl = document.getElementById(`pdf-page-${targetCombinedPage}`);
+      if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+  }, [activeCitationIndex, combinedMapping, sourceType, targetPage, activeCitation]);
+
+  // Track currently visible page during vertical scrolling
+  const handlePdfScroll = (e) => {
+    const container = e.currentTarget;
+    if (!container || !numPages) return;
+    const containerTop = container.scrollTop;
+
+    let closestPage = activeCombinedPage;
+    let minDistance = Infinity;
+
+    for (let p = 1; p <= numPages; p++) {
+      const el = document.getElementById(`pdf-page-${p}`);
+      if (el) {
+        const distance = Math.abs(el.offsetTop - containerTop - 30);
+        if (distance < minDistance) {
+          minDistance = distance;
+          closestPage = p;
+        }
+      }
+    }
+
+    if (closestPage !== activeCombinedPage) {
+      setActiveCombinedPage(closestPage);
+    }
+  };
 
   // Fetch structured preview data using authenticated api client
   useEffect(() => {
@@ -169,30 +296,43 @@ const EvidenceViewer = ({
     return String(evidenceText).toLowerCase().includes(strVal);
   };
 
-  // Resolve target row (from citation metadata or dynamic cell matching)
-  const effectiveTargetRow = useMemo(() => {
-    if (explicitRow) return explicitRow;
-    if (!previewData || !evidenceText) return null;
-    const sheetObj = previewData.sheets?.[activeSheet || previewData.default_sheet] || Object.values(previewData.sheets || {})[0];
-    if (!sheetObj?.rows) return null;
-    let bestRow = null;
-    let maxMatches = 0;
-    for (const r of sheetObj.rows) {
-      const matches = (r.cells || []).filter((c) => isCellMatchingEvidence(c)).length;
-      if (matches > maxMatches) {
-        maxMatches = matches;
-        bestRow = r.row;
+  const renderedSheet = activeSheet || previewData?.default_sheet || previewData?.sheet_names?.[0] || null;
+  const citedSheetIsRendered =
+    !targetSheet ||
+    !renderedSheet ||
+    String(renderedSheet).toLowerCase() === String(targetSheet).toLowerCase();
+
+  const locatedOrMatchedRows = useMemo(() => {
+    if (evidenceRows.length) return evidenceRows;
+    const sheetObj =
+      previewData?.sheets?.[renderedSheet] || Object.values(previewData?.sheets || {})[0];
+    if (!sheetObj?.rows?.length || !evidenceText) return [];
+    let best = null;
+    let bestMatches = 0;
+    let tied = false;
+    for (const row of sheetObj.rows) {
+      const matches = (row.cells || []).filter((cell) => isCellMatchingEvidence(cell)).length;
+      if (matches > bestMatches) {
+        best = row.row;
+        bestMatches = matches;
+        tied = false;
+      } else if (matches === bestMatches && matches > 0) {
+        tied = true;
       }
     }
-    return maxMatches > 0 ? bestRow : null;
-  }, [explicitRow, previewData, activeSheet, evidenceText]);
+    return bestMatches > 0 && !tied ? [Number(best)] : [];
+  }, [evidenceRows, previewData, renderedSheet, evidenceText]);
+
+  const highlightedRows = citedSheetIsRendered ? locatedOrMatchedRows : [];
+  const evidenceRowSet = new Set(highlightedRows);
+  const primaryEvidenceRow = highlightedRows.length ? highlightedRows[0] : null;
 
   // Auto-scroll to highlighted row in spreadsheets
   useEffect(() => {
     if (tableRowRef.current && typeof tableRowRef.current.scrollIntoView === 'function') {
       tableRowRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-  }, [previewData, activeSheet, effectiveTargetRow]);
+  }, [previewData, activeSheet, primaryEvidenceRow]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -212,15 +352,21 @@ const EvidenceViewer = ({
   const zoomIn = () => setScale((s) => Math.min(s + 0.25, 3.0));
   const zoomOut = () => setScale((s) => Math.max(s - 0.25, 0.5));
 
-  const highlights = normalizeHighlights(activeCitation, pageWidth, pageHeight).length > 0
-    ? normalizeHighlights(activeCitation, pageWidth, pageHeight)
-    : initialHighlights;
+  const activeBBoxes = normalizeHighlights(activeCitation, pageWidth, pageHeight);
+  const highlights = activeBBoxes.length > 0
+    ? activeBBoxes
+    : (activeCitationIndex === currentIndex ? initialHighlights : []);
 
   // Prepare authenticated PDF file descriptor
   const token = getAccessToken();
-  const pdfFileSource = typeof docUrl === 'string' && token
-    ? { url: docUrl, httpHeaders: { Authorization: `Bearer ${token}` } }
-    : docUrl;
+  const pdfFileSource = combinedPdfUrl
+    ? combinedPdfUrl
+    : (typeof docUrl === 'string' && token
+        ? { url: docUrl, httpHeaders: { Authorization: `Bearer ${token}` } }
+        : docUrl);
+
+  const currentMeta = (combinedMapping || []).find((m) => m.combined_page === activeCombinedPage);
+  const currentSourceDocName = currentMeta?.source_filename || activeCitation?.documentName || activeCitation?.filename || 'Document Preview';
 
   return (
     <div className={`fixed z-[100] flex flex-col bg-background/95 backdrop-blur-md border border-white/10 shadow-2xl transition-all duration-200 ${
@@ -238,13 +384,21 @@ const EvidenceViewer = ({
             {sourceType === 'other' && <FileText className="w-4 h-4 text-muted" />}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-white truncate max-w-md" title={activeCitation?.documentName || activeCitation?.filename}>
-              {activeCitation?.documentName || activeCitation?.filename || 'Document Preview'}
+            <h3 className="text-sm font-semibold text-white truncate max-w-md" title={currentSourceDocName}>
+              {currentSourceDocName}
             </h3>
             <div className="flex items-center gap-2 mt-0.5">
-              <span className="text-[11px] font-medium text-primary-light">
-                {locationLabel}
-              </span>
+              {sourceType === 'pdf' && numPages > 1 ? (
+                <span className="text-[11px] font-mono text-primary-light">
+                  {activeCombinedPage === 1
+                    ? `Combined page 1 of ${numPages} | Evidence Index`
+                    : `Combined page ${activeCombinedPage} of ${numPages} | Source: ${currentMeta?.source_filename || activeCitation?.documentName} | Original PDF page ${currentMeta?.original_page || targetPage}`}
+                </span>
+              ) : (
+                <span className="text-[11px] font-medium text-primary-light">
+                  {locationLabel}
+                </span>
+              )}
               <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-white/10 text-muted font-mono">
                 {sourceType}
               </span>
@@ -286,11 +440,23 @@ const EvidenceViewer = ({
               <button onClick={zoomOut} className="p-1 hover:text-white" title="Zoom out">
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
-              <span className="w-9 text-center font-mono">{Math.round(scale * 100)}%</span>
+              <button onClick={() => setScale(1.0)} className="w-12 text-center font-mono hover:text-white cursor-pointer px-1 py-0.5 rounded hover:bg-white/10" title="Fit to Width">
+                {Math.round(scale * 100)}%
+              </button>
               <button onClick={zoomIn} className="p-1 hover:text-white" title="Zoom in">
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
             </div>
+          )}
+          {combinedPdfUrl && (
+            <a
+              href={combinedPdfUrl}
+              download="Evidence_Combined.pdf"
+              className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/10 transition-colors"
+              title="Download Evidence PDF"
+            >
+              <Download className="w-4 h-4" />
+            </a>
           )}
           <button
             onClick={() => setIsMaximized(!isMaximized)}
@@ -338,15 +504,20 @@ const EvidenceViewer = ({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden bg-black/40">
-        {/* Document Viewer Container */}
-        <div className="flex-1 overflow-auto p-4 md:p-6 flex flex-col items-center justify-start">
-          {/* PDF Viewer */}
+        {/* Document Viewer Container with Vertical Scrolling */}
+        <div
+          ref={scrollContainerRef}
+          data-testid="pdf-multi-page-scroll"
+          onScroll={handlePdfScroll}
+          className="flex-1 overflow-auto p-4 md:p-6 flex flex-col items-center justify-start scroll-smooth"
+        >
+          {/* PDF Viewer: Full-Page Multi-Document Scrollable Evidence Viewer */}
           {sourceType === 'pdf' && (
             <div className="relative w-full max-w-4xl flex flex-col items-center">
               {pdfLoading && !pdfError && (
                 <div className="flex items-center gap-2 py-12 text-muted">
                   <Loader2 className="w-5 h-5 animate-spin text-primary" />
-                  <span className="text-sm">Loading PDF document...</span>
+                  <span className="text-sm">Loading full-page PDF evidence...</span>
                 </div>
               )}
 
@@ -376,42 +547,91 @@ const EvidenceViewer = ({
                   }}
                   loading={null}
                 >
-                  <div className="relative shadow-2xl rounded-lg overflow-hidden border border-white/10 bg-white">
-                    <Page
-                      pageNumber={currentPage}
-                      renderTextLayer={false}
-                      renderAnnotationLayer={false}
-                      onLoadSuccess={({ width, height }) => {
-                        setPageWidth(width);
-                        setPageHeight(height);
-                      }}
-                      scale={scale}
-                      loading={null}
-                    />
+                  <div className="flex flex-col gap-6 items-center w-full py-2">
+                    {Array.from(new Array(numPages || 1), (el, index) => {
+                      const pageNum = index + 1;
+                      const isIndexPage = pageNum === 1;
+                      const pageMeta = (combinedMapping || []).find((m) => m.combined_page === pageNum);
 
-                    {/* PDF Highlighting Overlay */}
-                    {pageWidth > 0 && pageHeight > 0 && currentPage === targetPage && highlights.length > 0 && (
-                      <div
-                        className="absolute inset-0 pointer-events-none"
-                        style={{
-                          width: pageWidth * scale,
-                          height: pageHeight * scale,
-                        }}
-                      >
-                        {highlights.map((rect, i) => (
-                          <div
-                            key={i}
-                            className="absolute bg-yellow-400/45 border-2 border-yellow-500 rounded-sm shadow-sm"
-                            style={{
-                              left: `${rect.x * 100}%`,
-                              top: `${rect.y * 100}%`,
-                              width: `${rect.w * 100}%`,
-                              height: `${rect.h * 100}%`,
+                      return (
+                        <div
+                          key={`page_${pageNum}`}
+                          id={`pdf-page-${pageNum}`}
+                          data-combined-page={pageNum}
+                          ref={(el) => {
+                            pageRefs.current[pageNum] = el;
+                          }}
+                          className="relative shadow-2xl rounded-lg overflow-hidden border border-white/10 bg-white flex flex-col items-center w-full"
+                        >
+                          {/* Non-obstructive page banner */}
+                          <div className="w-full bg-slate-900/90 border-b border-white/10 px-4 py-2 flex items-center justify-between text-xs text-slate-300 select-none">
+                            <div className="flex items-center gap-2 truncate">
+                              <span className="font-semibold text-white">
+                                Combined page {pageNum} of {numPages}
+                              </span>
+                              <span className="text-slate-400">|</span>
+                              {isIndexPage ? (
+                                <span className="text-primary-light font-medium">Evidence Verification Index</span>
+                              ) : pageMeta ? (
+                                <span className="truncate">
+                                  Source: <strong className="text-white">{pageMeta.source_filename}</strong> | Original PDF page <strong className="text-white">{pageMeta.original_page}</strong>
+                                </span>
+                              ) : (
+                                <span className="truncate">
+                                  Source: <strong className="text-white">{activeCitation?.documentName || 'Document'}</strong> | Original PDF page <strong className="text-white">{targetPage}</strong>
+                                </span>
+                              )}
+                            </div>
+                            {pageMeta?.evidence_summary && (
+                              <span className="text-[11px] text-pink-300/80 truncate max-w-xs font-mono hidden sm:inline" title={pageMeta.evidence_summary}>
+                                {pageMeta.evidence_summary}
+                              </span>
+                            )}
+                          </div>
+
+                          <Page
+                            pageNumber={pageNum}
+                            renderTextLayer={false}
+                            renderAnnotationLayer={false}
+                            onLoadSuccess={({ width, height }) => {
+                              setPageWidth(width);
+                              setPageHeight(height);
                             }}
+                            scale={scale}
+                            loading={
+                              <div className="flex items-center justify-center h-96 w-full text-muted">
+                                <Loader2 className="w-5 h-5 animate-spin text-primary" />
+                              </div>
+                            }
                           />
-                        ))}
-                      </div>
-                    )}
+
+                          {/* Fallback client overlay if bounding box highlights are supplied */}
+                          {pageWidth > 0 && pageHeight > 0 && pageNum === targetPage && highlights.length > 0 && (
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{
+                                top: '34px',
+                                width: pageWidth * scale,
+                                height: pageHeight * scale,
+                              }}
+                            >
+                              {highlights.map((rect, i) => (
+                                <div
+                                  key={i}
+                                  className="absolute bg-[#F8DDE6]/55 border border-[#F4A7BB]/80 rounded-sm shadow-sm"
+                                  style={{
+                                    left: `${rect.x * 100}%`,
+                                    top: `${rect.y * 100}%`,
+                                    width: `${rect.w * 100}%`,
+                                    height: `${rect.h * 100}%`,
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </Document>
               )}
@@ -420,30 +640,7 @@ const EvidenceViewer = ({
               {!pdfError && highlights.length === 0 && (
                 <div className="mt-3 flex items-center gap-1.5 text-xs text-muted bg-white/[0.04] px-3 py-1.5 rounded-xl border border-white/5">
                   <Info className="w-3.5 h-3.5 text-primary" />
-                  <span>Viewing Page {currentPage}. Grounded passage is highlighted in the sidebar.</span>
-                </div>
-              )}
-
-              {/* PDF Page Navigation Bar */}
-              {numPages > 1 && !pdfError && (
-                <div className="mt-4 flex items-center gap-3 px-4 py-2 rounded-xl bg-white/[0.06] border border-white/10 text-xs">
-                  <button
-                    onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                    disabled={currentPage <= 1}
-                    className="p-1 rounded text-muted hover:text-white disabled:opacity-30"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <span className="text-muted">
-                    Page <strong className="text-white">{currentPage}</strong> of {numPages}
-                  </span>
-                  <button
-                    onClick={() => setCurrentPage((p) => Math.min(p + 1, numPages))}
-                    disabled={currentPage >= numPages}
-                    className="p-1 rounded text-muted hover:text-white disabled:opacity-30"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+                  <span>Viewing Page {activeCombinedPage}. Pale-pink highlights mark verified evidence.</span>
                 </div>
               )}
             </div>
@@ -515,33 +712,38 @@ const EvidenceViewer = ({
                           </thead>
                           <tbody className="divide-y divide-white/5">
                             {rows.map((r, rIdx) => {
-                              const isTargetRow = effectiveTargetRow && Number(r.row) === Number(effectiveTargetRow);
+                              const isEvidenceRow = evidenceRowSet.has(Number(r.row));
+                              const citedColumns = isEvidenceRow ? getEvidenceColumns(activeCitation, r.row) : [];
                               return (
                                 <tr
                                   key={rIdx}
-                                  ref={isTargetRow ? tableRowRef : null}
+                                  ref={Number(r.row) === primaryEvidenceRow ? tableRowRef : null}
+                                  data-evidence-row={isEvidenceRow ? 'true' : undefined}
                                   className={`transition-colors ${
-                                    isTargetRow
+                                    isEvidenceRow
                                       ? 'bg-emerald-500/25 border-y-2 border-emerald-400 font-semibold text-white'
                                       : 'hover:bg-white/[0.02] text-white/80'
                                   }`}
                                 >
                                   <td className={`px-3 py-2 text-center border-r border-white/5 ${
-                                    isTargetRow ? 'text-emerald-300 font-bold bg-emerald-500/35 flex items-center justify-center gap-1' : 'text-muted'
+                                    isEvidenceRow ? 'text-emerald-300 font-bold bg-emerald-500/35 flex items-center justify-center gap-1' : 'text-muted'
                                   }`}>
-                                    {isTargetRow && <Highlighter className="w-3 h-3 text-emerald-300" />}
+                                    {isEvidenceRow && <Highlighter className="w-3 h-3 text-emerald-300" />}
                                     <span>{r.row}</span>
                                   </td>
                                   {(r.cells || []).map((cellVal, cIdx) => {
-                                    const matchesCell = isCellMatchingEvidence(cellVal);
+                                    const isEvidenceCell = isEvidenceRow && (
+                                      citedColumns.length
+                                        ? citedColumns.includes(String(headers[cIdx] ?? ''))
+                                        : isCellMatchingEvidence(cellVal)
+                                    );
                                     return (
                                       <td
                                         key={cIdx}
+                                        data-evidence-cell={isEvidenceCell ? 'true' : undefined}
                                         className={`px-3 py-2 border-r border-white/5 whitespace-nowrap ${
-                                          matchesCell && isTargetRow
-                                            ? 'bg-yellow-400/35 text-yellow-200 font-semibold'
-                                            : matchesCell
-                                            ? 'bg-yellow-400/20 text-yellow-100'
+                                          isEvidenceCell
+                                            ? 'bg-[#F8DDE6]/35 text-pink-200 font-semibold border-b border-[#F4A7BB]/50'
                                             : ''
                                         }`}
                                       >
@@ -645,11 +847,10 @@ const EvidenceViewer = ({
                   alt={activeCitation?.documentName || 'Visual Evidence'}
                   className="max-h-[70vh] object-contain"
                 />
-                {/* Dynamic BBox Highlighting */}
                 {highlights.length > 0 && highlights.map((rect, i) => (
                   <div
                     key={i}
-                    className="absolute bg-primary/30 border-2 border-primary rounded-sm shadow-lg pointer-events-none"
+                    className="absolute bg-[#F8DDE6]/55 border border-[#F4A7BB]/80 rounded-sm shadow-lg pointer-events-none"
                     style={{
                       left: `${rect.x * 100}%`,
                       top: `${rect.y * 100}%`,
@@ -701,9 +902,16 @@ const EvidenceViewer = ({
           </div>
 
           {evidenceText ? (
-            <div className="p-3.5 rounded-xl bg-white/[0.04] border border-primary/20 text-xs text-white/90 leading-relaxed font-sans shadow-inner">
-              <span className="block text-[10px] text-primary-light font-mono font-semibold mb-1">GROUNDED PASSAGE</span>
-              {evidenceText}
+            <div className="p-3.5 rounded-xl bg-[#F8DDE6]/10 border border-[#F4A7BB]/40 text-xs text-white/90 leading-relaxed font-sans shadow-inner">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[10px] text-[#F4A7BB] font-mono font-semibold">GROUNDED PASSAGE</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F8DDE6]/20 text-[#FCE7F0] font-mono border border-[#F4A7BB]/30">
+                  Pale-Pink Highlight
+                </span>
+              </div>
+              <div className="leading-relaxed">
+                {evidenceText}
+              </div>
             </div>
           ) : (
             <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 text-xs text-muted italic">
@@ -716,8 +924,8 @@ const EvidenceViewer = ({
             <span className="text-[10px] uppercase tracking-wider text-muted font-mono">Location Details</span>
             <div className="flex justify-between text-white/80">
               <span className="text-muted">Document:</span>
-              <span className="font-medium truncate max-w-[160px]" title={activeCitation?.documentName}>
-                {activeCitation?.documentName || activeCitation?.filename}
+              <span className="font-medium truncate max-w-[160px]" title={currentSourceDocName}>
+                {currentSourceDocName}
               </span>
             </div>
             {(activeCitation?.pageNumber || activeCitation?.page) && (
@@ -732,10 +940,22 @@ const EvidenceViewer = ({
                 <span className="font-medium">{activeCitation.sheet_name || activeCitation.sheet}</span>
               </div>
             )}
-            {(effectiveTargetRow) && (
+            {highlightedRows.length > 0 && (
               <div className="flex justify-between text-white/80">
-                <span className="text-muted">Row:</span>
-                <span className="font-mono text-emerald-400 font-bold">{effectiveTargetRow}</span>
+                <span className="text-muted">Row{highlightedRows.length > 1 ? 's' : ''}:</span>
+                <span className="font-mono text-emerald-400 font-bold">{highlightedRows.join(', ')}</span>
+              </div>
+            )}
+            {appliedPredicates.length > 0 && (
+              <div className="text-white/80">
+                <span className="text-muted">Filters executed over this source:</span>
+                <ul className="mt-1 space-y-0.5">
+                  {appliedPredicates.map((predicate, i) => (
+                    <li key={i} className="font-mono text-xs text-sky-300 truncate" title={`${predicate.column} ${predicate.operator} ${predicate.value}`}>
+                      {predicate.column} {predicate.operator} {String(predicate.value)}
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             {(activeCitation?.slide_number || activeCitation?.slide) && (
@@ -745,6 +965,44 @@ const EvidenceViewer = ({
               </div>
             )}
           </div>
+
+          {/* Evidence Index Summary (if combined PDF has multiple sources) */}
+          {combinedMapping && combinedMapping.length > 1 && (
+            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-2 text-xs">
+              <span className="text-[10px] uppercase tracking-wider text-pink-300/80 font-mono font-semibold">
+                Combined Evidence Mapping ({combinedMapping.length - 1} pages)
+              </span>
+              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                {combinedMapping.map((entry, idx) => {
+                  if (entry.combined_page === 1) return null;
+                  const isActive = activeCombinedPage === entry.combined_page;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => {
+                        setActiveCombinedPage(entry.combined_page);
+                        const el = document.getElementById(`pdf-page-${entry.combined_page}`);
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className={`w-full text-left p-1.5 rounded-lg text-[11px] transition-all flex items-start justify-between gap-2 ${
+                        isActive
+                          ? 'bg-pink-500/20 text-white border border-pink-500/40'
+                          : 'bg-white/[0.03] text-muted hover:text-white hover:bg-white/[0.06]'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium truncate text-white/90">{entry.source_filename}</div>
+                        <div className="text-[10px] text-muted">Orig Page {entry.original_page}</div>
+                      </div>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-pink-200">
+                        p.{entry.combined_page}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

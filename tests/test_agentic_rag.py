@@ -17,6 +17,7 @@ from backend.services.agent_service import (
     AgentOrchestrator,
     check_evidence_sufficiency,
     run_agentic_rag,
+    tool_visual_evidence,
 )
 from backend.services.retrieval_models import RetrievalResult, RetrievedChunk
 
@@ -33,6 +34,52 @@ def test_dynamic_plan_creation_visual_query():
     plan = _heuristic_plan("Where is the engineering department located on the floor map?")
     assert "visual_evidence" in plan["tools"]
     assert any(s["tool"] == "visual_evidence" for s in plan["steps"])
+
+
+def test_visual_component_enumeration_does_not_route_to_structured_records():
+    question = (
+        "List every component explicitly shown in 01_architecture.png under "
+        "Data Sources, Ingestion Pipeline, Retrieval, and LLM & Response."
+    )
+    plan = _heuristic_plan(question)
+    assert "visual_evidence" in plan["tools"]
+    assert "structured_table_retrieval" not in plan["tools"]
+    assert plan["steps"][0]["tool"] == "visual_evidence"
+
+
+def test_visual_evidence_keeps_metric_chunks_from_the_selected_image():
+    records = [
+        {
+            "id": "sales-title",
+            "text": "[Visual Evidence] Sales Performance Dashboard",
+            "filename": "sales.png",
+            "path": "images/sales.png",
+            "metadata": {"source_type": "image", "text_origin": "vision"},
+        },
+        {
+            "id": "sales-metrics",
+            "text": "Product Sold: 99067; Order Shipped: 2617",
+            "filename": "sales.png",
+            "path": "images/sales.png",
+            "metadata": {"source_type": "image", "text_origin": "vision"},
+        },
+        {
+            "id": "unrelated",
+            "text": "Architecture diagram with vector search and BM25",
+            "filename": "architecture.png",
+            "path": "images/architecture.png",
+            "metadata": {"source_type": "image", "text_origin": "vision"},
+        },
+    ]
+    with patch(
+        "backend.services.agent_service.hybrid_search_service._cache.get_collection",
+        return_value=records,
+    ):
+        chunks = tool_visual_evidence("Describe the sales performance dashboard")
+
+    assert [chunk.id for chunk in chunks] == ["sales-title", "sales-metrics"]
+    assert "99067" in chunks[1].text
+    assert all(chunk.metadata["visual_query_candidate"] for chunk in chunks)
 
 
 def test_dynamic_plan_creation_general_query():
@@ -129,6 +176,50 @@ def test_agent_orchestrator_fallback_on_empty():
     ):
         result = orchestrator.execute_plan("What is the leave policy?", empty_plan)
         assert isinstance(result, RetrievalResult)
+
+
+def test_missing_structured_project_does_not_fall_back_to_semantic_retrieval():
+    orchestrator = AgentOrchestrator(collection_id="enterprise")
+    schema = RetrievedChunk(
+        id="alloc-schema", text="Project Allocation columns: Employee ID, Project ID, Project Name.",
+        filename="project_allocation.xlsx", path="project_allocation.xlsx", metadata={"doc_type": "table_schema"},
+    )
+    empty = RetrievalResult(
+        chunks=[schema], context=schema.text, citations=[schema.filename],
+        citation_details=[{"documentName": schema.filename}],
+    )
+    plan = {
+        "tools": ["structured_table_retrieval"],
+        "steps": [{"step": 1, "tool": "structured_table_retrieval", "query": "Who works on Project Apollo?"}],
+    }
+    with patch("backend.services.agent_service.tool_structured_table_retrieval", return_value=empty), \
+         patch("backend.services.agent_service.tool_hybrid_retrieval", side_effect=AssertionError("must not run semantic fallback")):
+        result = orchestrator.execute_plan("Who works on Project Apollo?", plan)
+
+    assert result.context == ""
+    assert result.citations == []
+
+
+def test_empty_structured_attempt_does_not_disable_fallback_for_conceptual_query():
+    orchestrator = AgentOrchestrator(collection_id="enterprise")
+    empty = RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
+    fallback_chunk = RetrievedChunk(
+        id="policy-1", text="Remote access requires MFA.", filename="security_policy.pdf", path="security_policy.pdf"
+    )
+    fallback = RetrievalResult(
+        chunks=[fallback_chunk], context=fallback_chunk.text,
+        citations=[fallback_chunk.filename], citation_details=[{"documentName": fallback_chunk.filename}],
+    )
+    plan = {
+        "tools": ["structured_table_retrieval"],
+        "steps": [{"step": 1, "tool": "structured_table_retrieval", "query": "What is the security policy for remote access?"}],
+    }
+    with patch("backend.services.agent_service.tool_structured_table_retrieval", return_value=empty), \
+         patch("backend.services.agent_service.tool_hybrid_retrieval", return_value=fallback) as hybrid:
+        result = orchestrator.execute_plan("What is the security policy for remote access?", plan)
+
+    hybrid.assert_called_once()
+    assert result.context == fallback.context
 
 
 def test_run_agentic_rag_end_to_end_preserves_citations():

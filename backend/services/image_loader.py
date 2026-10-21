@@ -77,7 +77,7 @@ def _ocr_text(file: Path) -> tuple[str, bool]:
             text = (pytesseract.image_to_string(image) or "").strip()
         return text, True
     except Exception as exc:  # pragma: no cover - OCR is best-effort
-        logger.warning("image_ocr_failed", extra={"filename": file.name, "error": str(exc)})
+        logger.warning("image_ocr_failed", extra={"file_name": file.name, "error": str(exc)})
         return "", False
 
 
@@ -238,7 +238,7 @@ def load_images(files: list[Path]) -> list[Document]:
         try:
             documents.extend(load_image(file))
         except Exception as exc:  # one bad image must not abort the batch
-            logger.warning("image_load_failed", extra={"filename": file.name, "error": str(exc)})
+            logger.warning("image_load_failed", extra={"file_name": file.name, "error": str(exc)})
     return documents
 
 
@@ -291,7 +291,7 @@ def _ocr_bytes(data: bytes, filename: str = "") -> tuple[str, bool]:
             text = (pytesseract.image_to_string(image) or "").strip()
         return text, True
     except Exception as exc:  # pragma: no cover
-        logger.warning("embedded_image_ocr_failed", extra={"filename": filename, "error": str(exc)})
+        logger.warning("embedded_image_ocr_failed", extra={"file_name": filename, "error": str(exc)})
         return "", False
 
 

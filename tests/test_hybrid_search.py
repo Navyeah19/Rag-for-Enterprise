@@ -153,3 +153,92 @@ def test_retrieve_leaves_non_table_corpus_unchanged(tmp_path):
     assert result.chunks
     assert all(c.metadata.get("doc_type") is None for c in result.chunks)
     assert result.citations == ["handbook.pdf"]
+
+
+def test_exact_code_symbol_uses_matching_indexed_code_and_keeps_provenance(tmp_path):
+    service = HybridSearchService(BM25CorpusCache(str(tmp_path / "bm25.json")))
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "code-target", "text": "def _complete_structured_retrieval():\n    return True",
+                "filename": "service.py", "path": "backend/service.py",
+                "metadata": {"code_file": True, "source_type": "code", "file_path": "backend/service.py"},
+            },
+            _chunk("meeting", "The project meeting covered service reliability.", "Sprint_Meeting_Minutes.md"),
+        ],
+    )
+    service._rerank = lambda query, chunks, **kwargs: chunks
+
+    result = service.retrieve(
+        "Explain _complete_structured_retrieval in backend/services/hybrid_search.py.",
+        use_semantic=True,
+    )
+
+    assert [chunk.id for chunk in result.chunks] == ["code-target"]
+    assert "_complete_structured_retrieval" in result.context
+    assert result.citations == ["service.py"]
+
+
+def test_missing_exact_code_symbol_does_not_send_unrelated_prose_to_generation(tmp_path):
+    service = HybridSearchService(BM25CorpusCache(str(tmp_path / "bm25.json")))
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "other-code", "text": "def neighboring_target():\n    return True",
+                "filename": "service.py", "path": "backend/service.py",
+                "metadata": {"code_file": True, "source_type": "code", "file_path": "backend/service.py"},
+            },
+            _chunk("meeting", "The project meeting covered service reliability.", "Sprint_Meeting_Minutes.md"),
+        ],
+    )
+    service._retrieve_ranked = lambda *args, **kwargs: (_ for _ in ()).throw(
+        AssertionError("an exact code target absent from the corpus must not fall back to semantic prose")
+    )
+
+    result = service.retrieve(
+        "Explain _complete_structured_retrieval in backend/services/hybrid_search.py.",
+        use_semantic=True,
+    )
+
+    assert result.context == ""
+    assert result.citations == []
+
+
+def test_code_function_flows_from_file_loader_through_chunks_to_isolated_search(tmp_path):
+    from backend.services.chunking import chunk_documents
+    from backend.services.ingestion_service import load_file
+    from backend.services.retrieval_models import detail_from_chunk
+
+    source_root = tmp_path / "code-analysis"
+    source_root.mkdir()
+    source_file = source_root / "worker.py"
+    source_file.write_text(
+        "def calculate_project_total(items):\n"
+        "    \"\"\"Return the sum of project item amounts.\"\"\"\n"
+        "    return sum(item.amount for item in items)\n",
+        encoding="utf-8",
+    )
+    documents = load_file(source_file, base_dir=source_root, workspace="code-analysis")
+    chunks = chunk_documents(documents)
+    assert len(chunks) == 1
+    assert chunks[0]["metadata"]["code_file"] is True
+    assert chunks[0]["metadata"]["function_name"] == "calculate_project_total"
+
+    service = HybridSearchService(BM25CorpusCache(str(tmp_path / "isolated-bm25.json")))
+    service.index_chunks("conn-code-analysis", chunks)
+    service._rerank = lambda query, ranked, **kwargs: ranked
+    result = service.retrieve(
+        "Explain function calculate_project_total in worker.py",
+        collection_id="conn-code-analysis",
+        use_semantic=False,
+    )
+
+    assert len(result.chunks) == 1
+    assert "calculate_project_total" in result.chunks[0].text
+    detail = detail_from_chunk(result.chunks[0])
+    assert detail["source_file"].endswith("worker.py")
+    assert detail["metadata"]["line_start"] == 1
+    assert detail["metadata"]["line_end"] == 3
+    assert detail["location"] == "Lines 1-3"

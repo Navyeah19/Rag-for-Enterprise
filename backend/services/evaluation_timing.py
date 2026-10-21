@@ -13,28 +13,39 @@ from typing import Any, Callable, Iterator
 class StageTimings:
     def __init__(self) -> None:
         self.values: dict[str, float] = {}
+        self.counts: dict[str, int] = {}
         self._lock = Lock()
 
     def add(self, name: str, seconds: float) -> None:
         with self._lock:
             self.values[name] = self.values.get(name, 0.0) + max(0.0, seconds)
 
+    def add_count(self, name: str, delta: int = 1) -> None:
+        with self._lock:
+            self.counts[name] = self.counts.get(name, 0) + delta
+
     def snapshot(self) -> dict[str, float]:
         with self._lock:
-            return {name: round(seconds * 1000.0, 3) for name, seconds in self.values.items()}
+            result: dict[str, float] = {name: round(seconds * 1000.0, 3) for name, seconds in self.values.items()}
+            for count_name, count_value in self.counts.items():
+                result[f"counts_{count_name}"] = float(count_value)
+            return result
 
 
 _CURRENT: ContextVar[StageTimings | None] = ContextVar("evaluation_stage_timings", default=None)
+_CURRENT_COUNTS: ContextVar[StageTimings | None] = ContextVar("evaluation_stage_counts", default=None)
 
 
 @contextmanager
 def collect_stage_timings(timings: StageTimings | None = None) -> Iterator[StageTimings]:
     tracker = timings or StageTimings()
     token = _CURRENT.set(tracker)
+    counts_token = _CURRENT_COUNTS.set(tracker)
     try:
         yield tracker
     finally:
         _CURRENT.reset(token)
+        _CURRENT_COUNTS.reset(counts_token)
 
 
 @contextmanager
@@ -48,6 +59,14 @@ def timing_span(name: str) -> Iterator[None]:
         yield
     finally:
         tracker.add(name, perf_counter() - started)
+
+
+def add_timing_count(name: str, delta: int = 1) -> None:
+    tracker = _CURRENT_COUNTS.get()
+    if tracker is None:
+        tracker = _CURRENT.get()
+    if tracker is not None:
+        tracker.add_count(name, delta)
 
 
 def timed_stage(name: str):
@@ -64,6 +83,16 @@ def timed_stage(name: str):
 def current_timings() -> dict[str, float]:
     tracker = _CURRENT.get()
     return tracker.snapshot() if tracker else {}
+
+
+def current_counts() -> dict[str, int]:
+    tracker = _CURRENT_COUNTS.get()
+    if tracker is None:
+        tracker = _CURRENT.get()
+    if tracker is None:
+        return {}
+    with tracker._lock:
+        return dict(tracker.counts)
 
 
 def copy_timing_context():

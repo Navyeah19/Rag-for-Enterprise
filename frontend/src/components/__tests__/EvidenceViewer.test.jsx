@@ -43,6 +43,12 @@ vi.mock('../../services/api', () => ({
       },
     });
   }),
+  fetchCombinedEvidencePdf: vi.fn().mockResolvedValue({
+    blobUrl: 'blob:mock-pdf',
+    mapping: [
+      { combined_page: 2, source_filename: 'leave_policy.pdf', original_page: 3, evidence_summary: 'Employees leave' }
+    ],
+  }),
 }));
 
 describe('EvidenceViewer', () => {

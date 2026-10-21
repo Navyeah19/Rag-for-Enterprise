@@ -62,7 +62,7 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: index * 0.06 }}
       onClick={handleClick}
-      className={`group relative flex items-center justify-between gap-3 p-3 rounded-xl bg-white/[0.04] border border-border/80 ${
+      className={`group relative flex items-center justify-between gap-3 p-3 rounded-xl glass-raised ${
         onOpen ? 'cursor-pointer hover:border-primary/50 hover:bg-white/[0.08] hover:shadow-lg hover:shadow-primary/5 transition-all' : ''
       }`}
     >

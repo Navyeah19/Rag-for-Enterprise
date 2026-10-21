@@ -6,14 +6,18 @@ import { correctQuery } from '../utils/spellCorrection';
 
 const ChatInput = ({
   onSend,
+  onStop,
   isGenerating,
   disabled,
   onAttach,
   showAttach = false,
+  isWelcome = false,
   placeholder = 'Ask anything...',
 }) => {
   const [message, setMessage] = useState('');
   const textareaRef = useRef(null);
+  const [showSendAnimation, setShowSendAnimation] = useState(false);
+  const animationTimeoutRef = useRef(null);
   // Tracks how much of the current session's transcript has already been
   // inserted, so overlapping cumulative results never duplicate text.
   const insertedCumulativeRef = useRef('');
@@ -66,6 +70,16 @@ const ChatInput = ({
   const handleSubmit = () => {
     const trimmed = message.trim();
     if (!trimmed || isGenerating || disabled) return;
+    
+    // Trigger send animation
+    setShowSendAnimation(true);
+    if (animationTimeoutRef.current) {
+      clearTimeout(animationTimeoutRef.current);
+    }
+    animationTimeoutRef.current = setTimeout(() => {
+      setShowSendAnimation(false);
+    }, 1400);
+    
     onSend(trimmed);
     setMessage('');
     insertedCumulativeRef.current = '';
@@ -110,8 +124,10 @@ const ChatInput = ({
     : null;
 
   return (
-    <div className="querya-chat-dock">
-      <div className="flex items-end gap-2 glass-input rounded-card p-2 focus-within:border-primary/40 transition-colors">
+    <div className={`querya-chat-dock ${isWelcome ? 'querya-chat-dock-welcome' : ''}`}>
+      <div className={`flex items-end gap-2 glass-input rounded-card p-2 focus-within:border-primary/40 transition-colors ${
+        showSendAnimation ? 'send-pulse' : ''
+      } ${isGenerating ? 'generating-glow' : ''}`}>
         {showAttach && (
           <motion.button
             whileHover={{ scale: 1.05 }}
@@ -170,13 +186,21 @@ const ChatInput = ({
         <motion.button
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
-          onClick={handleSubmit}
-          disabled={!message.trim() || isGenerating || disabled}
-          className="p-2.5 gradient-btn rounded-xl flex-shrink-0 disabled:opacity-40"
-          title="Send message"
+          onClick={isGenerating ? onStop : handleSubmit}
+          disabled={isGenerating ? false : !message.trim() || disabled}
+          className={`p-2.5 rounded-xl flex-shrink-0 transition-all ${
+            isGenerating
+              ? 'bg-red-500/20 border border-red-500/40 hover:bg-red-500/30'
+              : 'gradient-btn disabled:opacity-40'
+          }`}
+          title={isGenerating ? 'Stop generation' : 'Send message'}
           type="button"
         >
-          <Send className="w-4 h-4 text-white" />
+          {isGenerating ? (
+            <Square className="w-4 h-4 text-white" />
+          ) : (
+            <Send className="w-4 h-4 text-white" />
+          )}
         </motion.button>
       </div>
       <p className="text-[10px] text-muted text-center mt-2">

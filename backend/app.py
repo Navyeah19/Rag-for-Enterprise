@@ -12,6 +12,7 @@ from backend.routers import auth
 from backend.routers import admin_router
 from backend.routers import connector_router
 from backend.routers import diagnostics_router
+from backend.routers import change_impact
 from backend.services.audit_service import AuditMiddleware
 from backend.services.logging_service import configure_logging
 from backend.services.seed_service import seed_default_users
@@ -73,6 +74,7 @@ app.include_router(email_router.router)
 app.include_router(workspace_router.router)
 app.include_router(connector_router.router)
 app.include_router(diagnostics_router.router)
+app.include_router(change_impact.router)
 
 
 @app.get("/")

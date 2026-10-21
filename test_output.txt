@@ -1,0 +1,13 @@
+============================= test session starts =============================
+collecting ... collected 6 items
+
+tests/test_query_intent.py::test_classifies_broad_policy_summary_and_factual_requests PASSED [ 16%]
+tests/test_query_intent.py::test_classifies_structured_comparison_and_person_queries PASSED [ 33%]
+tests/test_query_intent.py::test_only_broad_information_requests_get_one_extra_context_slot PASSED [ 50%]
+tests/test_query_intent.py::test_policy_prompt_requires_relevant_rules_without_fixed_answer_length PASSED [ 66%]
+tests/test_query_intent.py::test_broad_document_requests_get_specific_retrieval_requirements PASSED [ 83%]
+tests/test_query_intent.py::test_summary_length_parser_honors_explicit_limits_and_defaults PASSED [100%]
+
+============================== 6 passed in 3.20s ==============================
+
+Exit: 0

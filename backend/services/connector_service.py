@@ -24,8 +24,9 @@ from backend.services.embedding_service import generate_embeddings
 from backend.services.evidence_filter import filter_by_relevance
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.ingestion_service import load_file
-from backend.services.pinecone_service import upload_chunks
+from backend.services.pinecone_service import delete_by_filter, upload_chunks
 from backend.services.storage_service import storage
+from backend.services.code_loader import is_secret_or_excluded_file
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,7 @@ def _scan_folder(root: Path) -> list[Path]:
         if path.is_dir():
             continue
         relative_parts = path.relative_to(root).parts
-        if any(part in EXCLUDED_DIRS for part in relative_parts):
+        if any(part in EXCLUDED_DIRS for part in relative_parts) or is_secret_or_excluded_file(path):
             continue
         if _extension_allowed(path.suffix):
             files.append(path)
@@ -126,6 +127,23 @@ def collect_source_files(connector_id: str, connector_type: str, config: dict) -
             raise ValueError("Git is not installed on this host; a git connector cannot run.")
         base = _sync_git_repo(connector_id, config)
         return _scan_folder(base), base
+    if connector_type == "google_drive":
+        owner_id = str(config.get("owner_id", ""))
+        selected = config.get("selected_items") or []
+        if not owner_id or not selected:
+            raise ValueError("Google Drive imports require authorization and explicit file or folder selections.")
+        base = CONNECTOR_WORK_DIR / connector_id
+        if base.exists():
+            shutil.rmtree(base, ignore_errors=True)
+        base.mkdir(parents=True, exist_ok=True)
+        from backend.services.google_drive_service import download_selected
+
+        downloaded, failures = download_selected(owner_id, str(config.get("workspace", "enterprise")), selected, base)
+        if failures:
+            import json
+
+            (base / ".connector_failures.json").write_text(json.dumps(failures), encoding="utf-8")
+        return downloaded, base
     raise ValueError(f"Unsupported connector type: {connector_type}")
 
 
@@ -284,6 +302,14 @@ class ConnectorJobManager:
             files, base_dir = collect_source_files(
                 connector_id, connector["type"], connector["config"]
             )
+            drive_failures = []
+            if connector["type"] == "google_drive":
+                failure_file = base_dir / ".connector_failures.json"
+                if failure_file.exists():
+                    import json
+
+                    drive_failures = json.loads(failure_file.read_text(encoding="utf-8"))
+                    failure_file.unlink(missing_ok=True)
             logger.info(f"[CONNECTOR] Files discovered: {len(files)}")
             self._update_progress(connector_id, 0, 0, "chunking", "running")
 
@@ -292,7 +318,28 @@ class ConnectorJobManager:
                 if self._shutdown_event.is_set():
                     raise InterruptedError("Ingestion was interrupted by server shutdown.")
                 try:
-                    documents.extend(_load_connector_file(file, base_dir, connector["workspace"]))
+                    loaded = _load_connector_file(file, base_dir, connector["workspace"])
+                    relative = file.relative_to(base_dir).as_posix()
+                    for document in loaded:
+                        metadata = dict(document.metadata)
+                        metadata.update({
+                            "connector": connector["type"],
+                            "connector_id": connector_id,
+                            "connector_name": name,
+                            "source_name": name,
+                            "workspace_id": connector["workspace"],
+                            "original_path": relative,
+                            "folder_path": str(Path(relative).parent) if str(Path(relative).parent) != "." else "",
+                            "file_name": file.name,
+                            "file_extension": file.suffix.lower(),
+                            "source": relative,
+                            "path": relative,
+                            "relative_path": relative,
+                        })
+                        if connector["type"] == "google_drive":
+                            metadata["content_type"] = "code" if metadata.get("code_file") else metadata.get("content_type", "document")
+                            metadata["source_type"] = "google_drive"
+                        documents.append(Document(page_content=document.page_content, metadata=metadata))
                 except Exception as exc:  # one bad file must not abort the run
                     logger.warning(
                         "connector_file_load_failed",
@@ -310,13 +357,27 @@ class ConnectorJobManager:
 
             self._update_progress(connector_id, total_chunks, total_chunks, "indexing", "running")
             collection = _workspace_collection(connector["workspace"])
-            try:
-                upload_chunks(embedded_chunks, namespace=collection, replace_namespace=True)
-            except Exception:
-                upload_chunks(embedded_chunks, namespace=collection)
+            # Keep the connector-specific collection while also making enterprise
+            # imports available to the normal chat pipeline. Merge by connector
+            # id so one connector can never replace another source's vectors.
+            connector_namespace = collection
+            workspace_collection = connector["workspace"]
+            workspace_namespace = None if workspace_collection == "enterprise" else f"{settings.connector_namespace_prefix}{workspace_collection}"
+            for target_collection, target_namespace in (
+                (collection, connector_namespace),
+                (workspace_collection, workspace_namespace),
+            ):
+                delete_by_filter(target_namespace, {"connector_id": connector_id})
+                if embedded_chunks:
+                    upload_chunks(embedded_chunks, namespace=target_namespace)
+                prior = hybrid_search_service._cache.get_collection(target_collection)
+                prior = [record for record in prior if (record.get("metadata") or {}).get("connector_id") != connector_id]
+                hybrid_search_service.index_chunks(target_collection, prior + embedded_chunks)
+            if connector["type"] == "google_drive":
+                from backend.services.semantic_cache import semantic_cache
 
-            hybrid_search_service.index_chunks(collection, embedded_chunks)
-            logger.info(f"[CONNECTOR] Index persisted namespace={collection}")
+                semantic_cache.clear()
+            logger.info(f"[CONNECTOR] Index persisted workspace={workspace_collection} connector_namespace={connector_namespace}")
 
             storage.set_connector_run_result(
                 connector_id,
@@ -326,7 +387,7 @@ class ConnectorJobManager:
                 processed_chunks=len(embedded_chunks),
                 total_chunks=len(embedded_chunks),
                 current_step="completed",
-                error=None,
+                error=(f"{len(drive_failures)} Drive item(s) could not be imported." if drive_failures else None),
             )
             self._update_progress(
                 connector_id,
@@ -342,6 +403,8 @@ class ConnectorJobManager:
                 "workspace": connector["workspace"],
                 "files_indexed": len(files),
                 "chunks_indexed": len(embedded_chunks),
+                "files_failed": len(drive_failures),
+                "failed_files": drive_failures,
             }
         except Exception as exc:
             logger.error(

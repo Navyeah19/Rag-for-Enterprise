@@ -1,22 +1,34 @@
+from __future__ import annotations
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from pathlib import Path
 import json
+import logging
 import time
 import uuid
 
+from backend.services import kb_service
 from backend.services.document_loader import load_documents, get_total_files
 from backend.services.chunking import chunk_documents
 from backend.services.embedding_service import generate_embeddings
 from backend.services.pinecone_service import upload_chunks
-from backend.services.chat_service import generate_answer, _length_directive
+from backend.services.chat_service import (
+    EVIDENCE_GROUNDING_RULES,
+    _length_directive,
+    generate_answer,
+    record_evidence_missing,
+    record_evidence_refusal_answer,
+)
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.evidence_filter import filter_by_grounding, filter_by_relevance
 from backend.services.query_requirements import analyze_query
 from backend.services.security_service import get_current_user
 from backend.services.spell_correction import correct_query
 from backend.config import settings
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/knowledge",
@@ -99,6 +111,7 @@ def chat(request: ChatRequest, user: dict = Depends(get_current_user)):
         "citation_details": result["citation_details"],
         "plan": result.get("plan"),
         "agent_action": result.get("agent_action"),
+        "evidence_contract": result.get("evidence_contract"),
         "request_id": request_id,
         "live_evaluation_id": getattr(live_eval_future, "live_evaluation_id", None),
     }
@@ -114,15 +127,24 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
         try:
             request_started = time.perf_counter()
             from backend.services.semantic_cache import semantic_cache, is_cacheable
-            from backend.services.embedding_service import generate_embedding
+            from backend.services.embedding_service import generate_embedding, get_embedding_call_count
             from backend.services.hybrid_search import hybrid_search_service
             from backend.services.evidence_filter import filter_by_grounding, filter_by_relevance
+            from backend.services.evidence_contract import (
+                build_contract,
+                validate_answer,
+                validate_retrieval,
+            )
             from backend.services.query_requirements import analyze_query
             from backend.services.query_routing import classify_query
             from backend.services.planner_service import create_retrieval_plan
             from backend.services.agent_service import AgentOrchestrator
-            from backend.services.chat_service import generate_answer
-            from backend.services.llm_service import generate_text_stream
+            from backend.services.chat_service import (
+                extract_authoritative_table,
+                generate_answer,
+                missing_source_answer,
+            )
+            from backend.services.llm_service import generate_text_stream, get_llm_retry_count, get_llm_retry_time_ms
             from backend.config import settings
 
             # Check semantic cache first
@@ -135,6 +157,7 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                 session_id=None,
                 memory_context="",
                 uploaded_files=None,
+                metadata_filter=request.metadata_filter,
             ):
                 query_is_cacheable = True
                 query_embedding = generate_embedding(question)
@@ -152,7 +175,13 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                         or getattr(cached_entry, "citation_details", [])
                         or []
                     )
-                    cache_timings = {**current_timings(), "cache_lookup_time": cache_latency_ms}
+                    cache_timings = {
+                        **current_timings(),
+                        "cache_lookup_time": cache_latency_ms,
+                        "embedding_call_count": float(get_embedding_call_count()),
+                        "llm_retry_count": float(get_llm_retry_count()),
+                        "llm_retry_time_ms": round(float(get_llm_retry_time_ms()), 3),
+                    }
                     cache_artifacts = capture_live_evaluation_artifacts(
                         query=question,
                         response={
@@ -176,6 +205,9 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                         "answer": cached_entry.answer,
                         "citations": cached_entry.citations if hasattr(cached_entry, "citations") else [],
                         "citation_details": cached_entry.citation_details if hasattr(cached_entry, "citation_details") else [],
+                        "evidence_contract": (getattr(cached_entry, "metadata", None) or {}).get(
+                            "evidence_contract"
+                        ),
                         "agent_action": "semantic_cache_hit",
                         "cache_status": "hit",
                         "cache_similarity": round(float(similarity), 4),
@@ -198,17 +230,46 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                     plan=plan,
                     session_id=None,
                     metadata_filter=request.metadata_filter,
+                    query_embedding=query_embedding,
                 )
                 retrieval = filter_by_relevance(retrieval)
             prompt_retrieval_context = retrieval.context
             prompt_retrieval_details = list(retrieval.citation_details or [])
 
+            # A record question is answered from its own records. When the record
+            # engine contributed no chunk, the surviving evidence belongs to
+            # sources that do not hold those records, and the model would answer
+            # the question from them — so nothing from this retrieval is
+            # presented as support.
+            record_evidence_absent = record_evidence_missing(question, retrieval)
+            if record_evidence_absent:
+                logger.warning(
+                    "record_question_without_record_evidence",
+                    extra={
+                        "citations": retrieval.citations,
+                        "chunk_count": len(retrieval.chunks),
+                        "context_characters": len(retrieval.context),
+                    },
+                )
+
+            # The same contract the non-streaming path reports is read from this
+            # retrieval before generation, so a streamed answer's citation
+            # metadata cannot disagree with the one a refresh would produce.
+            contract = build_contract(question, retrieval)
+            validate_retrieval(contract, retrieval)
+            if contract.problems:
+                logger.warning(
+                    "evidence_contract_retrieval_problems",
+                    extra={"problems": contract.problems, "citations": retrieval.citations},
+                )
+
             # Send retrieval metadata before streaming
             yield json.dumps({
                 "type": "metadata",
                 "question": question,
-                "citations": retrieval.citations,
-                "citation_details": retrieval.citation_details,
+                "citations": [] if record_evidence_absent else retrieval.citations,
+                "citation_details": [] if record_evidence_absent else retrieval.citation_details,
+                "evidence_contract": None if record_evidence_absent else contract.to_payload(),
                 "agent_action": "agentic_rag",
                 "plan": plan,
             }) + "\n"
@@ -228,6 +289,7 @@ Rules:
 - Keep citations tied to the evidence used, and do not cite a source absent from the retrieval result.
 - {answer_shape_directive(question)}
 - {_length_directive(question)}
+{EVIDENCE_GROUNDING_RULES}
 - First, determine what the user is actually asking for: a count, a list of
   items or responsibilities, one or more specific people or entities, a comparison between two
   things, a concise summary, or an explanation of why or how something works.
@@ -275,24 +337,69 @@ Question:
 """
 
             # Stream the LLM generation
-            full_answer = ""
             with timing_span("generation_time"):
-                for chunk in generate_text_stream(prompt):
-                    full_answer += chunk
+                authoritative_table = extract_authoritative_table(prompt_retrieval_context, question)
+                if authoritative_table:
+                    # Structured records have already been resolved and
+                    # validated against their source rows. Stream that exact
+                    # table so the model cannot restore excluded rows or change
+                    # its subject heading.
+                    full_answer = authoritative_table
                     yield json.dumps({
                         "type": "chunk",
-                        "content": chunk,
+                        "content": full_answer,
                         "done": False,
                     }) + "\n"
+                elif not prompt_retrieval_context.strip():
+                    # Nothing was retrieved, so the honest reply is already known
+                    # and the model cannot add anything to it. A question that
+                    # names a source file gets that file reported by name.
+                    full_answer = missing_source_answer(question)
+                    yield json.dumps({
+                        "type": "chunk",
+                        "content": full_answer,
+                        "done": False,
+                    }) + "\n"
+                elif record_evidence_absent:
+                    # Unrelated evidence cannot stand in for records, so the
+                    # honest reply is already known and the model has nothing to
+                    # add to it.
+                    full_answer = record_evidence_refusal_answer()
+                    yield json.dumps({
+                        "type": "chunk",
+                        "content": full_answer,
+                        "done": False,
+                    }) + "\n"
+                else:
+                    full_answer = ""
+                    for chunk in generate_text_stream(prompt):
+                        full_answer += chunk
+                        yield json.dumps({
+                            "type": "chunk",
+                            "content": chunk,
+                            "done": False,
+                        }) + "\n"
 
             # Apply grounding filter
-            retrieval = filter_by_grounding(retrieval, full_answer)
+            retrieval = filter_by_grounding(retrieval, full_answer, query=question)
+            validate_answer(contract, full_answer, citations=retrieval.citations)
+            if contract.problems:
+                logger.warning(
+                    "evidence_contract_answer_problems",
+                    extra={"problems": contract.problems, "citations": retrieval.citations},
+                )
 
             total_ms = (time.perf_counter() - request_started) * 1000.0
             stream_timings = current_timings()
             retrieval_ms = stream_timings.get("retrieval_time")
             generation_ms = stream_timings.get("generation_time")
+            embedding_calls_val = float(get_embedding_call_count())
+            llm_retry_count_val = float(get_llm_retry_count())
+            llm_retry_time_ms_val = round(float(get_llm_retry_time_ms()), 3)
             stream_timings["total_time"] = total_ms
+            stream_timings["embedding_call_count"] = embedding_calls_val
+            stream_timings["llm_retry_count"] = llm_retry_count_val
+            stream_timings["llm_retry_time_ms"] = llm_retry_time_ms_val
             live_artifacts = capture_live_evaluation_artifacts(
                 query=question,
                 response={
@@ -314,11 +421,19 @@ Question:
                 "type": "done",
                 "citations": retrieval.citations,
                 "citation_details": retrieval.citation_details,
+                "evidence_contract": contract.to_payload(),
                 "request_id": request_id,
                 "live_evaluation_id": getattr(eval_future, "live_evaluation_id", None),
                 "cache_status": "miss" if query_is_cacheable else "bypassed",
                 "latency_ms": total_ms,
-                "timings": {"retrieval_time": retrieval_ms, "generation_time": generation_ms, "total_time": total_ms},
+                "timings": {
+                    "retrieval_time": retrieval_ms,
+                    "generation_time": generation_ms,
+                    "total_time": total_ms,
+                    "embedding_call_count": embedding_calls_val,
+                    "llm_retry_count": llm_retry_count_val,
+                    "llm_retry_time_ms": llm_retry_time_ms_val,
+                },
                 "done": True,
             }) + "\n"
 
@@ -332,6 +447,7 @@ Question:
                     citation_details=retrieval.citation_details,
                     retrieved_contexts=prompt_retrieval_details,
                     retrieval_context_text=prompt_retrieval_context,
+                    evidence_contract=contract.to_payload(),
                 )
 
         except Exception as e:
@@ -359,22 +475,20 @@ Question:
 @router.get("/pdf/{filename}")
 def serve_pdf(filename: str, user: dict = Depends(get_current_user)):
     """Serve a knowledge-base PDF for the evidence viewer."""
-    knowledge_base = Path(settings.knowledge_base_path)
-    safe_name = Path(filename).name
-    candidate = knowledge_base / safe_name
-    if not candidate.exists() or candidate.suffix.lower() != ".pdf":
-        raise HTTPException(status_code=404, detail="PDF not found")
-    return FileResponse(candidate, media_type="application/pdf", filename=safe_name)
+    candidate, reason = kb_service.resolve_source_file(filename)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail=kb_service.source_unavailable_message(filename, reason))
+    if candidate.suffix.lower() != ".pdf":
+        raise HTTPException(status_code=404, detail=f"'{candidate.name}' is not a PDF")
+    return FileResponse(candidate, media_type="application/pdf", filename=candidate.name)
 
 
 @router.get("/file/{filename}")
 def serve_file(filename: str, user: dict = Depends(get_current_user)):
     """Serve any knowledge-base file for preview."""
-    knowledge_base = Path(settings.knowledge_base_path)
-    safe_name = Path(filename).name
-    candidate = knowledge_base / safe_name
-    if not candidate.exists():
-        raise HTTPException(status_code=404, detail="File not found")
+    candidate, reason = kb_service.resolve_source_file(filename)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail=kb_service.source_unavailable_message(filename, reason))
     ext = candidate.suffix.lower()
     media_type = {
         ".png": "image/png",
@@ -389,17 +503,76 @@ def serve_file(filename: str, user: dict = Depends(get_current_user)):
         ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     }.get(ext, "application/octet-stream")
-    return FileResponse(candidate, media_type=media_type, filename=safe_name)
+    return FileResponse(candidate, media_type=media_type, filename=candidate.name)
 
 
 @router.get("/preview/{filename}")
 def get_preview(filename: str, user: dict = Depends(get_current_user)):
     """Get structured preview data for a knowledge base document."""
-    knowledge_base = Path(settings.knowledge_base_path)
-    safe_name = Path(filename).name
-    candidate = knowledge_base / safe_name
-    if not candidate.exists():
-        raise HTTPException(status_code=404, detail="File not found")
-    data = get_document_preview_data(candidate)
-    return data
+    candidate, reason = kb_service.resolve_source_file(filename)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail=kb_service.source_unavailable_message(filename, reason))
+    return get_document_preview_data(candidate)
+
+
+class EvidencePdfRequest(BaseModel):
+    citations: list[dict[str, Any]] = []
+    question: str = ""
+    answer_title: str = ""
+    workspace: str = "enterprise"
+    conversation_id: str | None = None
+
+
+@router.post("/evidence-pdf")
+def create_evidence_pdf(
+    request: EvidencePdfRequest,
+    user: dict = Depends(get_current_user),
+):
+    """Generate a combined, scrollable evidence PDF with pale-pink highlights and index."""
+    from backend.services.pdf_evidence_service import generate_combined_evidence_pdf
+
+    pdf_bytes, mapping = generate_combined_evidence_pdf(
+        citations=request.citations,
+        question=request.question,
+        answer_title=request.answer_title,
+        workspace=request.workspace or "enterprise",
+        conversation_id=request.conversation_id,
+    )
+    headers = {
+        "Content-Disposition": 'inline; filename="evidence_combined.pdf"',
+        "X-Evidence-Index": json.dumps(mapping),
+        "Access-Control-Expose-Headers": "X-Evidence-Index, Content-Disposition",
+    }
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
+
+
+@router.get("/evidence-pdf")
+def get_evidence_pdf(
+    filename: str | None = None,
+    page: int = 1,
+    evidence: str = "",
+    question: str = "",
+    user: dict = Depends(get_current_user),
+):
+    """Get evidence PDF for a citation or combined sources."""
+    from backend.services.pdf_evidence_service import generate_combined_evidence_pdf
+
+    citations = []
+    if filename:
+        citations.append({
+            "documentName": filename,
+            "pageNumber": page,
+            "evidence": evidence,
+        })
+    pdf_bytes, mapping = generate_combined_evidence_pdf(
+        citations=citations,
+        question=question,
+        workspace="enterprise",
+    )
+    headers = {
+        "Content-Disposition": 'inline; filename="evidence_combined.pdf"',
+        "X-Evidence-Index": json.dumps(mapping),
+        "Access-Control-Expose-Headers": "X-Evidence-Index, Content-Disposition",
+    }
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 

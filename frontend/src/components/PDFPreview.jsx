@@ -101,7 +101,7 @@ const PDFPreview = memo(
                   {highlights.map((rect, i) => (
                     <div
                       key={i}
-                      className="absolute bg-yellow-400/40 border border-yellow-400/70 rounded-sm"
+                      className="absolute bg-[#F8DDE6]/55 border border-[#F4A7BB]/80 rounded-sm"
                       style={{
                         left: `${rect.x * 100}%`,
                         top: `${rect.y * 100}%`,

@@ -3,7 +3,7 @@ import { ArrowRight } from 'lucide-react';
 
 const SuggestedQuestions = ({ questions, onSelect }) => {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-2xl">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-[52rem]">
       {questions.map((question, i) => (
         <motion.button
           key={question}

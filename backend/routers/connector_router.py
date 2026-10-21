@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 
 from backend.services import connector_service
@@ -29,13 +30,121 @@ class SearchConnectorRequest(BaseModel):
     question: str = Field(min_length=1)
 
 
+class GoogleDriveImportRequest(BaseModel):
+    workspace: str = "enterprise"
+    selected_items: list[dict] = Field(min_length=1, max_length=5000)
+
+
+def _require_workspace_access(user: dict, workspace: str) -> None:
+    if not storage.get_workspace(workspace):
+        raise HTTPException(status_code=404, detail="Workspace not found")
+    if user.get("role") != "admin" and not storage.get_workspace_member_role(workspace, user["id"]):
+        raise HTTPException(status_code=403, detail="Not a member of this workspace")
+
+
+@router.get("/google-drive/oauth/start")
+def google_drive_oauth_start(
+    workspace: str = Query(default="enterprise"),
+    manager: dict = Depends(require_rank("manager")),
+):
+    _require_workspace_access(manager, workspace)
+    from backend.services.google_drive_service import oauth_start
+
+    try:
+        return {"authorization_url": oauth_start(manager["id"], workspace)}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/google-drive/oauth/callback", response_class=HTMLResponse)
+async def google_drive_oauth_callback(code: str = "", state: str = "", error: str = ""):
+    """Complete OAuth in the popup and notify the opener without exposing tokens."""
+    from html import escape
+    import json
+
+    result = {"type": "querya:google-drive-oauth", "ok": False}
+    message = error or "Google Drive connection failed."
+    if code and state and not error:
+        try:
+            from backend.services.google_drive_service import oauth_finish
+
+            result.update({"ok": True, **await oauth_finish(code, state)})
+            message = "Google Drive connected. You can close this window."
+        except Exception as exc:
+            message = str(exc)
+    result["message"] = message
+    encoded = json.dumps(result).replace("</", "<\\/")
+    safe_message = escape(message)
+    return HTMLResponse(
+        "<!doctype html><html><head><meta charset='utf-8'><title>Google Drive</title></head>"
+        f"<body style='font:16px sans-serif;background:#0b1420;color:#d9e8f4;padding:32px'><p>{safe_message}</p>"
+        f"<script>if(window.opener){{window.opener.postMessage({encoded}, '*');window.close();}}</script></body></html>"
+    )
+
+
+@router.get("/google-drive/connection")
+def google_drive_connection(workspace: str = Query(default="enterprise"), user: dict = Depends(get_current_user)):
+    _require_workspace_access(user, workspace)
+    from backend.services.google_drive_service import is_connected
+
+    return {"connected": is_connected(user["id"], workspace), "workspace": workspace}
+
+
+@router.get("/google-drive/files")
+def google_drive_files(
+    workspace: str = Query(default="enterprise"),
+    parent_id: str = Query(default="root", max_length=256),
+    page_token: str | None = Query(default=None, max_length=2048),
+    user: dict = Depends(get_current_user),
+):
+    _require_workspace_access(user, workspace)
+    from backend.services.google_drive_service import list_files
+
+    try:
+        return list_files(user["id"], workspace, parent_id, page_token)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Google Drive request failed: {exc}") from exc
+
+
+@router.post("/google-drive/import")
+def google_drive_import(request: GoogleDriveImportRequest, manager: dict = Depends(require_rank("manager"))):
+    _require_workspace_access(manager, request.workspace)
+    from backend.services.google_drive_service import is_connected
+
+    if not is_connected(manager["id"], request.workspace):
+        raise HTTPException(status_code=400, detail="Connect Google Drive before importing selected items.")
+    selected_items = [{"id": str(item.get("id", "")), "name": str(item.get("name", ""))} for item in request.selected_items]
+    if any(not item["id"] or len(item["id"]) > 256 for item in selected_items):
+        raise HTTPException(status_code=400, detail="Every selected Drive item must have a valid id.")
+    import time
+
+    name = f"Google Drive import {time.strftime('%Y-%m-%d %H:%M:%S')}"
+    connector = storage.create_connector(
+        name,
+        "google_drive",
+        {"owner_id": manager["id"], "workspace": request.workspace, "selected_items": selected_items},
+        request.workspace,
+    )
+    job = connector_service.start_connector_job(connector["id"], background=True)
+    return {"connector": connector, "job": job, "selected_count": len(selected_items)}
+
+
+@router.delete("/google-drive/connection")
+def google_drive_disconnect(workspace: str = Query(default="enterprise"), manager: dict = Depends(require_rank("manager"))):
+    _require_workspace_access(manager, workspace)
+    removed = storage.delete_google_drive_credentials(manager["id"], workspace)
+    return {"disconnected": removed, "workspace": workspace}
+
+
 @router.post("")
 def create_connector(
     request: CreateConnectorRequest,
     manager: dict = Depends(require_rank("manager")),
 ):
-    if request.connector_type not in ("local_folder", "git"):
-        raise HTTPException(status_code=400, detail="connector_type must be 'local_folder' or 'git'")
+    if request.connector_type not in ("local_folder", "git", "google_drive"):
+        raise HTTPException(status_code=400, detail="connector_type must be 'local_folder', 'git', or 'google_drive'")
     if not storage.get_workspace(request.workspace):
         raise HTTPException(status_code=404, detail="Workspace not found")
     if storage.get_connector_by_name(request.name):

@@ -114,7 +114,7 @@ def chat_with_uploads(session_id: str, question: str, top_k: int = 5) -> dict:
     )
     retrieval = filter_by_relevance(retrieval)
     answer = generate_answer(question, retrieval.context)
-    retrieval = filter_by_grounding(retrieval, answer)
+    retrieval = filter_by_grounding(retrieval, answer, query=question)
     return {
         "question": question,
         "answer": answer,

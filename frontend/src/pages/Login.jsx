@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Lock, Mail, LogIn, ShieldCheck, Sparkles } from 'lucide-react';
+import { LogIn, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 
@@ -34,34 +34,66 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-full flex items-center justify-center px-6 relative overflow-hidden">
-      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-secondary/10 rounded-full blur-[100px] pointer-events-none" />
+    <div className="min-h-full flex items-center justify-center px-6 py-10 relative overflow-hidden">
+      {/* Layered atmospheric glows behind the card */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 -translate-x-1/2 w-[560px] h-[560px] rounded-full opacity-60"
+        style={{
+          background:
+            'radial-gradient(circle, rgb(var(--accent-glow-rgb) / 0.16) 0%, rgb(var(--accent-secondary-rgb) / 0.07) 42%, transparent 70%)',
+          filter: 'blur(28px)',
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[-180px] right-[-120px] w-[420px] h-[420px] rounded-full opacity-50"
+        style={{
+          background:
+            'radial-gradient(circle, rgb(var(--accent-rgb) / 0.12) 0%, transparent 68%)',
+          filter: 'blur(34px)',
+        }}
+      />
 
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="relative z-10 w-full max-w-md"
+        initial={{ opacity: 0, y: 26, filter: 'blur(6px)' }}
+        animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full max-w-md relative"
       >
-        <div className="flex flex-col items-center mb-8">
-          <div className="querya-brand-gradient w-14 h-14 rounded-2xl flex items-center justify-center mb-4 shadow-glow">
-            <ShieldCheck className="w-7 h-7 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold text-white tracking-tight">Sign in</h1>
-          <p className="text-sm text-secondary-text mt-2">Access your enterprise workspaces securely</p>
-        </div>
+        <div className="relative glass-card rounded-3xl p-8 sm:p-9 overflow-hidden">
+          {/* Inner top highlight for glass depth */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px"
+            style={{ background: 'linear-gradient(90deg, transparent, rgb(255 255 255 / 0.22), transparent)' }}
+          />
 
-        <form
-          onSubmit={handleSubmit}
-          className="glass-card p-8 space-y-5 rounded-[24px]"
-        >
-          <div className="space-y-2">
-            <label htmlFor="email" className="block text-xs font-medium text-muted uppercase tracking-widest">
-              Email
-            </label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+          <div className="flex flex-col items-center text-center mb-8">
+            <motion.div
+              animate={{ rotate: 360 }}
+              transition={{ duration: 22, repeat: Infinity, ease: 'linear' }}
+              className="mb-4 relative"
+            >
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 rounded-2xl"
+                style={{ background: 'rgb(var(--accent-glow-rgb) / 0.20)', filter: 'blur(14px)' }}
+              />
+              <div className="relative querya-brand-gradient w-14 h-14 rounded-2xl flex items-center justify-center">
+                <ShieldCheck className="w-7 h-7 text-white" />
+              </div>
+            </motion.div>
+            <p className="micro-label mb-2">Querya Enterprise</p>
+            <h1 className="text-3xl font-bold tracking-tight text-white">Sign in</h1>
+            <p className="text-sm text-secondary-text mt-2">Access your enterprise workspaces</p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label htmlFor="email" className="block micro-label mb-2 text-secondary-text">
+                Email
+              </label>
               <input
                 id="email"
                 type="email"
@@ -69,17 +101,14 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full pl-10 pr-4 py-3 glass-input rounded-xl text-sm text-white placeholder:text-muted focus:outline-none focus:border-primary/50 transition-colors"
+                className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white placeholder:text-muted/80 outline-none transition-all"
               />
             </div>
-          </div>
 
-          <div className="space-y-2">
-            <label htmlFor="password" className="block text-xs font-medium text-muted uppercase tracking-widest">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+            <div>
+              <label htmlFor="password" className="block micro-label mb-2 text-secondary-text">
+                Password
+              </label>
               <input
                 id="password"
                 type="password"
@@ -87,36 +116,27 @@ const Login = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-3 glass-input rounded-xl text-sm text-white placeholder:text-muted focus:outline-none focus:border-primary/50 transition-colors"
+                className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white placeholder:text-muted/80 outline-none transition-all"
               />
             </div>
-          </div>
 
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            type="submit"
-            disabled={submitting}
-            className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold gradient-btn text-white disabled:opacity-50"
-          >
-            {submitting ? (
-              <>
-                <Sparkles className="w-4 h-4 animate-spin" />
-                Signing in...
-              </>
-            ) : (
-              <>
-                <LogIn className="w-4 h-4" />
-                Sign in
-              </>
-            )}
-          </motion.button>
+            <motion.button
+              whileHover={{ scale: 1.015 }}
+              whileTap={{ scale: 0.985 }}
+              type="submit"
+              disabled={submitting}
+              className="w-full gradient-btn rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+            >
+              <LogIn className="w-4 h-4" />
+              {submitting ? 'Signing in...' : 'Sign in'}
+            </motion.button>
 
-          <p className="text-[11px] text-muted leading-relaxed text-center">
-            Seeded development accounts are provisioned at startup from{' '}
-            <code className="text-secondary-text">data/seed_users.json</code>.
-          </p>
-        </form>
+            <p className="text-[11px] text-muted leading-relaxed text-center pt-1">
+              Seeded development accounts are provisioned at startup from{' '}
+              <code className="text-glow/70 font-mono">data/seed_users.json</code>.
+            </p>
+          </form>
+        </div>
       </motion.div>
     </div>
   );

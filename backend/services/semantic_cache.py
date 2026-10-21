@@ -19,9 +19,152 @@ from threading import RLock
 from typing import Any
 
 from backend.config import settings
+from backend.services.query_intent import number_key, range_relations
 
 logger = logging.getLogger(__name__)
-RAG_RESPONSE_CACHE_VERSION = 2
+# Bumped whenever retrieval/join logic changes the grounding a cached answer was
+# generated from, so stale pre-change responses are dropped on the next lookup
+# even inside a long-lived (hot-reloaded) process. v3 fixed composite joins;
+# v4 fixes exact-ID attribute routing, manager verification, and source-level
+# structured evidence retention; v5 fixes date and relationship predicates and
+# exact-ID allocation-set retrieval; v6 adds schema-planned record retrieval and
+# refuses to store a "not found" reply; v7 keeps any question that states a
+# record predicate out of the cache entirely and compares the quantities, dates
+# and identifiers a question states, not only its record codes; v8 changes how
+# record questions are routed and how comparison and alternative-value
+# predicates are executed, so an answer stored before it was filtered by rules
+# that no longer apply.
+RAG_RESPONSE_CACHE_VERSION = 8
+
+# A cached answer may only be served to a question that asks about the same
+# records. Reworded lookups embed almost identically ("Which projects is
+# EMP021 allocated to?" and "…EMP022…" measure 0.96 apart), so the identifiers
+# a question states are compared exactly, on their whole token, which also keeps
+# EMP021 from being served EMP0210's answer. The same holds for the quantities
+# and periods it states: "…at 40%?" and "…at 100%?" differ by three characters
+# and ask about different rows.
+_RECORD_CODE = re.compile(
+    r"\b(?=[a-z0-9_.-]{3,24}\b)(?=[a-z0-9_.-]*[a-z])(?=[a-z0-9_.-]*\d)[a-z0-9_.-]+\b",
+    re.IGNORECASE,
+)
+_STATED_QUANTITY = re.compile(
+    # A ``\b`` cannot follow a bare ``%``: ``%`` and the character after it are
+    # both non-word characters, so the boundary never exists and "40%" went unmatched.
+    r"(?<![\w.])(\d{1,4}(?:[.,]\d{1,3})?)\s*(%|percent)(?!\w)",
+    re.IGNORECASE,
+)
+_STATED_MONTH = re.compile(
+    r"\b(January|February|March|April|May|June|July|August|September|October|November|December)"
+    r"\s+(\d{4})\b",
+    re.IGNORECASE,
+)
+
+# How a stated quantity is bounded. Two questions that name the same number on
+# opposite sides of it ask about disjoint record sets ("below 100%" and "at
+# least 100%"), so the relation is part of what must match, not decoration.
+_QUANTITY_RELATIONS = (
+    ("=", r"\bexact(?:ly|l)?\b|\b(?:is|equals?|=)\s*$"),
+    ("<=", r"\bat\s+most\b|\bno\s+more\s+than\b|\bnot\s+more\s+than\b|\bup\s+to\b|<=|=<"),
+    (">=", r"\bat\s+least\b|\bno\s+less\s+than\b|\bnot\s+less\s+than\b|>=|=>"),
+    ("<", r"\bbelow\b|\bunder\b|\bless\s+than\b|\blower\s+than\b|\bfewer\s+than\b|<"),
+    (">", r"\babove\b|\bover\b|\bmore\s+than\b|\bgreater\s+than\b|\bhigher\s+than\b|>"),
+)
+
+# What the question asks the result to be. A stored count cannot answer a roster
+# of the same records, and a stored roster cannot answer a count.
+_STATED_OPERATION = (
+    ("count", r"^\s*how\s+many\b|\bnumber\s+of\b"),
+    ("sum", r"\bwhat\s+is\s+the\s+total\b|\btotal\s+of\b|\bsum\s+of\b"),
+    ("extreme", r"\bhighest\b|\blowest\b|\blargest\b|\bsmallest\b|\bmost\b|\bfewest\b|\bmaximum\b|\bminimum\b"),
+    ("list", r"\bwhich\b|\bwho\b|\blist\b|\bshow\b|\bfind\b|\benumerate\b"),
+)
+
+
+# How far a bounding phrase may sit from the number it bounds and still count as
+# *its* relation. "at least 40% and at most 60%" states two relations for two
+# numbers; taking the phrase nearest each number keeps them from both reading as
+# whichever phrase the list of relations happens to test first.
+_RELATION_PROXIMITY = 40
+
+
+def _stated_quantity_relation(text: str, quantity: str, ranges: dict[str, str] | None = None) -> str:
+    """The comparison a question applies to ``quantity``, as a canonical operator.
+
+    Read from the words around the number itself, so the relation travels with
+    the value it bounds. A number that is an endpoint of a stated range takes that
+    range's bound, since the words naming the span ("between", "and") sit with both
+    ends rather than beside either. ``=`` is the default: a question that merely
+    states a value asks for the records holding it.
+    """
+    lowered = (text or "").lower()
+    key = number_key(quantity)
+    if ranges is None:
+        ranges = range_relations(lowered)
+    bound = ranges.get(key)
+    if bound:
+        return bound
+    numbers = [
+        (match.start(), match.end())
+        for match in re.finditer(rf"(?<![\w.]){re.escape(quantity)}(?![\w.])", lowered)
+    ]
+    if not numbers:
+        return "="
+    best: tuple[int, str] | None = None
+    for operator, pattern in _QUANTITY_RELATIONS:
+        for phrase in re.finditer(pattern, lowered):
+            distance = min(
+                min(abs(phrase.end() - start), abs(phrase.start() - end))
+                for start, end in numbers
+            )
+            if distance > _RELATION_PROXIMITY:
+                continue
+            if best is None or distance < best[0]:
+                best = (distance, operator)
+    return best[1] if best else "="
+
+
+def _stated_operation(text: str) -> str:
+    """The shape of result the question asks for, from its own request words."""
+    lowered = (text or "").strip().lower()
+    for name, pattern in _STATED_OPERATION:
+        if re.search(pattern, lowered):
+            return name
+    return "other"
+
+
+def _stated_constraints(query: str) -> frozenset[str]:
+    """Every record code, quantity, period and requested result the question states.
+
+    Two questions may only share a cached answer when they constrain the same
+    records and ask for the same shape of result; a bare number that is part of
+    an identifier is not also a quantity.
+    """
+    text = query or ""
+    codes = {match.group(0).casefold() for match in _RECORD_CODE.finditer(text)}
+    ranges = range_relations(text.lower())
+    quantities = {
+        f"{_stated_quantity_relation(text, match.group(1), ranges)}:{match.group(1)}%"
+        for match in _STATED_QUANTITY.finditer(text)
+        if match.group(0).casefold() not in codes
+    }
+    periods = {
+        f"{match.group(1).casefold()}-{match.group(2)}"
+        for match in _STATED_MONTH.finditer(text)
+    }
+    return frozenset(codes | quantities | periods | {_stated_operation(text)})
+
+
+def is_refusal_answer(answer: str) -> bool:
+    """True when ``answer`` reports that nothing was found.
+
+    Such a reply only records the state of one retrieval attempt, so it must not
+    outlive the fix that made the record reachable.
+    """
+    from backend.services.evaluation_metrics import is_refusal_answer as _matches_refusal
+
+    if not (answer or "").strip():
+        return True
+    return _matches_refusal(answer)
 
 # Patterns for dynamic time/date queries that must NOT be cached
 _TIME_SENSITIVE_PATTERNS = re.compile(
@@ -113,8 +256,14 @@ class SemanticResponseCache:
             # 2. Find closest semantic match
             best_entry: SemanticCacheEntry | None = None
             best_sim = -1.0
+            query_codes = _stated_constraints(query)
 
             for entry in self._entries:
+                # Similarity alone cannot tell "…EMP021…" from "…EMP022…": those
+                # questions embed almost identically. A cached answer belongs to
+                # the records its own question named.
+                if _stated_constraints(entry.query) != query_codes:
+                    continue
                 sim = _cosine_similarity(query_embedding, entry.embedding)
                 if sim > best_sim:
                     best_sim = sim
@@ -155,9 +304,31 @@ class SemanticResponseCache:
         retrieved_contexts: list[Any] | None = None,
         retrieval_context_text: str | None = None,
         metadata: dict[str, Any] | None = None,
+        evidence_contract: dict[str, Any] | None = None,
     ) -> None:
         """Store a new query answer and embedding in the semantic cache."""
         if not settings.semantic_cache_enabled:
+            return
+
+        if is_refusal_answer(answer):
+            # "Nothing was found" describes one retrieval attempt, not the
+            # knowledge base. Persisting it would keep refusing a question whose
+            # record became reachable after this reply was produced.
+            logger.info("semantic_cache_refusal_not_stored", extra={"query": query})
+            return
+
+        if evidence_contract and (
+            evidence_contract.get("problems")
+            or (evidence_contract.get("authoritative") and not evidence_contract.get("complete"))
+        ):
+            # An answer the evidence contract flagged is not a settled result: it
+            # was built on a predicate the engine did not execute, on citations
+            # that contributed nothing, or on a record set it did not render.
+            # Serving it again would make one unstable retrieval permanent.
+            logger.info(
+                "semantic_cache_incomplete_not_stored",
+                extra={"query": query, "problems": evidence_contract.get("problems")},
+            )
             return
 
         now = time.time()
@@ -184,7 +355,11 @@ class SemanticResponseCache:
                 retrieval_context_text=retrieval_context_text,
                 timestamp=now,
                 hit_count=0,
-                metadata={**(metadata or {}), "pipeline_version": RAG_RESPONSE_CACHE_VERSION},
+                metadata={
+                    **(metadata or {}),
+                    "pipeline_version": RAG_RESPONSE_CACHE_VERSION,
+                    "evidence_contract": evidence_contract,
+                },
             )
             self._entries.append(entry)
 
@@ -215,12 +390,40 @@ class SemanticResponseCache:
             }
 
 
+def states_record_predicate(question: str, workspace: str = "enterprise") -> bool:
+    """True when the corpus turns ``question`` into a column=value or date predicate.
+
+    A stored answer cannot be revalidated against rows the cache never reads, so
+    a question with a record predicate is answered from retrieval every time.
+    This is decided against the schema rather than by wording so that a paraphrase
+    no phrase list has been shown is still caught.
+    """
+    from backend.services.entity_grounding import get_relational_store
+    from backend.services.hybrid_search import (
+        structured_date_filters,
+        structured_value_filters,
+    )
+
+    try:
+        tables = get_relational_store(collection_id=workspace).tables()
+    except Exception:  # pragma: no cover - corpus unavailable leaves other guards in place
+        return False
+    if not tables:
+        return False
+    sids = list(tables)
+    return bool(
+        structured_value_filters(question, tables, sids)
+        or structured_date_filters(question, tables, sids)
+    )
+
+
 def is_cacheable(
     question: str,
     workspace: str = "enterprise",
     session_id: str | None = None,
     memory_context: str = "",
     uploaded_files: list[str] | None = None,
+    metadata_filter: dict[str, Any] | None = None,
 ) -> bool:
     """Determine whether a query response can be safely cached and served from cache.
 
@@ -238,6 +441,27 @@ def is_cacheable(
     if session_id is not None and workspace == "upload":
         return False
     if uploaded_files:
+        return False
+
+    # Cached answers carry old citations and cannot prove that the current
+    # image was retrieved or processed. Always re-run visual retrieval so an
+    # image question cannot be answered from a text-only cached response.
+    from backend.services.query_routing import classify_query
+    if classify_query(question) != "text_only":
+        return False
+
+    # A semantic answer cache cannot validate row predicates or scoped source
+    # filters without re-running retrieval. Keep structured queries and
+    # metadata-scoped requests on the authoritative retrieval path.
+    if metadata_filter:
+        return False
+    from backend.services.structured_query_planner import is_record_query
+    if is_record_query(question):
+        return False
+    from backend.services.chat_service import is_structured_data_query
+    if is_structured_data_query(question):
+        return False
+    if states_record_predicate(question, workspace):
         return False
 
     # 2. Must not depend on personal conversation memory

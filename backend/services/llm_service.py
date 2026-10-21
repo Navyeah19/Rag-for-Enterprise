@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import time
+from contextvars import ContextVar
 from threading import RLock
 
 from backend.config import settings
@@ -32,6 +33,31 @@ _PROVIDERS = {
 
 _provider: LLMProvider | None = None
 _PROVIDER_LOCK = RLock()
+
+_LLM_RETRY_COUNT: ContextVar[int] = ContextVar("llm_retry_count", default=0)
+_LLM_RETRY_TIME_MS: ContextVar[float] = ContextVar("llm_retry_time_ms", default=0.0)
+
+
+def increment_llm_retry_count(delta: int = 1) -> None:
+    """Increment the per-request LLM retry counter."""
+    current = _LLM_RETRY_COUNT.get()
+    _LLM_RETRY_COUNT.set(current + delta)
+
+
+def increment_llm_retry_time_ms(delta_ms: float) -> None:
+    """Increment the per-request LLM total retry wait time (ms)."""
+    current = _LLM_RETRY_TIME_MS.get()
+    _LLM_RETRY_TIME_MS.set(current + delta_ms)
+
+
+def get_llm_retry_count() -> int:
+    """Return the current per-request LLM retry count."""
+    return _LLM_RETRY_COUNT.get()
+
+
+def get_llm_retry_time_ms() -> float:
+    """Return the current per-request total LLM retry wait time in ms."""
+    return _LLM_RETRY_TIME_MS.get()
 
 
 def get_llm_provider() -> LLMProvider:
@@ -84,10 +110,17 @@ def generate_text(
                 },
             )
             if attempt >= attempts or not retryable:
+                # The code travels with the wrapped error so a caller can react
+                # precisely — an overflow needs a smaller prompt, an unavailable
+                # service does not.
                 raise LLMError(
-                    f"LLM generation failed after {attempt} attempt(s): {exc}"
+                    f"LLM generation failed after {attempt} attempt(s): {exc}",
+                    code=code,
                 ) from exc
-            time.sleep(delay * attempt)
+            wait_s = delay * attempt
+            increment_llm_retry_count(1)
+            increment_llm_retry_time_ms(wait_s * 1000.0)
+            time.sleep(wait_s)
 
     raise LLMError("LLM generation failed.")  # pragma: no cover
 
@@ -127,7 +160,10 @@ def generate_text_stream(
                 raise LLMError(
                     f"LLM streaming failed after {attempt} attempt(s): {exc}"
                 ) from exc
-            time.sleep(delay * attempt)
+            wait_s = delay * attempt
+            increment_llm_retry_count(1)
+            increment_llm_retry_time_ms(wait_s * 1000.0)
+            time.sleep(wait_s)
 
     raise LLMError("LLM streaming failed.")  # pragma: no cover
 

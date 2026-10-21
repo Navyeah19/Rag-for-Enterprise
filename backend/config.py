@@ -30,6 +30,38 @@ def _int_or_none(name: str) -> int | None:
     return int(value) if value is not None and value.strip() else None
 
 
+def _csv_list(name: str, default: str) -> list[str]:
+    return [item.strip().casefold() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+def _chunk_overrides(name: str = "CHUNK_SIZE_OVERRIDES") -> dict[str, tuple[int, int]]:
+    """Parse per-document-type chunk windows: ``type=size:overlap`` pairs.
+
+    Example: ``data=1200:200,presentation=600:100``. Types that are not listed,
+    and entries that are malformed or would produce an invalid overlap, keep the
+    global ``CHUNK_SIZE``/``CHUNK_OVERLAP`` defaults.
+    """
+    default_size = _int("CHUNK_SIZE", 800)
+    default_overlap = _int("CHUNK_OVERLAP", 150)
+    overrides: dict[str, tuple[int, int]] = {}
+    for item in os.getenv(name, "").split(","):
+        item = item.strip().casefold()
+        if not item or "=" not in item:
+            continue
+        source_type, _, value = item.partition("=")
+        parts = value.split(":")
+        try:
+            size = int(parts[0])
+            overlap = int(parts[1]) if len(parts) > 1 and parts[1].strip() else default_overlap
+        except ValueError:
+            continue
+        if size <= 0 or overlap < 0 or overlap >= size:
+            continue
+        if source_type.strip():
+            overrides[source_type.strip()] = (size, overlap)
+    return overrides
+
+
 @dataclass(frozen=True)
 class Settings:
     # Provider selection (ollama | gemini | ...)
@@ -59,8 +91,13 @@ class Settings:
     embedding_model: str
     embedding_dimensions: int
     embedding_batch_size: int
+    pinecone_upsert_batch_size: int
+    pinecone_delete_batch_size: int
+    pinecone_max_retries: int
+    pinecone_retry_delay_seconds: float
     chunk_size: int
     chunk_overlap: int
+    chunk_size_overrides: dict[str, tuple[int, int]]
     generation_model: str
     llm_rate_limit_message: str
     llm_error_message: str
@@ -71,6 +108,8 @@ class Settings:
     fusion_candidate_limit: int
     rerank_top_k: int
     context_character_limit: int
+    code_file_context_max_chunks: int
+    code_file_context_character_limit: int
     evidence_relevance_floor: float
     evidence_relevance_relative: float
     evidence_semantic_endorse_floor: float
@@ -105,6 +144,18 @@ class Settings:
     connector_namespace_prefix: str
     connector_work_dir: str
     connector_supported_extensions: list[str]
+    # ZIP archive ingestion safety limits (a malformed or hostile archive must
+    # be bounded by configuration, not by service code).
+    zip_max_archive_bytes: int
+    zip_max_extracted_bytes: int
+    zip_max_file_bytes: int
+    zip_max_files: int
+    zip_max_depth: int
+    zip_max_compression_ratio: float
+    zip_copy_block_bytes: int
+    zip_report_entry_limit: int
+    zip_allowed_extensions: list[str]
+    ingestion_excluded_dirs: list[str]
     # Generation robustness (Phase 1/2/13)
     ollama_max_num_predict: int
     ollama_think_enabled: bool
@@ -141,6 +192,9 @@ class Settings:
     eval_metric_concurrency: int
     eval_slow_generation_ms: int
     eval_question_timeout_seconds: int
+    # Change Impact & Risk Analyzer
+    change_impact_use_llm: bool
+    change_impact_use_semantic: bool
 
 
 settings = Settings(
@@ -188,6 +242,8 @@ settings = Settings(
     eval_metric_concurrency=_int("EVAL_METRIC_CONCURRENCY", 4),
     eval_slow_generation_ms=_int("EVAL_SLOW_GENERATION_MS", 45000),
     eval_question_timeout_seconds=_int("EVAL_QUESTION_TIMEOUT_SECONDS", 660),
+    change_impact_use_llm=os.getenv("CHANGE_IMPACT_USE_LLM", "true").lower() == "true",
+    change_impact_use_semantic=os.getenv("CHANGE_IMPACT_USE_SEMANTIC", "true").lower() == "true",
     embedding_max_retries=_int("EMBEDDING_MAX_RETRIES", 3),
     embedding_retry_delay_seconds=_float("EMBEDDING_RETRY_DELAY_SECONDS", 1.0),
     google_api_key=os.getenv("GOOGLE_API_KEY"),
@@ -196,8 +252,15 @@ settings = Settings(
     embedding_model=os.getenv("EMBEDDING_MODEL", "models/all-MiniLM-L6-v2"),
     embedding_dimensions=_int("EMBEDDING_DIMENSIONS", 384),
     embedding_batch_size=_int("EMBEDDING_BATCH_SIZE", 64),
+    # Pinecone rejects any single write request larger than 10 MB, so writes are
+    # always split into bounded batches instead of one whole-corpus request.
+    pinecone_upsert_batch_size=_int("PINECONE_UPSERT_BATCH_SIZE", 100),
+    pinecone_delete_batch_size=_int("PINECONE_DELETE_BATCH_SIZE", 500),
+    pinecone_max_retries=_int("PINECONE_MAX_RETRIES", 3),
+    pinecone_retry_delay_seconds=_float("PINECONE_RETRY_DELAY_SECONDS", 1.5),
     chunk_size=_int("CHUNK_SIZE", 800),
     chunk_overlap=_int("CHUNK_OVERLAP", 150),
+    chunk_size_overrides=_chunk_overrides(),
     generation_model=os.getenv("LLM_MODEL", os.getenv("GENERATION_MODEL", "nemotron-3-nano:30b-cloud")),
     llm_rate_limit_message=os.getenv(
         "LLM_RATE_LIMIT_MESSAGE",
@@ -214,6 +277,13 @@ settings = Settings(
     fusion_candidate_limit=_int("HYBRID_FUSION_CANDIDATE_LIMIT", 30),
     rerank_top_k=_int("HYBRID_RERANK_TOP_K", 5),
     context_character_limit=_int("HYBRID_CONTEXT_CHARACTER_LIMIT", 12000),
+    # A question that names one source file and asks for it to be explained is
+    # answered from that file's own chunks, in source order. The global budget is
+    # sized for prose samples, so whole-file coverage gets its own cap; it is a
+    # cap, not a licence to exceed it — chunks past the cap are reported as
+    # omitted rather than dropped silently.
+    code_file_context_max_chunks=_int("CODE_FILE_CONTEXT_MAX_CHUNKS", 24),
+    code_file_context_character_limit=_int("CODE_FILE_CONTEXT_CHARACTER_LIMIT", 20000),
     evidence_relevance_floor=_float("EVIDENCE_RELEVANCE_FLOOR", 0.20),
     evidence_relevance_relative=_float("EVIDENCE_RELEVANCE_RELATIVE", 0.25),
     evidence_semantic_endorse_floor=_float("EVIDENCE_SEMANTIC_ENDORSE_FLOOR", 0.65),
@@ -255,6 +325,19 @@ settings = Settings(
         ).split(",")
         if ext.strip()
     ],
+    zip_max_archive_bytes=_int("ZIP_MAX_ARCHIVE_BYTES", 128 * 1024 * 1024),
+    zip_max_extracted_bytes=_int("ZIP_MAX_EXTRACTED_BYTES", 512 * 1024 * 1024),
+    zip_max_file_bytes=_int("ZIP_MAX_FILE_BYTES", 32 * 1024 * 1024),
+    zip_max_files=_int("ZIP_MAX_FILES", 5000),
+    zip_max_depth=_int("ZIP_MAX_DEPTH", 24),
+    zip_max_compression_ratio=_float("ZIP_MAX_COMPRESSION_RATIO", 1000.0),
+    zip_copy_block_bytes=_int("ZIP_COPY_BLOCK_BYTES", 1024 * 1024),
+    zip_report_entry_limit=_int("ZIP_REPORT_ENTRY_LIMIT", 200),
+    zip_allowed_extensions=_csv_list("ZIP_ALLOWED_EXTENSIONS", ""),
+    ingestion_excluded_dirs=_csv_list(
+        "INGESTION_EXCLUDED_DIRS",
+        ".git,.svn,.hg,node_modules,__pycache__,.venv,venv,dist,build,target,.next,.idea,.vscode",
+    ),
 )
 
 # Compatibility exports for existing modules and deployments.
@@ -270,10 +353,15 @@ GOOGLE_API_KEY = settings.google_api_key
 PINECONE_API_KEY = settings.pinecone_api_key
 PINECONE_INDEX = settings.pinecone_index
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
-EMAIL_ADDRESS = os.getenv("EMAIL_ADDRESS")
-EMAIL_PASSWORD = os.getenv("EMAIL_PASSWORD")
-SMTP_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = _int("SMTP_PORT", 587)
+GMAIL_HOST = os.getenv("GMAIL_HOST", os.getenv("SMTP_HOST", "smtp.gmail.com"))
+GMAIL_PORT = _int("GMAIL_PORT", _int("SMTP_PORT", 587))
+GMAIL_USERNAME = os.getenv("GMAIL_USERNAME", os.getenv("EMAIL_ADDRESS", ""))
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", os.getenv("EMAIL_PASSWORD", ""))
+GMAIL_FROM = os.getenv("GMAIL_FROM", os.getenv("GMAIL_USERNAME", os.getenv("EMAIL_ADDRESS", "")))
+EMAIL_ADDRESS = GMAIL_USERNAME
+EMAIL_PASSWORD = GMAIL_APP_PASSWORD
+SMTP_HOST = GMAIL_HOST
+SMTP_PORT = GMAIL_PORT
 SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() == "true"
 COMPANY_NAME = os.getenv("COMPANY_NAME", "Querya Enterprise")
 EMAIL_SIGNATURE = os.getenv("EMAIL_SIGNATURE", "")

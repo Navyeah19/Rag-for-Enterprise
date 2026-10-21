@@ -63,6 +63,25 @@ _DIRECTIVE_PATTERNS = [
     r"\b(?:what\s+does\s+the|show\s+me\s+the|find\s+in\s+the)\s+",
 ]
 
+# An employee identifier does not identify the source on its own. A question that
+# also names a project, or asks for a field stored on the allocation record
+# (Project Role, Allocation (%), Reporting Manager), is answered from
+# project_allocation.xlsx, so narrowing it to the Employee Directory would hide the
+# very row that resolves it.
+_ALLOCATION_SCOPED_ASK = re.compile(
+    r"\b(?:project\s+role|allocated|allocation|manager|report(?:s|ing)?)\b",
+    re.IGNORECASE,
+)
+_NAMED_PROJECT_REFERENCE = re.compile(
+    r"\bprojects?\s+[a-z][a-z0-9_]*\b|\bPRJ\d+\b", re.IGNORECASE
+)
+
+
+def spans_allocation_source(query: str) -> bool:
+    return bool(
+        _ALLOCATION_SCOPED_ASK.search(query) or _NAMED_PROJECT_REFERENCE.search(query)
+    )
+
 
 def extract_metadata_filter(query: str) -> dict[str, Any] | None:
     """Extract a reliable metadata filter if the query unambiguously targets one document.
@@ -96,6 +115,10 @@ def extract_metadata_filter(query: str) -> dict[str, Any] | None:
     # Only apply a single-file entity filter when exactly one source type matched.
     # If the query mixes e.g. EMP + INC, fall through to the normal logic.
     if len(entity_matched_files) == 1:
+        if entity_matched_files == {"Employee_Directory.xlsx"} and spans_allocation_source(query):
+            # The employee record is only one side of this ask; the allocation
+            # table holds the project-scoped field, so no single file answers it.
+            return None
         return {"filename": next(iter(entity_matched_files))}
 
     matched_filenames: set[str] = set()

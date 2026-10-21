@@ -9,6 +9,7 @@ structured_join, entity_grounding, visual_evidence, hybrid_retrieval, etc.).
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from dotenv import load_dotenv
@@ -66,8 +67,11 @@ def _heuristic_plan(question: str, session_id: str | None = None) -> dict[str, A
     """
     structured_intent = detect_structured_intent(question)
     requirements = analyze_query(question)
-    is_visual = "visual" in requirements.requirements or any(
-        kw in question.lower() for kw in ("floor", "room", "map", "diagram", "chart", "where is", "located")
+    from backend.services.query_routing import classify_query
+
+    query_route = classify_query(question)
+    is_visual = query_route in {"visual", "mixed"} or "visual" in requirements.requirements or bool(
+        re.search(r"\b(?:floor|room|map|diagram|chart|located)\b|\bwhere\s+is\b", question, re.I)
     )
     has_join_intent = any(
         kw in question.lower()
@@ -86,7 +90,25 @@ def _heuristic_plan(question: str, session_id: str | None = None) -> dict[str, A
             "purpose": "Search user-uploaded session documents",
         })
 
-    if structured_intent.structured:
+    if is_visual and query_route == "visual":
+        # A visual enumeration (for example, listing labels in a diagram) is
+        # not a request to enumerate rows from an unrelated spreadsheet.
+        tools.extend(["visual_evidence", "hybrid_retrieval"])
+        steps.extend([
+            {
+                "step": len(steps) + 1,
+                "tool": "visual_evidence",
+                "query": question,
+                "purpose": "Retrieve visual diagram/layout/image evidence",
+            },
+            {
+                "step": len(steps) + 1,
+                "tool": "hybrid_retrieval",
+                "query": question,
+                "purpose": "Retrieve supporting text evidence via hybrid search",
+            },
+        ])
+    elif structured_intent.structured:
         tools.extend(["structured_table_retrieval", "structured_join", "entity_grounding"])
         steps.append({
             "step": len(steps) + 1,
@@ -94,7 +116,7 @@ def _heuristic_plan(question: str, session_id: str | None = None) -> dict[str, A
             "query": question,
             "purpose": "Retrieve complete matching structured table rows without truncation",
         })
-        if has_join_intent:
+        if has_join_intent and "employee_project_allocations_for_id" not in structured_intent.hints:
             steps.append({
                 "step": len(steps) + 1,
                 "tool": "entity_grounding",
@@ -166,108 +188,5 @@ def create_retrieval_plan(
             "reasoning": str,
         }
     """
-    session_note = (
-        f"An upload session is active (session_id={session_id}). "
-        "Uploaded documents are available for search."
-        if session_id
-        else "No upload session is active."
-    )
-
-    prompt = f"""You are an enterprise Agentic RAG retrieval planner.
-
-Analyze the user question and design a dynamic multi-step retrieval plan.
-
-Available Tools:
-- structured_table_retrieval: Retrieve complete matching structured records from tables/spreadsheets without Top-K truncation
-- structured_join: Exact-join related structured tables using stable identifier keys (e.g. Employee ID)
-- entity_grounding: Ground and verify entity relationships (projects, employees, departments, managers)
-- visual_evidence: Retrieve image understanding, visual floor plans, maps, layout, charts, or diagram evidence
-- vector_retrieval: Dense semantic similarity search over enterprise document embeddings
-- bm25_retrieval: Exact keyword lexical search over document token index
-- hybrid_retrieval: Unified hybrid search (vector + BM25 + RRF + Cross-Encoder reranking)
-- uploaded_pdfs: Search user-uploaded documents for this session
-- employee_directory: Direct employee directory lookup
-
-{session_note}
-
-User question:
-{question}
-
-Respond with ONLY valid JSON:
-{{
-  "tools": ["tool_name1", "tool_name2"],
-  "steps": [
-    {{
-      "step": 1,
-      "tool": "tool_name1",
-      "query": "search query for step 1",
-      "purpose": "what information this step retrieves"
-    }},
-    {{
-      "step": 2,
-      "tool": "tool_name2",
-      "query": "search query for step 2",
-      "purpose": "what information this step retrieves"
-    }}
-  ],
-  "search_queries": ["refined query 1", "refined query 2"],
-  "needs_follow_up": false,
-  "reasoning": "Brief explanation of your multi-step strategy"
-}}
-
-Rules:
-- If the question asks for membership, lists, employees assigned to a project/team, or tabular records, plan structured_table_retrieval followed by entity_grounding.
-- If the question asks for locations, rooms, floors, charts, or visual layout, include visual_evidence.
-- For general policy, handbook, or descriptive questions, use hybrid_retrieval.
-- Keep steps logical, sequential, and minimal.
-- Never guess or fabricate answers.
-"""
-
-    try:
-        response_text = generate_text(prompt)
-        parsed = _extract_json(response_text)
-        if not parsed:
-            return _heuristic_plan(question, session_id)
-
-        raw_tools = parsed.get("tools", [])
-        tools = [t for t in raw_tools if t in VALID_TOOLS]
-        if not tools:
-            tools = ["hybrid_retrieval"]
-
-        steps = parsed.get("steps") or []
-        cleaned_steps = []
-        for idx, step in enumerate(steps, start=1):
-            tool = step.get("tool")
-            if tool in VALID_TOOLS:
-                cleaned_steps.append({
-                    "step": idx,
-                    "tool": tool,
-                    "query": step.get("query") or question,
-                    "purpose": step.get("purpose", f"Execute {tool}"),
-                })
-
-        if not cleaned_steps:
-            cleaned_steps = [
-                {
-                    "step": 1,
-                    "tool": tools[0],
-                    "query": question,
-                    "purpose": f"Execute {tools[0]}",
-                }
-            ]
-
-        queries = parsed.get("search_queries") or [question]
-        if isinstance(queries, str):
-            queries = [queries]
-
-        return {
-            "tools": tools,
-            "steps": cleaned_steps,
-            "search_queries": queries[:3],
-            "needs_follow_up": bool(parsed.get("needs_follow_up", len(cleaned_steps) > 1)),
-            "reasoning": parsed.get("reasoning", "Agent-generated multi-step retrieval plan."),
-        }
-
-    except LLMError as exc:
-        logger.debug("llm_planner_fallback", extra={"error": str(exc)})
-        return _heuristic_plan(question, session_id)
+    # Fast, deterministic heuristic planning for zero latency and accurate tool selection
+    return _heuristic_plan(question, session_id)

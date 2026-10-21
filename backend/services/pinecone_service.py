@@ -1,20 +1,31 @@
 import json
+import logging
 import os
+import time
 
 from dotenv import load_dotenv
 from pinecone import Pinecone
 
 from backend.services.embedding_service import generate_embedding
-from backend.services.evaluation_timing import timing_span
+from backend.services.evaluation_timing import add_timing_count, timing_span
 from backend.config import settings
 
 from threading import RLock
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 _pc_instance = None
 _index_instance = None
 _pinecone_lock = RLock()
+
+# Pinecone reports vectors written without a namespace under this label.
+DEFAULT_NAMESPACE_KEY = "__default__"
+
+
+class PineconeWriteError(RuntimeError):
+    """A vector write could not be completed, so the caller must not report success."""
 
 
 def get_pinecone_index():
@@ -28,8 +39,16 @@ def get_pinecone_index():
     return _index_instance
 
 
-# Export module-level reference for existing callers and backward compatibility
-index = get_pinecone_index()
+class _LazyPineconeIndex:
+    """Keep the legacy ``index`` API without connecting during module import."""
+
+    def __getattr__(self, name):
+        return getattr(get_pinecone_index(), name)
+
+
+# Export the backward-compatible module-level reference, but defer network
+# access until a Pinecone operation is actually requested.
+index = _LazyPineconeIndex()
 
 
 def _sanitize_metadata(metadata: dict) -> dict:
@@ -53,6 +72,13 @@ def _sanitize_metadata(metadata: dict) -> dict:
 
 
 def upload_chunks(chunks, namespace=None, replace_namespace=False):
+    """Upsert chunk vectors in bounded batches.
+
+    Pinecone rejects any single write request larger than 10 MB, so a whole
+    corpus cannot be sent as one call. Every batch is retried with backoff, and
+    a batch that still fails raises rather than reporting success, so no caller
+    can mark a document indexed on a partial write.
+    """
     if replace_namespace and namespace:
         try:
             index.delete(delete_all=True, namespace=namespace)
@@ -62,13 +88,22 @@ def upload_chunks(chunks, namespace=None, replace_namespace=False):
         return 0
 
     vectors = []
+    expected_dimensions = settings.embedding_dimensions
 
     for chunk in chunks:
+        values = chunk.get("embedding") or []
+        if len(values) != expected_dimensions:
+            # Fail before any write: a wrong-dimension vector cannot be queried
+            # by this index and would silently poison retrieval.
+            raise PineconeWriteError(
+                f"embedding dimension mismatch for chunk {chunk.get('id')}: "
+                f"expected {expected_dimensions}, got {len(values)}"
+            )
         # Store every evidence field as Pinecone metadata so the retrieval
         # layer can return rich, dynamic citations (page, bbox, preview, etc.).
         vectors.append({
             "id": chunk["id"],
-            "values": chunk["embedding"],
+            "values": values,
             "metadata": _sanitize_metadata({
                 "filename": chunk.get("filename", "Unknown"),
                 "path": chunk.get("path", chunk.get("filename", "Unknown")),
@@ -86,14 +121,70 @@ def upload_chunks(chunks, namespace=None, replace_namespace=False):
             })
         })
 
-    index.upsert(vectors=vectors, namespace=namespace)
-
-    return len(vectors)
+    return upsert_vectors(vectors, namespace=namespace)
 
 
-def search_chunks(query, top_k=None, metadata_filter=None, namespace=None):
-    with timing_span("embedding_time"):
-        embedding = generate_embedding(query)
+def upsert_vectors(vectors, namespace=None, batch_size=None) -> int:
+    """Upsert vectors in size-bounded batches with bounded retries.
+
+    Returns the number of vectors written. Raises ``PineconeWriteError`` if any
+    batch cannot be written after its retries, so partial writes are visible.
+    """
+    if not vectors:
+        return 0
+    size = max(1, int(batch_size or settings.pinecone_upsert_batch_size))
+    written = 0
+    for start in range(0, len(vectors), size):
+        batch = vectors[start : start + size]
+        written += _upsert_batch_with_retry(batch, namespace)
+    return written
+
+
+def _upsert_batch_with_retry(batch, namespace) -> int:
+    attempts = max(1, settings.pinecone_max_retries)
+    delay = settings.pinecone_retry_delay_seconds
+    last_error = None
+    for attempt in range(1, attempts + 1):
+        try:
+            response = index.upsert(vectors=batch, namespace=namespace)
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "pinecone_upsert_batch_failed",
+                extra={"attempt": attempt, "batch_size": len(batch), "error": str(exc)[:300]},
+            )
+            if attempt >= attempts:
+                raise PineconeWriteError(
+                    f"Pinecone upsert failed for a batch of {len(batch)} vectors after {attempts} attempts: {last_error}"
+                ) from exc
+            time.sleep(delay * attempt)
+            continue
+        count = getattr(response, "upserted_count", None)
+        if hasattr(response, "has_errors") and response.has_errors:
+            raise PineconeWriteError(
+                f"Pinecone rejected part of a batch of {len(batch)} vectors: {str(response.errors)[:300]}"
+            )
+        return int(count if count is not None else len(batch))
+    raise PineconeWriteError("Pinecone upsert failed.")  # pragma: no cover
+
+
+def delete_by_ids(ids, namespace=None) -> int:
+    """Delete exact vector ids, in bounded batches, without touching anything else."""
+    unique = [str(vector_id) for vector_id in dict.fromkeys(ids or [])]
+    if not unique:
+        return 0
+    size = max(1, settings.pinecone_delete_batch_size)
+    for start in range(0, len(unique), size):
+        index.delete(ids=unique[start : start + size], namespace=namespace)
+    return len(unique)
+
+
+def search_chunks(query, top_k=None, metadata_filter=None, namespace=None, query_embedding=None):
+    if query_embedding is not None:
+        embedding = query_embedding
+    else:
+        with timing_span("embedding_time"):
+            embedding = generate_embedding(query)
 
     with timing_span("pinecone_time"):
         result = index.query(
@@ -104,6 +195,7 @@ def search_chunks(query, top_k=None, metadata_filter=None, namespace=None):
             namespace=namespace,
             timeout=settings.retrieval_timeout_seconds,
         )
+        add_timing_count("pinecone_api_calls", 1)
 
     return result.matches
 
@@ -134,10 +226,21 @@ def delete_by_filter(namespace: str | None, metadata_filter: dict) -> int:
 
 
 def count_vectors(namespace: str | None = None) -> int:
-    """Return the number of vectors in a namespace (0 when empty/unknown)."""
+    """Return the number of vectors in a namespace (0 when empty/unknown).
+
+    ``describe_index_stats`` takes no namespace argument; it reports every
+    namespace at once and labels the unset one ``__default__``.
+    """
     try:
-        stats = index.describe_index_stats(namespace=namespace)
+        stats = index.describe_index_stats()
     except Exception:
         return 0
-    namespaces = stats.get("namespaces", {}) if isinstance(stats, dict) else {}
-    return int(namespaces.get(namespace or "", {}).get("vector_count", 0))
+    namespaces = getattr(stats, "namespaces", None)
+    if namespaces is None and isinstance(stats, dict):
+        namespaces = stats.get("namespaces", {})
+    namespaces = namespaces or {}
+    summary = namespaces.get(namespace or DEFAULT_NAMESPACE_KEY)
+    if summary is None:
+        return 0
+    count = summary.get("vector_count", 0) if isinstance(summary, dict) else getattr(summary, "vector_count", 0)
+    return int(count or 0)

@@ -326,7 +326,10 @@ def test_streaming_chat_queues_live_evaluation_after_answer_without_reference(mo
     monkeypatch.setattr("backend.services.query_routing.classify_query", lambda *args, **kwargs: "text_only")
     monkeypatch.setattr("backend.services.agent_service.AgentOrchestrator", FakeOrchestrator)
     monkeypatch.setattr("backend.services.evidence_filter.filter_by_relevance", lambda value: value)
-    monkeypatch.setattr("backend.services.evidence_filter.filter_by_grounding", lambda value, answer: value)
+    monkeypatch.setattr(
+        "backend.services.evidence_filter.filter_by_grounding",
+        lambda value, answer, query=None: value,
+    )
     monkeypatch.setattr("backend.services.llm_service.generate_text_stream", lambda prompt: iter(["Aarav Sharma is EMP001."]))
 
     def queue(**kwargs):

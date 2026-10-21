@@ -21,6 +21,7 @@ threshold is configurable through the environment (``EVIDENCE_*``).
 from typing import Any
 import math
 import re
+import logging
 from collections import defaultdict
 
 from backend.config import settings
@@ -30,6 +31,8 @@ from backend.services.retrieval_models import (
     detail_from_chunk,
     evidence_text_for_context,
 )
+
+logger = logging.getLogger(__name__)
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
 
@@ -134,6 +137,10 @@ def _retention_confidence(
     """
     rerank_conf = _rerank_confidence(chunk)
     semantic_conf = _semantic_score(chunk)
+    if _is_visual_evidence(chunk):
+        kw = getattr(chunk, "keyword_score", None)
+        if kw and kw > 0:
+            return max(rerank_conf, 0.95)
     floor = table_low_floor if table_low_floor is not None else semantic_floor
     if floor is not None and semantic_conf is not None and semantic_conf >= floor:
         return max(rerank_conf, semantic_conf)
@@ -189,6 +196,64 @@ def _is_visual_evidence(chunk) -> bool:
         return True
     origin = metadata.get("text_origin")
     return origin in ("vision", "ocr_and_vision", "ocr", "embedded_image_metadata")
+
+
+def focus_visual_retrieval(result: RetrievalResult, query: str) -> RetrievalResult:
+    """Keep the uniquely best-matching visual source for a single-target ask.
+
+    Hybrid retrieval can return several unrelated images for broad terms such
+    as "sales", "chart", or "diagram". When the query has a clear lexical
+    target and one visual source is distinctly stronger, use that source as the
+    generation evidence. Explicit comparison and named multi-source questions
+    keep the full result.
+    """
+    if not result.chunks or getattr(result, "exact_source_file_evidence", False):
+        return result
+    if re.search(r"\b(compare|versus|vs\.?|alongside|between|both)\b", query or "", re.I):
+        return result
+    if re.search(r"\b(pdf|spreadsheet|workbook|excel|csv|document|presentation)\b", query or "", re.I):
+        return result
+
+    pairs = _aligned_pairs(result)
+    visuals: dict[str, list[tuple]] = defaultdict(list)
+    for pair in pairs:
+        chunk = pair[0]
+        if _is_visual_evidence(chunk):
+            source = getattr(chunk, "filename", None) or (getattr(chunk, "metadata", {}) or {}).get("source_file")
+            if source:
+                visuals[str(source)].append(pair)
+    if len(visuals) < 2:
+        return result
+
+    generic_visual_terms = {
+        "describe", "display", "displayed", "metric", "metrics", "number", "numbers",
+        "value", "values", "visual", "shown", "show", "chart", "dashboard", "diagram",
+        "image", "picture", "information", "report", "explain", "visible", "what",
+    }
+    query_terms = _content_terms(query) - generic_visual_terms
+    if not query_terms:
+        return result
+
+    scored: list[tuple[float, str]] = []
+    for source, source_pairs in visuals.items():
+        source_text = " ".join(getattr(chunk, "text", "") or "" for chunk, _ in source_pairs)
+        overlap = len(query_terms & _content_terms(source_text))
+        scored.append((overlap / len(query_terms), source))
+    scored.sort(reverse=True)
+    if scored[0][0] < 0.2 or (len(scored) > 1 and scored[0][0] - scored[1][0] < 0.1):
+        return result
+
+    selected = scored[0][1]
+    selected_pairs = visuals[selected]
+    chunks = [chunk for chunk, _ in selected_pairs]
+    details = [detail for _, detail in selected_pairs]
+    focused = _rebuild(chunks, details)
+    focused.exact_source_file_evidence = False
+    logger.info(
+        "visual_retrieval_target_focused",
+        extra={"source_count": len(visuals), "selected_source_type": "visual", "selection_score": scored[0][0]},
+    )
+    return focused
 
 
 def _evidence_block(chunk) -> str:
@@ -468,6 +533,23 @@ def filter_by_relevance(result: RetrievalResult) -> RetrievalResult:
     if not result.chunks:
         return result
 
+    # Evidence selected because it belongs to the source file the question named
+    # carries no relevance score by design: it was matched on the file, not
+    # sampled by a scorer. Scoring it against a prose threshold deletes the
+    # whole file except one chunk, so it passes through untouched.
+    if getattr(result, "exact_source_file_evidence", False):
+        return result
+
+    # Query-ranked visual candidates are selected from an image-only corpus.
+    # Preserve their sibling chunks together: metric and value chunks may not
+    # repeat the query's title words and otherwise disappear independently.
+    protected_visual_ids = {
+        chunk.id for chunk in result.chunks
+        if (getattr(chunk, "metadata", {}) or {}).get("visual_query_candidate")
+    }
+    if protected_visual_ids and len(protected_visual_ids) == len(result.chunks):
+        return result
+
     pairs = _aligned_pairs(result)
     semantic_floor = _semantic_floor_for(pairs)
     corroborated = _corroborated_tables(pairs)
@@ -489,29 +571,30 @@ def filter_by_relevance(result: RetrievalResult) -> RetrievalResult:
         )
         for chunk, detail in pairs
     ]
+    best = max((confidence for _, _, confidence in scored), default=0.0)
+    cutoff = (
+        min(settings.evidence_relevance_floor, best * settings.evidence_relevance_relative)
+        if best > 0.0
+        else settings.evidence_relevance_floor
+    )
     kept = [
         (chunk, detail)
         for chunk, detail, confidence in scored
-        if confidence >= settings.evidence_relevance_floor
+        if confidence >= cutoff
+        or chunk.id in protected_visual_ids
+        # Exact structured retrieval has already matched these rows by record
+        # ID or membership filter. Preserve its source records and provenance
+        # even when the vector/reranker score is absent (as in the dedicated
+        # structured-table tool path).
+        or (getattr(chunk, "metadata", {}) or {}).get("requirement") == "structured"
     ]
     if not kept:
-        # Uniformly low-scoring set: keep the tightest relevant cluster relative
-        # to the best chunk, falling back to the single best chunk.
-        best = max((confidence for _, _, confidence in scored), default=0.0)
-        if best > 0.0:
-            cutoff = best * settings.evidence_relevance_relative
-            kept = [
-                (chunk, detail)
-                for chunk, detail, confidence in scored
-                if confidence >= cutoff
-            ]
-        if not kept:
-            kept = [
-                (chunk, detail)
-                for chunk, detail, _ in sorted(
-                    scored, key=lambda item: item[2], reverse=True
-                )
-            ][:1]
+        kept = [
+            (chunk, detail)
+            for chunk, detail, _ in sorted(
+                scored, key=lambda item: item[2], reverse=True
+            )
+        ][:1]
 
     chunks = [chunk for chunk, _ in kept]
     details = [_synthesize_detail(chunk, detail) for chunk, detail in kept]
@@ -526,7 +609,52 @@ def _grounding_overlap(answer: str, chunk_text: str) -> float:
     chunk_terms = _content_terms(chunk_text or "")
     if not chunk_terms:
         return 0.0
-    return len(answer_terms & chunk_terms) / len(answer_terms)
+    overlap = len(answer_terms & chunk_terms)
+    if len(answer_terms) > 2 and overlap < 2:
+        return 0.0
+    return overlap / len(answer_terms)
+
+
+def _prune_redundant_same_source_support(pairs: list[tuple], answer: str) -> list[tuple]:
+    """Drop a same-source citation only when another passage covers its claims.
+
+    Retrieval may provide several chunks from one policy document. A broad
+    chunk should not add a citation when a more directly supporting passage
+    from that same file already covers every answer term the broad chunk
+    supports. Distinct sources and chunks carrying unique answer terms remain.
+    """
+    answer_terms = _content_terms(answer or "")
+    if len(pairs) < 2 or not answer_terms:
+        return pairs
+
+    supported_terms: list[set[str]] = []
+    source_names: list[str] = []
+    for chunk, detail in pairs:
+        metadata = getattr(chunk, "metadata", {}) or {}
+        # Structured evidence carries row-level provenance and must not be
+        # pruned by a lexical policy-document heuristic.
+        if metadata.get("doc_type") in {"table_row", "table_join", "table_count", "table_sum"}:
+            supported_terms.append(set())
+        else:
+            supported_terms.append(_content_terms(getattr(chunk, "text", "")) & answer_terms)
+        source_names.append(str(
+            (detail or {}).get("source_file")
+            or (detail or {}).get("filename")
+            or getattr(chunk, "filename", "")
+        ).casefold())
+
+    kept = []
+    for index, pair in enumerate(pairs):
+        own = supported_terms[index]
+        is_redundant = bool(own) and any(
+            other_index != index
+            and source_names[other_index] == source_names[index]
+            and own < supported_terms[other_index]
+            for other_index in range(len(pairs))
+        )
+        if not is_redundant:
+            kept.append(pair)
+    return kept
 
 
 def _is_not_found_answer(answer: str) -> bool:
@@ -534,7 +662,7 @@ def _is_not_found_answer(answer: str) -> bool:
     return any(normalized.startswith(phrase) for phrase in _NOT_FOUND_PHRASES)
 
 
-def filter_by_grounding(result: RetrievalResult, answer: str) -> RetrievalResult:
+def filter_by_grounding(result: RetrievalResult, answer: str, query: str | None = None) -> RetrievalResult:
     """Keep only chunks whose text materially overlaps the generated answer.
 
     If nothing shares a content term with the answer (e.g. the model answered
@@ -558,6 +686,181 @@ def filter_by_grounding(result: RetrievalResult, answer: str) -> RetrievalResult
         for chunk, detail, score in scored
         if score >= settings.evidence_grounding_threshold
     ]
+    # A composite join note is stored under its base table's filename even
+    # though it contains fields copied from several related sources. For a
+    # manager answer, prefer the individually cited allocation/directory rows
+    # whenever the exact allocation row is present, so the Incident Log does
+    # not appear to support a reporting-manager claim merely because the
+    # synthesized join block contains that text.
+    if re.search(r"\breporting\s+manager\b", answer or ""):
+        has_manager_allocation_row = any(
+            chunk.metadata.get("doc_type") == "table_row"
+            and re.search(r"\breporting\s+manager\b", getattr(chunk, "text", ""), re.I)
+            and score >= settings.evidence_grounding_threshold
+            for chunk, _, score in scored
+        )
+        if has_manager_allocation_row:
+            kept = [
+                (chunk, detail)
+                for chunk, detail in kept
+                if chunk.metadata.get("doc_type") != "table_join"
+            ]
+
+    direct_support_ids: set[str] = set()
+    manager_claim = re.search(
+        r"reporting manager ID\s+(EMP\d{2,4})\s+for employee\s+(EMP\d{2,4})",
+        answer or "", re.I,
+    )
+    if manager_claim:
+        manager_id, employee_id = (value.upper() for value in manager_claim.groups())
+        allocation_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bEmployee ID:\s*{employee_id}\b", chunk.text, re.I)
+            and re.search(rf"\bReporting Manager(?: ID)?:\s*{manager_id}\b", chunk.text, re.I)
+        ]
+        directory_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bEmployee ID:\s*{manager_id}\b", chunk.text, re.I)
+            and re.search(r"\bEmployee Name:", chunk.text, re.I)
+        ]
+        if allocation_rows and directory_rows:
+            direct_support_ids = {chunk.id for chunk in allocation_rows + directory_rows}
+            incident_claim = re.search(
+                r"For incident (INC\d{1,6}), the Incident Log identifies employee (EMP\d{2,4})",
+                answer or "", re.I,
+            )
+            if incident_claim and incident_claim.group(2).upper() == employee_id:
+                incident_rows = [
+                    chunk for chunk, _, _ in scored
+                    if chunk.metadata.get("doc_type") == "table_row"
+                    and re.search(rf"\bIncident ID:\s*{incident_claim.group(1)}\b", chunk.text, re.I)
+                    and re.search(rf"\bEmployee ID:\s*{employee_id}\b", chunk.text, re.I)
+                ]
+                direct_support_ids.update(chunk.id for chunk in incident_rows)
+
+    project_claim = re.search(
+        r"Incident (INC\d{1,6}) is associated with (.+?) \((PRJ\d{1,6})\)", answer or "", re.I
+    )
+    if project_claim:
+        incident_id, project_name, project_id = project_claim.groups()
+        incident_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bIncident ID:\s*{incident_id}\b", chunk.text, re.I)
+            and re.search(rf"\bProject ID:\s*{project_id}\b", chunk.text, re.I)
+        ]
+        allocation_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bProject ID:\s*{project_id}\b", chunk.text, re.I)
+            and re.search(rf"\bProject Name:\s*{re.escape(project_name)}\b", chunk.text, re.I)
+        ]
+        if incident_rows and allocation_rows:
+            direct_support_ids = {chunk.id for chunk in incident_rows + allocation_rows}
+
+    role_claim = re.search(
+        r"project role for employee (EMP\d{2,4}) on incident (INC\d{1,6}) is (.+?) \(project (PRJ\d{1,6})\)",
+        answer or "", re.I,
+    )
+    if role_claim:
+        employee_id, incident_id, role, project_id = role_claim.groups()
+        incident_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bIncident ID:\s*{incident_id}\b", chunk.text, re.I)
+            and re.search(rf"\bEmployee ID:\s*{employee_id}\b", chunk.text, re.I)
+        ]
+        allocation_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bEmployee ID:\s*{employee_id}\b", chunk.text, re.I)
+            and re.search(rf"\bProject ID:\s*{project_id}\b", chunk.text, re.I)
+            and re.search(rf"\bProject Role:\s*{re.escape(role)}\b", chunk.text, re.I)
+        ]
+        if incident_rows and allocation_rows:
+            direct_support_ids = {chunk.id for chunk in incident_rows + allocation_rows}
+
+    roster_rows = re.findall(r"(?m)^\|\s*(EMP\d{2,4})\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|\s*$", answer or "")
+    if roster_rows and "project role" in (answer or "").casefold():
+        roster_people = {employee_id.upper(): (name.strip(), role.strip()) for employee_id, name, role in roster_rows}
+        roster_support = set()
+        for chunk, _, _ in scored:
+            if chunk.metadata.get("doc_type") != "table_row":
+                continue
+            employee_match = re.search(r"\bEmployee ID:\s*(EMP\d{2,4})\b", chunk.text, re.I)
+            if not employee_match:
+                continue
+            employee_id = employee_match.group(1).upper()
+            if employee_id not in roster_people:
+                continue
+            name, role = roster_people[employee_id]
+            role_supported = re.search(rf"\bProject Role:\s*{re.escape(role)}\b", chunk.text, re.I)
+            name_supported = re.search(rf"\bEmployee Name:\s*{re.escape(name)}\b", chunk.text, re.I)
+            if role_supported or (name_supported and not re.search(r"\bProject Role:", chunk.text, re.I)):
+                roster_support.add(chunk.id)
+        if roster_support:
+            direct_support_ids = roster_support
+
+    incident_person = re.search(
+        r"\bemployee involved in (INC\d{1,6})\b", answer or "", re.I
+    )
+    employee_id = re.search(r"\((EMP\d{2,4})\)", answer or "", re.I)
+    if incident_person and employee_id:
+        name = (answer or "").split("(", 1)[0].strip().casefold()
+        incident_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bIncident ID:\s*{incident_person.group(1)}\b", chunk.text, re.I)
+        ]
+        directory_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bEmployee ID:\s*{employee_id.group(1)}\b", chunk.text, re.I)
+            and name and name in chunk.text.casefold()
+            and re.search(r"\bEmployee Name:", chunk.text, re.I)
+        ]
+        if incident_rows and directory_rows:
+            direct_support_ids = {chunk.id for chunk in incident_rows + directory_rows}
+
+    status_claim = re.search(
+        r"\bstatus of incident (INC\d{1,6})\b", answer or "", re.I
+    )
+    if status_claim:
+        incident_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bIncident ID:\s*{status_claim.group(1)}\b", chunk.text, re.I)
+            and re.search(r"\bStatus:", chunk.text, re.I)
+            and re.search(r"\bSeverity:", chunk.text, re.I)
+        ]
+        if incident_rows:
+            direct_support_ids = {chunk.id for chunk in incident_rows}
+
+    directory_claim = re.search(
+        r"\b(?:department|official designation) of employee (EMP\d{2,4})\b",
+        answer or "",
+        re.I,
+    )
+    if directory_claim:
+        field = "Department" if re.search(r"\bdepartment\b", answer, re.I) else "Designation"
+        directory_rows = [
+            chunk for chunk, _, _ in scored
+            if chunk.metadata.get("doc_type") == "table_row"
+            and re.search(rf"\bEmployee ID:\s*{directory_claim.group(1)}\b", chunk.text, re.I)
+            and re.search(rf"\b{field}:", chunk.text, re.I)
+        ]
+        if directory_rows:
+            direct_support_ids = {chunk.id for chunk in directory_rows}
+
+    if direct_support_ids:
+        kept = [(chunk, detail) for chunk, detail in pairs if chunk.id in direct_support_ids]
+    if query:
+        from backend.services.query_intent import classify_query_intent
+
+        if classify_query_intent(query).domain == "policy":
+            kept = _prune_redundant_same_source_support(kept, answer)
     if not kept:
         best = max(scored, key=lambda item: item[2], default=None)
         if best is not None and best[2] > 0:
@@ -568,7 +871,9 @@ def filter_by_grounding(result: RetrievalResult, answer: str) -> RetrievalResult
     return _rebuild(chunks, details)
 
 
-def filter_details_by_grounding(details: list[dict], answer: str) -> list[dict]:
+def filter_details_by_grounding(
+    details: list[dict], answer: str, query: str | None = None
+) -> list[dict]:
     """Keep only citation details whose chunk text overlaps the answer.
 
     Used by the agent path where only the flattened evidence list is
@@ -586,6 +891,27 @@ def filter_details_by_grounding(details: list[dict], answer: str) -> list[dict]:
         for detail, score in scored
         if score >= settings.evidence_grounding_threshold
     ]
+    # Citation-only agent responses use flattened details rather than chunks.
+    # Apply the same conservative same-source precision rule so both answer
+    # paths expose consistent, claim-supporting citations.
+    if query:
+        from backend.services.query_intent import classify_query_intent
+
+        if classify_query_intent(query).domain == "policy":
+            adapted_pairs = []
+            for original_detail in kept:
+                # Keep this independent of RetrievalChunk constructors while
+                # sharing the same strict-subset policy as the chunk path.
+                adapted_pairs.append((
+                    type("EvidenceView", (), {
+                        "metadata": original_detail.get("metadata", {}),
+                        "text": original_detail.get("chunk_text", ""),
+                        "filename": original_detail.get("source_file") or original_detail.get("filename", ""),
+                    })(),
+                    original_detail,
+                ))
+            kept_pairs = _prune_redundant_same_source_support(adapted_pairs, answer)
+            kept = [detail for _, detail in kept_pairs]
     if not kept:
         best = max(scored, key=lambda item: item[1], default=None)
         if best is not None and best[1] > 0:

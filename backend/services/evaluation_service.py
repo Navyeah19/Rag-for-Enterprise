@@ -290,8 +290,11 @@ def capture_live_evaluation_artifacts(
         query=query,
         answer=answer if answer is not None else normalized["answer"],
         retrieved_contexts=raw_contexts,
-        retrieval_context_text=response.get("retrieval_context_text")
-        or (response.get("context") if isinstance(response.get("context"), str) else None),
+        retrieval_context_text=(
+            response["retrieval_context_text"]
+            if response.get("retrieval_context_text") is not None
+            else (response.get("context") if isinstance(response.get("context"), str) else None)
+        ),
         source_metadata=list(source_metadata or []),
         citations=_as_citation_list(citations),
         retrieval_latency_ms=float(retrieval_ms) if retrieval_ms is not None else None,
@@ -427,12 +430,26 @@ class EvaluationService:
                 logger.warning("evaluation_run_manifest_unreadable", extra={"path": str(path)})
         return sorted(manifests, key=lambda item: item.get("updated_at") or item.get("started_at") or "", reverse=True)
 
-    def list_benchmark_records(self) -> list[BenchmarkEvaluationRecord]:
+    def list_benchmark_records(self, run_id: str | None = None, deduplicate: bool = True) -> list[BenchmarkEvaluationRecord]:
         records: list[BenchmarkEvaluationRecord] = []
         if not self.benchmark_dir.exists():
             return records
         for path in sorted(self.benchmark_dir.glob("*.json")):
-            records.append(BenchmarkEvaluationRecord.model_validate_json(path.read_text(encoding="utf-8")))
+            try:
+                rec = BenchmarkEvaluationRecord.model_validate_json(path.read_text(encoding="utf-8"))
+                if run_id is None or rec.benchmark_run_id == run_id:
+                    records.append(rec)
+            except Exception:
+                pass
+
+        if deduplicate and run_id is not None:
+            by_qid: dict[str, BenchmarkEvaluationRecord] = {}
+            def _rank(r: BenchmarkEvaluationRecord):
+                return (1 if r.status == "completed" else 0, r.completed_at or r.started_at or r.timestamp or "")
+            for r in sorted(records, key=_rank):
+                by_qid[r.question_id] = r
+            records = list(by_qid.values())
+
         return sorted(records, key=lambda r: r.started_at or r.timestamp, reverse=True)
 
     def list_live_records(self) -> list[LiveEvaluationRecord]:
@@ -512,7 +529,7 @@ class EvaluationService:
         question_ids: Sequence[str] | None = None,
         persist: bool = True,
     ) -> list[BenchmarkEvaluationRecord]:
-        items = [item for item in self.load_benchmark_questions() if has_usable_ground_truth(item.ground_truth)]
+        items = list(self.load_benchmark_questions())
         if question_ids is not None:
             wanted = set(question_ids)
             items = [item for item in items if item.id in wanted]
@@ -818,9 +835,26 @@ class EvaluationService:
                 )
             return failed
 
-    def aggregate_benchmark(self) -> dict[str, Any]:
-        """Aggregate persisted benchmark records. N/A scores are excluded from averages."""
-        return aggregate_metric_results(self.list_benchmark_records())
+    def aggregate_benchmark(self, run_id: str | None = None) -> dict[str, Any]:
+        """Aggregate one benchmark run's persisted records. N/A scores are excluded from averages.
+
+        Averaging over every persisted record mixes runs: a question evaluated
+        both before and after a pipeline change would contribute its old and its
+        new score to the same number. Without an explicit ``run_id`` this reads
+        the newest completed run from the run manifests and falls back to the
+        newest manifest of any status, so the aggregate always describes a
+        single, identifiable run.
+        """
+        if run_id is None:
+            manifests = self.list_run_manifests()
+            for wanted in ("completed", "completed_with_failures"):
+                match = next((m for m in manifests if m.get("status") == wanted), None)
+                if match:
+                    run_id = match.get("run_id")
+                    break
+            else:
+                run_id = manifests[0].get("run_id") if manifests else None
+        return aggregate_metric_results(self.list_benchmark_records(run_id=run_id))
 
     def aggregate_live(self) -> dict[str, Any]:
         return aggregate_metric_results(self.list_live_records())

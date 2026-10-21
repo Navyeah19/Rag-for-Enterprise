@@ -19,6 +19,7 @@ from pathlib import Path
 from langchain_core.documents import Document
 
 from backend.services.code_loader import CODE_EXTENSIONS, load_code_files
+from backend.services.code_loader import is_code_path
 from backend.services.image_loader import IMAGE_EXTENSIONS, load_image
 from backend.services.markdown_loader import MARKDOWN_EXTENSIONS, load_markdown
 from backend.services.ppt_loader import PPTX_EXTENSIONS, load_pptx
@@ -49,6 +50,7 @@ SUPPORTED_EXTENSIONS = (
     | TEXT_EXTENSIONS
     | CODE_EXTENSIONS
     | IMAGE_EXTENSIONS
+    | {".zip"}
 )
 
 
@@ -75,6 +77,8 @@ def detect_source_type(ext: str) -> str:
         return "text"
     if ext in CODE_EXTENSIONS:
         return "code"
+    if ext == ".zip":
+        return "archive"
     return "unknown"
 
 
@@ -92,7 +96,7 @@ def is_supported(file: str | Path) -> bool:
     name = path.name
     if name.startswith("~$"):
         return False
-    return _extension(path) in SUPPORTED_EXTENSIONS
+    return _extension(path) in SUPPORTED_EXTENSIONS or is_code_path(path)
 
 
 def format_summary(ext: str) -> dict:
@@ -130,6 +134,11 @@ def _normalize_metadata(
     filename = str(normalized.get("filename") or metadata.get("source") or "Unknown")
     ext = Path(filename).suffix.lower()
     source_type = normalized.get("source_type") or detect_source_type(ext)
+    # Loaders that do not name their file (TextLoader, CSV, ...) leave the source
+    # path as the only identity, and that path would surface verbatim in every
+    # citation. Chunk identity is always the file name; the path stays available
+    # as ``source``/``path`` for internal use.
+    normalized.setdefault("filename", Path(filename).name)
     normalized.setdefault("source_file", str(normalized.get("source") or filename))
     normalized.setdefault("source_type", source_type)
     normalized.setdefault("file_extension", ext)
@@ -242,7 +251,7 @@ def _pdf_embedded_image_documents(file: Path, page_evidence: dict) -> list[Docum
         finally:
             doc.close()
     except Exception as exc:  # pragma: no cover
-        logger.warning("pdf_embedded_ocr_failed", extra={"filename": file.name, "error": str(exc)})
+        logger.warning("pdf_embedded_ocr_failed", extra={"file_name": file.name, "error": str(exc)})
     return docs
 
 
@@ -279,14 +288,18 @@ def _docx_embedded_image_documents(file: Path) -> list[Document]:
             if document is not None:
                 docs.append(document)
     except Exception as exc:  # pragma: no cover
-        logger.warning("docx_embedded_ocr_failed", extra={"filename": file.name, "error": str(exc)})
+        logger.warning("docx_embedded_ocr_failed", extra={"file_name": file.name, "error": str(exc)})
     return docs
 
 
 # ── Dispatch ────────────────────────────────────────────────────────────────
 
 
-def _load_documents(file: Path, base_dir: Path | None = None) -> list[Document]:
+def _load_documents(
+    file: Path,
+    base_dir: Path | None = None,
+    workspace: str = "enterprise",
+) -> list[Document]:
     """Route a single file to its format-specific loader."""
     suffix = file.suffix.lower()
 
@@ -345,9 +358,15 @@ def _load_documents(file: Path, base_dir: Path | None = None) -> list[Document]:
     if suffix in IMAGE_EXTENSIONS:
         return load_image(file)
 
-    if suffix in CODE_EXTENSIONS:
-        docs = load_code_files([file], base_dir or file.parent)
-        return [_merge_metadata(doc, {"file_extension": suffix}) for doc in docs]
+    if suffix == ".zip":
+        from backend.services.zip_loader import load_zip_archive
+
+        return load_zip_archive(file, workspace=workspace)
+
+    if suffix in CODE_EXTENSIONS or is_code_path(file):
+        from backend.services.code_loader import load_code_file
+        doc = load_code_file(file, base_dir or file.parent)
+        return [_merge_metadata(doc, {"file_extension": suffix or file.name})]
 
     raise ValueError(f"Unsupported file type '{suffix}'.")
 
@@ -364,7 +383,7 @@ def load_file(
 
     file = Path(file)
     raise_if_evaluation_artifact(file)
-    documents = _load_documents(file, base_dir)
+    documents = _load_documents(file, base_dir, workspace)
     return [
         _merge_metadata(
             doc,

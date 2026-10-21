@@ -1,0 +1,36 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "Create simplified Live Evaluation section in Admin Evaluation tab",
+  "status": "pending",
+  "steps": [
+    "Modify EvaluationTab component in frontend/src/pages/Admin.jsx to create a clean Live Evaluation area",
+    "Remove all existing UI sections except for Live Evaluation mockup placeholder",
+    "Create Live Evaluation UI with: 1) Question input field, 2) Evaluate button, 3) Answer display area, 4) Metrics display (Faithfulness, Answer Relevancy, Context Precision, Context Recall=N/A, Citation Correctness=N/A, Response Latency), 5) Sources display",
+    "Implement backend API endpoint /admin/evaluation/live for live evaluation requests (if not exists)",
+    "Connect frontend to live evaluation API: on Evaluate button click, send question to backend, get RAG response with metrics",
+    "Display actual API results (not hardcoded): answer, metrics, sources, latency",
+    "Implement proper metric logic: Context Recall = N/A without reference answer, Citation Correctness = N/A without reference/source info",
+    "Remove all other UI elements: test questions table, category performance, overview stats, benchmark run selector, etc.",
+    "Keep only minimal refresh button for the Live Evaluation section"
+  ],
+  "acceptance_criteria": [
+    "Evaluation page shows ONLY Live Evaluation section (no other sections visible)",
+    "Live Evaluation UI matches the mockup in requirements: question input, evaluate button, answer area, metrics display, sources",
+    "All metrics use actual API results (no hardcoded values)",
+    "Context Recall shows N/A when no ground truth is provided",
+    "Citation Correctness shows N/A when insufficient source information exists",
+    "Response Latency shows actual measured latency",
+    "Frontend build succeeds (npm run build)",
+    "Existing tests pass (npm run test)"
+  ],
+  "verification": [
+    "Run frontend build: cd frontend && npm run build",
+    "Run frontend tests: cd frontend && npm run test",
+    "Manual test: Start frontend, navigate to Admin > Evaluation, verify only Live Evaluation section is visible",
+    "Manual test: Enter a question, click Evaluate, verify real metrics appear (not hardcoded)",
+    "Manual test: Verify N/A appears for Context Recall and Citation Correctness when appropriate"
+  ],
+  "blocked_reason": null,
+  "findings": ""
+}
