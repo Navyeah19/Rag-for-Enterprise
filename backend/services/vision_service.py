@@ -197,7 +197,7 @@ def analyze_visual(
     try:
         text = _analyze_with_provider(image_data, prompt or VISION_PROMPT)
     except VisionError as exc:
-        logger.error("vision_analysis_failed", extra={"filename": filename, "error": str(exc)})
+        logger.error("vision_analysis_failed", extra={"file_name": filename, "error": str(exc)})
         return {
             "status": "error",
             "text": "",

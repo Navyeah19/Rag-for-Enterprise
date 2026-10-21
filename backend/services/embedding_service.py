@@ -11,8 +11,10 @@ benefits uniformly.
 
 import logging
 import time
+from contextvars import ContextVar
 
 from backend.config import settings
+from backend.services.evaluation_timing import add_timing_count
 from backend.services.providers.base import EmbeddingProvider
 from backend.services.providers.gemini import GeminiEmbeddingProvider
 from backend.services.providers.ollama import OllamaEmbeddingProvider
@@ -37,6 +39,19 @@ _PROVIDER_LOCK = RLock()
 _EMBEDDING_CACHE: dict[tuple[str, str], list[float]] = {}
 _CACHE_LOCK = RLock()
 _MAX_CACHE_SIZE = 4096
+
+_EMBEDDING_CALL_COUNT: ContextVar[int] = ContextVar("embedding_call_count", default=0)
+
+
+def increment_embedding_call(delta: int = 1) -> None:
+    """Increment the per-request embedding API call counter."""
+    current = _EMBEDDING_CALL_COUNT.get()
+    _EMBEDDING_CALL_COUNT.set(current + delta)
+
+
+def get_embedding_call_count() -> int:
+    """Return the current per-request embedding API call count."""
+    return _EMBEDDING_CALL_COUNT.get()
 
 
 def clear_embedding_cache() -> None:
@@ -69,7 +84,10 @@ def _embed_batch(provider: EmbeddingProvider, texts: list[str]) -> list[list[flo
 
     for attempt in range(1, attempts + 1):
         try:
-            return provider.embed_texts(texts)
+            result = provider.embed_texts(texts)
+            add_timing_count("embedding_calls", 1)
+            increment_embedding_call(1)
+            return result
         except Exception as exc:
             logger.warning(
                 "embedding_batch_failed",

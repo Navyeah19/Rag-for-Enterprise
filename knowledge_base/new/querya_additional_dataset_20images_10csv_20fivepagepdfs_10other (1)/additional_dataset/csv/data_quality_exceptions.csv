@@ -1,0 +1,16 @@
+exception_id,source,rule,severity,status,owner
+DQ-001,Employee Directory,Duplicate key,Medium,Investigating,HR
+DQ-002,Allocation Register,Invalid date,High,Closed,PMO
+DQ-003,CSV Import,Missing ID,Low,Open,Data Ops
+DQ-004,Employee Directory,Duplicate key,Medium,Investigating,HR
+DQ-005,Allocation Register,Invalid date,High,Closed,PMO
+DQ-006,CSV Import,Missing ID,Low,Open,Data Ops
+DQ-007,Employee Directory,Duplicate key,Medium,Investigating,HR
+DQ-008,Allocation Register,Invalid date,High,Closed,PMO
+DQ-009,CSV Import,Missing ID,Low,Open,Data Ops
+DQ-010,Employee Directory,Duplicate key,Medium,Investigating,HR
+DQ-011,Allocation Register,Invalid date,High,Closed,PMO
+DQ-012,CSV Import,Missing ID,Low,Open,Data Ops
+DQ-013,Employee Directory,Duplicate key,Medium,Investigating,HR
+DQ-014,Allocation Register,Invalid date,High,Closed,PMO
+DQ-015,CSV Import,Missing ID,Low,Open,Data Ops

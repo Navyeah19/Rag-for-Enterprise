@@ -1,9 +1,68 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import EvaluationTab from '../../components/EvaluationTab';
 import Admin from '../Admin';
-import * as api from '../../services/api';
+import { MemoryRouter } from 'react-router-dom';
+
+const { mockBenchmarkMetrics, mockLiveResults } = vi.hoisted(() => {
+  const metrics = {
+    benchmark: {
+      metrics: [
+        { metric_name: 'faithfulness', average_score: 0.959, computed_count: 278, not_applicable_count: 12 },
+        { metric_name: 'answer_relevancy', average_score: 0.685, computed_count: 290, not_applicable_count: 0 },
+        { metric_name: 'context_precision', average_score: 0.810, computed_count: 290, not_applicable_count: 0 },
+        { metric_name: 'context_recall', average_score: 0.838, computed_count: 289, not_applicable_count: 1 },
+        { metric_name: 'citation_correctness', average_score: 0.869, computed_count: 275, not_applicable_count: 15 },
+        { metric_name: 'response_latency', average_score: 14802, computed_count: 290, not_applicable_count: 0 },
+      ],
+    },
+    live: {
+      metrics: [
+        { metric_name: 'faithfulness', average_score: 0.95, computed_count: 5, not_applicable_count: 0 },
+        { metric_name: 'answer_relevancy', average_score: 0.90, computed_count: 5, not_applicable_count: 0 },
+        { metric_name: 'context_precision', average_score: 0.85, computed_count: 5, not_applicable_count: 0 },
+        { metric_name: 'context_recall', average_score: null, computed_count: 0, not_applicable_count: 5 },
+        { metric_name: 'citation_correctness', average_score: 1.0, computed_count: 4, not_applicable_count: 1 },
+        { metric_name: 'response_latency', average_score: 1200, computed_count: 5, not_applicable_count: 0 },
+      ],
+    },
+  };
+
+  const live = [
+    {
+      record_id: 'live_001',
+      query: 'What is the leave policy?',
+      answer: 'Employees get 20 days annual leave.',
+      status: 'completed',
+      latency_ms: 1200,
+      response_latency_ms: 1200,
+      cache_status: 'miss',
+      metrics: [
+        { metric_name: 'faithfulness', score: 0.95, status: 'computed' },
+        { metric_name: 'answer_relevancy', score: 0.90, status: 'computed' },
+        { metric_name: 'citation_correctness', score: 1.0, status: 'computed' },
+        { metric_name: 'context_precision', score: 0.85, status: 'computed' },
+        { metric_name: 'context_recall', score: null, status: 'not_applicable', explanation: 'No ground truth' },
+        { metric_name: 'response_latency', score: 1200, status: 'computed' },
+      ],
+    },
+  ];
+
+  return { mockBenchmarkMetrics: metrics, mockLiveResults: live };
+});
+
+vi.mock('framer-motion', () => ({
+  motion: {
+    div: ({ children, className, ...props }) => <div className={className} {...props}>{children}</div>,
+    button: ({ children, className, ...props }) => <button className={className} {...props}>{children}</button>,
+    span: ({ children, className, ...props }) => <span className={className} {...props}>{children}</span>,
+  },
+  AnimatePresence: ({ children }) => <>{children}</>,
+  useReducedMotion: () => false,
+  useMotionValue: () => ({ get: () => 0, set: () => {} }),
+  useTransform: () => ({ get: () => 0 }),
+  animate: () => ({ stop: () => {} }),
+}));
 
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
@@ -21,146 +80,50 @@ vi.mock('../../services/api', () => ({
     total_questions: 290,
     verified: 289,
     not_answerable: 1,
-    evaluated: 25,
-    pending: 264,
-    categories: { 'Employee Directory': { total: 10, verified: 10, evaluated: 3 } },
-  }),
-  adminEvaluationMetrics: vi.fn().mockResolvedValue({
-    benchmark: {
-      metrics: [
-        { metric_name: 'faithfulness', average_score: 0.92, computed_count: 22, not_applicable_count: 3 },
-        { metric_name: 'answer_relevancy', average_score: 0.36, computed_count: 25, not_applicable_count: 0 },
-        { metric_name: 'context_precision', average_score: 0.81, computed_count: 25, not_applicable_count: 0 },
-        { metric_name: 'context_recall', average_score: 0.75, computed_count: 25, not_applicable_count: 0 },
-        { metric_name: 'citation_correctness', average_score: 0.70, computed_count: 20, not_applicable_count: 5 },
-        { metric_name: 'response_latency', average_score: 37580, computed_count: 25, not_applicable_count: 0 },
-      ],
-    },
-    live: null,
-    category_metrics: {
-      'Employee Directory': {
-        total: 3,
-        evaluated: 3,
-        metrics: {
-          faithfulness: { scores: [0.9], count: 1, average: 0.9 },
-          answer_relevancy: { scores: [0.8], count: 1, average: 0.8 },
-          context_precision: { scores: [1.0], count: 1, average: 1.0 },
-          context_recall: { scores: [1.0], count: 1, average: 1.0 },
-          citation_correctness: { scores: [1.0], count: 1, average: 1.0 },
-          response_latency: { scores: [1200], count: 1, average: 1200 },
-        },
-      },
+    evaluated: 290,
+    pending: 0,
+    completed: 290,
+    failed: 0,
+    latest_run: {
+      run_id: 'benchmark_e80bc1131e81',
+      status: 'completed',
+      total: 290,
+      completed: 290,
+      failed: 0,
     },
   }),
+  adminEvaluationMetrics: vi.fn().mockResolvedValue(mockBenchmarkMetrics),
   adminBenchmarkRuns: vi.fn().mockResolvedValue({
     runs: [
       {
-        run_id: 'smoke10_concurrency2_20261004',
-        status: 'interrupted',
-        total: 10,
-        completed: 7,
-        failed: 0,
-        timeout: 0,
-      },
-      {
-        run_id: 'smoke25_corrected_20261004',
+        run_id: 'benchmark_e80bc1131e81',
         status: 'completed',
-        total: 25,
-        completed: 25,
+        total: 290,
+        completed: 290,
         failed: 0,
-        timeout: 0,
       },
     ],
   }),
   adminBenchmarkStatus: vi.fn().mockResolvedValue({
-    run_id: 'smoke25_corrected_20261004',
+    run_id: 'benchmark_e80bc1131e81',
     status: 'completed',
-    total: 25,
-    completed: 25,
+    total: 290,
+    completed: 290,
     failed: 0,
-    timeout: 0,
-    wall_time_seconds: 420.2,
-    performance: { questions_per_minute: 3.57 },
-    effective_concurrency: 4,
-    questions: {
-      Q001: {
-        status: 'completed',
-        record_id: 'bench_001',
-      },
-    },
-  }),
-  adminBenchmarkResult: vi.fn().mockResolvedValue({
-    record_id: 'bench_001',
-    benchmark_run_id: 'smoke25_corrected_20261004',
-    question_id: 'Q001',
-    category: 'Employee Directory',
-    question: 'Who is employee EMP001?',
-    answer: 'EMP001 is Aarav Sharma.',
-    ground_truth: 'EMP001 is Aarav Sharma, VP – AI & Research.',
-    expected_sources: ['Employee_Directory.xlsx'],
-    citations: ['Employee_Directory.xlsx'],
-    contexts: ['Context snippet for Aarav Sharma'],
-    latency_ms: 7478,
-    status: 'completed',
-    cache_status: 'bypassed',
-    metrics: [
-      { metric_name: 'faithfulness', score: 0.92, status: 'computed' },
-      { metric_name: 'answer_relevancy', score: 0.85, status: 'computed' },
-      { metric_name: 'context_precision', score: 1.0, status: 'computed' },
-      { metric_name: 'context_recall', score: 0.75, status: 'computed' },
-      { metric_name: 'citation_correctness', score: 0.70, status: 'computed' },
-      { metric_name: 'response_latency', score: 7478, status: 'computed' },
-    ],
   }),
   adminEvaluationResults: vi.fn().mockResolvedValue({
     benchmark_results: [],
     benchmark_total: 0,
-    live_results: [
-      {
-        record_id: 'live_001',
-        query: 'What is the leave policy?',
-        answer: 'Employees get 20 days annual leave.',
-        status: 'completed',
-        latency_ms: 1200,
-        response_latency_ms: 1200,
-        cache_status: 'miss',
-        metrics: [
-          { metric_name: 'faithfulness', score: 0.95, status: 'computed' },
-          { metric_name: 'answer_relevancy', score: 0.90, status: 'computed' },
-          { metric_name: 'citation_correctness', score: 1.0, status: 'computed' },
-          { metric_name: 'context_precision', score: 0.85, status: 'computed' },
-          { metric_name: 'context_recall', score: null, status: 'not_applicable', explanation: 'No ground truth' },
-          { metric_name: 'response_latency', score: 1200, status: 'computed' },
-        ],
-      },
-    ],
-    live_total: 1,
+    selected_run_id: 'benchmark_e80bc1131e81',
+    live_results: mockLiveResults,
+    live_total: mockLiveResults.length,
   }),
   adminStartBenchmark: vi.fn().mockResolvedValue({ run_id: 'benchmark_new_123', status: 'started' }),
-  getEvaluationDataset: vi.fn().mockResolvedValue({
-    metadata: { total_questions: 290 },
-    questions: [
-      {
-        id: 'Q001',
-        category: 'Employee Directory',
-        question: 'Who is employee EMP001?',
-        ground_truth: 'EMP001 is Aarav Sharma, VP – AI & Research in AI Engineering.',
-        expected_sources: ['Employee_Directory.xlsx'],
-        difficulty: 'easy',
-        is_unanswerable: false,
-        ground_truth_status: 'verified',
-      },
-      {
-        id: 'Q002',
-        category: 'Employee Directory',
-        question: 'What is the official email of EMP001?',
-        ground_truth: 'aarav.sharma@querya.ai',
-        expected_sources: ['Employee_Directory.xlsx'],
-        difficulty: 'easy',
-        is_unanswerable: false,
-        ground_truth_status: 'verified',
-      },
-    ],
+  sendWorkspaceMessage: vi.fn().mockResolvedValue({
+    message_id: 'msg_1',
+    content: 'Employees get 20 days annual leave.',
+    citations: ['Leave_Policy.pdf'],
+    sources: ['Leave_Policy.pdf'],
   }),
   listUsers: vi.fn().mockResolvedValue([]),
   createUser: vi.fn(),
@@ -180,57 +143,122 @@ vi.mock('../../services/api', () => ({
   runConnector: vi.fn(),
 }));
 
-describe('Admin EvaluationTab Full Verification', () => {
+describe('Evaluation Tab — Simplified Two-Section Architecture', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('navigates to Evaluation tab and renders all sections without infinite spinner', async () => {
-    const user = userEvent.setup();
+  it('renders page shell immediately and displays exactly TWO main sections: Benchmark Evaluation and Live Evaluation', async () => {
+    render(<EvaluationTab />);
 
+    // Page shell header renders immediately without full-page spinner
+    expect(screen.getByRole('heading', { name: /evaluation dashboard/i })).toBeInTheDocument();
+
+    // SECTION 1: BENCHMARK EVALUATION
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /^benchmark evaluation$/i })).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('290').length).toBeGreaterThanOrEqual(1);
+
+    // SECTION 2: LIVE EVALUATION
+    expect(screen.getByRole('heading', { name: /^live evaluation$/i })).toBeInTheDocument();
+
+    // Ensure removed legacy and question table sections do NOT exist
+    expect(screen.queryByRole('heading', { name: /Benchmark Question Records/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Evaluation Overview/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Test Questions/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Benchmark Score Comparison/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Category Performance/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Target Met/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Above Target/i)).not.toBeInTheDocument();
+  });
+
+  it('renders all six separate aggregate benchmark metric cards with evaluated counts and real scores', async () => {
+    render(<EvaluationTab />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /^benchmark evaluation$/i })).toBeInTheDocument();
+    });
+
+    // Verify 6 distinct cards exist
+    expect(screen.getAllByText('Faithfulness').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Answer Relevancy').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Context Precision').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Context Recall').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Citation Correctness').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Response Latency').length).toBeGreaterThanOrEqual(1);
+
+    // Verify metric descriptions
+    expect(screen.getByText(/Measures factual consistency of the answer/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measures how pertinent the generated answer is/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measures the proportion of relevant chunks/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measures coverage of verified ground truth/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measures factual alignment of citations/i)).toBeInTheDocument();
+    expect(screen.getByText(/Measures end-to-end RAG response execution duration/i)).toBeInTheDocument();
+
+    // Verify real benchmark calculated scores & evaluated counts
+    expect(screen.getByText('95.9%')).toBeInTheDocument();
+    expect(screen.getByText('278 / 290 evaluated')).toBeInTheDocument();
+    expect(screen.getByText('68.5%')).toBeInTheDocument();
+    expect(screen.getByText('81.0%')).toBeInTheDocument();
+    expect(screen.getByText('83.8%')).toBeInTheDocument();
+    expect(screen.getByText('289 / 290 evaluated')).toBeInTheDocument();
+    expect(screen.getByText('86.9%')).toBeInTheDocument();
+    expect(screen.getByText('275 / 290 evaluated')).toBeInTheDocument();
+    expect(screen.getByText('14.80 s')).toBeInTheDocument();
+  });
+
+  it('does NOT render a benchmark run dropdown or question records table', async () => {
+    render(<EvaluationTab />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /^benchmark evaluation$/i })).toBeInTheDocument();
+    });
+
+    // No run dropdown
+    expect(screen.queryByText(/Benchmark Run:/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+
+    // No search or filters for questions
+    expect(screen.queryByPlaceholderText(/Search questions or ID/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All Categories/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All Difficulties/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/All Evaluation Statuses/i)).not.toBeInTheDocument();
+  });
+
+  it('renders live evaluation section with test box and N/A for context recall without ground truth', async () => {
+    render(<EvaluationTab />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /^live evaluation$/i })).toBeInTheDocument();
+    });
+
+    // Verify input box for live query testing
+    expect(screen.getByPlaceholderText(/Enter a query to run through RAG and evaluate live/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /evaluate query/i })).toBeInTheDocument();
+
+    // Verify live record list
+    expect(screen.getByText(/What is the leave policy\?/i)).toBeInTheDocument();
+    expect(screen.getByText(/Employees get 20 days annual leave\./i)).toBeInTheDocument();
+
+    // In live evaluation, Context Recall has Reference N/A (without ground truth)
+    expect(screen.getByText('Reference N/A')).toBeInTheDocument();
+    expect(screen.getByText(/Reference answer N\/A \(unsupervised live user queries have no predefined ground truth\)\./i)).toBeInTheDocument();
+  });
+
+  it('switches to Evaluation tab inside Admin page seamlessly', async () => {
     render(
       <MemoryRouter>
         <Admin />
       </MemoryRouter>
     );
 
-    // Click on Evaluation tab
     const evalTabButton = screen.getByRole('button', { name: /evaluation/i });
-    await user.click(evalTabButton);
+    fireEvent.click(evalTabButton);
 
-    // 1. Verify SECTION A — Overview is visible with real counts
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Evaluation Overview/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /^benchmark evaluation$/i })).toBeInTheDocument();
     });
-    expect(screen.getByText('Total Questions')).toBeInTheDocument();
-    expect(screen.getByText('With Ground Truth')).toBeInTheDocument();
-    expect(screen.getAllByText('Not Answerable').length).toBeGreaterThan(0);
-
-    // 2. Verify SECTION B — Test Questions section is visible
-    expect(screen.getByRole('heading', { name: /Test Questions/i })).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Search questions or ID/i)).toBeInTheDocument();
-    expect(screen.getAllByText('Who is employee EMP001?').length).toBeGreaterThanOrEqual(1);
-
-    // 3. Verify SECTION C — Benchmark Evaluation section is visible and selects completed run
-    expect(screen.getByRole('heading', { name: /Benchmark Evaluation/i })).toBeInTheDocument();
-    // Verify completed run was selected over interrupted run
-    expect(screen.getAllByText(/smoke25_corrected_20261004/i).length).toBeGreaterThan(0);
-
-    // 4. Verify SECTION D — Benchmark Score Comparison is visible
-    expect(screen.getByText(/Benchmark Score Comparison/i)).toBeInTheDocument();
-
-    // 5. Verify SECTION E — Benchmark Question Results is visible
-    expect(screen.getByText(/Benchmark Question Results/i)).toBeInTheDocument();
-
-    // 6. Verify SECTION F — Category Performance is visible
-    expect(screen.getByText(/Category Performance/i)).toBeInTheDocument();
-
-    // 7. Verify SECTION G & H — Live Query Evaluation is visible
-    expect(screen.getByRole('heading', { name: /Live Query Evaluation/i })).toBeInTheDocument();
-    expect(screen.getAllByText(/What is the leave policy\?/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Employees get 20 days annual leave\./i)).toBeInTheDocument();
-
-    // 8. Verify SECTION I — N/A is displayed for context recall without ground truth
-    expect(screen.getByText(/Reference answer N\/A/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^live evaluation$/i })).toBeInTheDocument();
   });
 });

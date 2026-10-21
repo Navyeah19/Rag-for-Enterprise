@@ -23,6 +23,14 @@ _VISUAL_HINTS = (
     r"\bfloor\s+map\b",
     r"\bmap\b",
     r"\bdiagram\b",
+    # These terms commonly refer to a visual artifact even when the user does
+    # not explicitly say "image" or "diagram".
+    r"\barchitecture\b",
+    r"\bdashboards?\b",
+    r"\billustrated\b",
+    r"\bpipeline\b",
+    r"\bvisual(?:ly)?\b",
+    r"\b(?:png|jpeg|jpg|webp)\b",
     r"\bchart\b",
     r"\bgraphs?\b",
     r"\bscreenshot\b",
@@ -55,10 +63,6 @@ _VISUAL_HINTS = (
 
 # Signals that the question also needs people/entities/text data.
 _TEXT_HINTS = (
-    r"\bwho\b",
-    r"\bwhom\b",
-    r"\bwhich\b",
-    r"\bwhat\b",
     r"\bhow many\b",
     r"\bcount\b",
     r"\bemployees?\b",
@@ -69,14 +73,25 @@ _TEXT_HINTS = (
     r"\bnames?\b",
     r"\bemail\b",
     r"\bpolicy\b",
-    r"\bproject(?:s)?\b",
     r"\breport\b",
-    r"\bdata\b",
     r"\bworked?\b",
     r"\bmanaged?\b",
     r"\bresponsible\b",
     r"\bassigned\b",
     r"\bproject allocation\b",
+    # A question about written or code sources can use a spatial idiom ("where is
+    # the login endpoint") without asking about a picture. Naming the text it
+    # wants keeps the route off the image-only path, which discards every
+    # non-image chunk it retrieves.
+    r"\bfiles?\b",
+    r"\bfilenames?\b",
+    r"\b(?:code|script|scripts|module|modules|function|functions|"
+    r"class|classes|endpoint|endpoints|api|apis|repository|readme)\b",
+    # "Data Sources" is a common heading inside architecture diagrams, not a
+    # request for text retrieval. Treat source as a text-route signal only when
+    # the question identifies written/source material explicitly.
+    r"\b(?:text\s+sources?|source\s+(?:files?|documents?))\b",
+    r"\b(?:doc|docs|document|documents|paragraph|sentence|wording|text)\b",
 )
 
 _VISUAL_RE = re.compile("|".join(_VISUAL_HINTS), re.IGNORECASE)

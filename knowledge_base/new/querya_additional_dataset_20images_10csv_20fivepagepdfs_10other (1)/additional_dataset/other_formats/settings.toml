@@ -1,0 +1,4 @@
+[dataset]
+synthetic = true
+pdf_pages_each = 5
+exclude_existing_sources = true

@@ -1,0 +1,13 @@
+request_id,category,estimated_cost_inr,approval_status,requesting_team,request_date
+PRQ-001,Software,6250,Approved,Engineering,2026-10-02
+PRQ-002,Cloud,7500,Rejected,Finance,2026-10-03
+PRQ-003,Support,8750,Pending,IT Operations,2026-10-04
+PRQ-004,Hardware,10000,Approved,Engineering,2026-10-05
+PRQ-005,Software,11250,Rejected,Finance,2026-10-06
+PRQ-006,Cloud,12500,Pending,IT Operations,2026-10-07
+PRQ-007,Support,13750,Approved,Engineering,2026-10-08
+PRQ-008,Hardware,15000,Rejected,Finance,2026-10-09
+PRQ-009,Software,16250,Pending,IT Operations,2026-10-10
+PRQ-010,Cloud,17500,Approved,Engineering,2026-10-11
+PRQ-011,Support,18750,Rejected,Finance,2026-10-12
+PRQ-012,Hardware,20000,Pending,IT Operations,2026-10-13

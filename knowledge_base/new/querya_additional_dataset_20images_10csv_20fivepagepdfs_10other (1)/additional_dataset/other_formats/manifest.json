@@ -1,0 +1,9 @@
+{
+  "synthetic": true,
+  "images": 20,
+  "csv": 10,
+  "pdfs": 20,
+  "other_formats": 10,
+  "pdf_pages_each": 5,
+  "excludes_existing_sources": true
+}

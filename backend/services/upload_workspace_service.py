@@ -6,8 +6,12 @@ collection (``upload-{conversation_id}``). Uploaded files are therefore fully
 isolated: the enterprise workspace never searches them and the upload workspace
 never searches the enterprise index.
 
-Supported file types: PDF, DOCX, TXT, CSV, XLSX. Uploads are indexed
-automatically, deduplicated by content hash, and can be removed or re-indexed.
+Supported types come from the shared ingestion dispatcher: documents, tables,
+presentations, images, source code, configuration files and ZIP archives.
+Uploads are indexed automatically, deduplicated by content hash, and can be
+removed or re-indexed. Every chunk carries the conversation, upload and project
+identity it belongs to, so replacing or deleting one upload cannot leave its
+text retrievable and cannot touch another upload or the enterprise index.
 No file names are hardcoded anywhere.
 """
 
@@ -19,7 +23,6 @@ from pathlib import Path
 from typing import Any
 
 from langchain_core.documents import Document
-from langchain_community.document_loaders import Docx2txtLoader, TextLoader
 
 from backend.config import settings
 from backend.services.chunking import chunk_documents
@@ -27,18 +30,19 @@ from backend.services.embedding_service import generate_embeddings
 from backend.services.evidence_filter import filter_by_grounding, filter_by_relevance
 from backend.services.evaluation_timing import capture_stage_timings, timing_span
 from backend.services.hybrid_search import hybrid_search_service
-from backend.services.pdf_loader import extract_pdf_pages
 from backend.services.pinecone_service import delete_by_filter, upload_chunks
 from backend.services.storage_service import file_content_hash, storage
-from backend.services.structured_loader import load_structured_table
 from backend.services.chat_service import generate_workspace_answer
+from backend.services.code_loader import is_secret_or_excluded_file
+from backend.services.ingestion_service import SUPPORTED_EXTENSIONS, is_supported, load_file
+from backend.services.zip_loader import extract_zip_archive, project_identity
 
 logger = logging.getLogger(__name__)
 
 UPLOADS_ROOT = Path("uploads")
 UPLOADS_ROOT.mkdir(parents=True, exist_ok=True)
 
-SUPPORTED_UPLOADS = {".pdf", ".docx", ".txt", ".csv", ".xlsx"}
+SUPPORTED_UPLOADS = SUPPORTED_EXTENSIONS
 
 
 def _conversation_dir(conversation_id: str) -> Path:
@@ -51,46 +55,64 @@ def _collection_id(conversation_id: str) -> str:
     return f"{settings.upload_namespace_prefix}{conversation_id}"
 
 
-def _load_uploaded_pdf(file: Path) -> list[Document]:
-    documents = []
-    for page_evidence in extract_pdf_pages(file):
-        documents.append(
-            Document(
-                page_content=page_evidence.get("text", ""),
-                metadata={
-                    "source": str(file),
-                    "filename": page_evidence.get("filename"),
-                    "path": page_evidence.get("path"),
-                    "page": page_evidence.get("page"),
-                    "page_index": page_evidence.get("page_index"),
-                    "document_title": page_evidence.get("document_title"),
-                    "section": page_evidence.get("section"),
-                    "bbox": page_evidence.get("bbox"),
-                    "page_width": page_evidence.get("page_width"),
-                    "page_height": page_evidence.get("page_height"),
-                    "image_count": page_evidence.get("image_count", 0),
-                },
-            )
-        )
-    return documents
+def _load_uploaded_file(file: Path, content_hash: str | None = None) -> tuple[list[Document], dict | None]:
+    """Load an upload through the shared dispatcher.
+
+    A ZIP additionally returns an ingestion report describing every member that
+    was indexed, skipped, excluded or failed, so nothing vanishes silently.
+    """
+    if file.suffix.lower() == ".zip":
+        result = extract_zip_archive(file, workspace="upload")
+        return result.documents, result.report
+    return load_file(file, base_dir=file.parent, workspace="upload", content_hash=content_hash), None
 
 
-def _load_uploaded_file(file: Path) -> list[Document]:
-    suffix = file.suffix.lower()
-    if suffix == ".pdf":
-        return _load_uploaded_pdf(file)
-    if suffix == ".docx":
-        return Docx2txtLoader(str(file)).load()
-    if suffix == ".txt":
-        return TextLoader(str(file), encoding="utf-8").load()
-    if suffix in {".csv", ".xlsx"}:
-        return load_structured_table(file)
-    return []
+def _file_chunks(file: Path, content_hash: str | None = None) -> tuple[list[dict], dict | None]:
+    documents, report = _load_uploaded_file(file, content_hash)
+    return chunk_documents(documents), report
 
 
-def _file_chunks(file: Path) -> list[dict]:
-    documents = _load_uploaded_file(file)
-    return chunk_documents(documents)
+def _stamp_upload_identity(
+    chunks: list[dict],
+    *,
+    conversation_id: str,
+    upload_id: str,
+    filename: str,
+) -> list[dict]:
+    """Attach ownership to every chunk so scoped retrieval and deletion can see it.
+
+    Vector and keyword deletion in this workspace filter on these fields; without
+    them a replaced or removed upload would stay retrievable, and one project could
+    not be searched without touching another upload or the enterprise index.
+    """
+    project_id, project_name = project_identity(filename)
+    is_archive = Path(filename).suffix.lower() == ".zip"
+    for chunk in chunks:
+        metadata = chunk.setdefault("metadata", {})
+        metadata.update({
+            "conversation_id": conversation_id,
+            "upload_id": upload_id,
+            "upload_filename": filename,
+            "project_id": metadata.get("project_id") or project_id,
+            "project_name": metadata.get("project_name") or project_name,
+            "archive_name": metadata.get("archive_name") or (filename if is_archive else ""),
+        })
+    return chunks
+
+
+def _identity_filters(filename: str, file_path: Any = None) -> list[dict]:
+    """Filters that select every chunk produced by one uploaded file.
+
+    Archive members carry their own ``filename``, so only the stable
+    ``upload_filename`` reaches them. Chunks indexed before that field existed are
+    matched by their own source path, which can never collide with a same-named
+    file inside an archive.
+    """
+    filters = [{"upload_filename": filename}]
+    if Path(filename).suffix.lower() != ".zip":
+        source = str(file_path) if file_path else str(UPLOADS_ROOT / filename)
+        filters.append({"filename": filename, "source_file": source})
+    return filters
 
 
 def _embed_chunks(chunks: list[dict]) -> list[dict]:
@@ -103,10 +125,34 @@ def _embed_chunks(chunks: list[dict]) -> list[dict]:
     return chunks
 
 
-def _index_chunks(conversation_id: str, chunks: list[dict]) -> None:
+def _index_chunks(
+    conversation_id: str,
+    chunks: list[dict],
+    *,
+    upload_id: str = "",
+    filename: str = "",
+    file_path: Any = None,
+) -> None:
+    if filename:
+        _stamp_upload_identity(chunks, conversation_id=conversation_id, upload_id=upload_id, filename=filename)
     collection_id = _collection_id(conversation_id)
     upload_chunks(chunks, namespace=collection_id)
-    hybrid_search_service.index_chunks(collection_id, chunks)
+    if not filename:
+        hybrid_search_service.index_chunks(collection_id, chunks)
+        return
+    # Replace only this upload's lexical entries; every other file stays searchable.
+    hybrid_search_service.merge_chunks(
+        collection_id, chunks, drop_metadata=_identity_filters(filename, file_path)
+    )
+
+
+def _delete_upload_chunks(conversation_id: str, filename: str, upload_id: str, file_path: Any = None) -> None:
+    collection_id = _collection_id(conversation_id)
+    filters = _identity_filters(filename, file_path)
+    delete_by_filter(collection_id, {"upload_id": upload_id})
+    for filter_ in filters:
+        delete_by_filter(collection_id, filter_)
+    hybrid_search_service.merge_chunks(collection_id, [], drop_metadata=filters)
 
 
 def index_conversation_files(conversation_id: str) -> dict:
@@ -114,21 +160,54 @@ def index_conversation_files(conversation_id: str) -> dict:
     files = storage.list_conversation_files(conversation_id)
     active = [f for f in files if f.get("status") == "indexed"]
     all_chunks: list[dict] = []
+    reports: dict[str, dict] = {}
     indexed = 0
     for record in active:
         file_path = Path(record["file_path"])
         if not file_path.exists():
             continue
-        chunks = _embed_chunks(_file_chunks(file_path))
+        chunks, report = _file_chunks(file_path, record.get("content_hash") or None)
+        _stamp_upload_identity(
+            chunks,
+            conversation_id=conversation_id,
+            upload_id=record["id"],
+            filename=record["filename"],
+        )
+        _embed_chunks(chunks)
         all_chunks.extend(chunks)
         indexed += 1
+        if report:
+            reports[record["filename"]] = report
+            storage.merge_file_metadata(record["id"], {"ingestion_report": report})
     collection_id = _collection_id(conversation_id)
     if all_chunks:
         upload_chunks(all_chunks, namespace=collection_id, replace_namespace=True)
     else:
         delete_by_filter(collection_id, {"conversation_id": conversation_id})
     hybrid_search_service.index_chunks(collection_id, all_chunks)
-    return {"conversation_id": conversation_id, "files_indexed": indexed, "chunks_indexed": len(all_chunks)}
+    result = {"conversation_id": conversation_id, "files_indexed": indexed, "chunks_indexed": len(all_chunks)}
+    if reports:
+        result["reports"] = reports
+    return result
+
+
+def _upload_summary(report: dict | None) -> str:
+    if not report:
+        return ""
+    return (
+        f" {report['discovered']} archive members: {report['indexed']} indexed,"
+        f" {report['skipped']} skipped, {report['excluded']} excluded, {report['failed']} failed."
+    )
+
+
+def _discard_rejected_upload(conversation_id: str, record: dict, file_path: Path) -> None:
+    """Remove an archive that failed validation so nothing half-indexed remains."""
+    _delete_upload_chunks(conversation_id, record["filename"], record["id"], file_path)
+    storage.remove_conversation_file(record["id"])
+    try:
+        file_path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
@@ -138,10 +217,13 @@ def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
 
     safe_name = Path(filename).name
     suffix = Path(safe_name).suffix.lower()
-    if suffix not in SUPPORTED_UPLOADS:
+    candidate = Path(safe_name)
+    if is_secret_or_excluded_file(candidate):
+        return {"status": "error", "message": "Credential and secret files cannot be uploaded for indexing."}
+    if not is_supported(candidate):
         return {
             "status": "error",
-            "message": f"Unsupported file type '{suffix}'. Supported: {', '.join(sorted(SUPPORTED_UPLOADS))}",
+            "message": f"Unsupported file type '{suffix or safe_name}'. Upload a supported document, source file, configuration file, or ZIP archive.",
         }
 
     content_hash = file_content_hash(content)
@@ -167,7 +249,7 @@ def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
             except OSError:
                 pass
         storage.remove_conversation_file(prior["id"])
-        delete_by_filter(_collection_id(conversation_id), {"filename": safe_name})
+        _delete_upload_chunks(conversation_id, safe_name, prior["id"], file_path)
 
     record = storage.add_conversation_file(
         conversation_id=conversation_id,
@@ -179,18 +261,33 @@ def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
     )
 
     try:
-        chunks = _embed_chunks(_file_chunks(file_path))
-        _index_chunks(conversation_id, chunks)
+        chunks, report = _file_chunks(file_path, content_hash)
+    except ValueError as exc:
+        # Corrupt, encrypted or unsafe archives are rejected outright.
+        logger.warning("upload_rejected", extra={"file_name": safe_name, "error": str(exc)})
+        _discard_rejected_upload(conversation_id, record, file_path)
+        return {"status": "error", "message": str(exc), "file": None}
+    except Exception as exc:  # pragma: no cover - infrastructure failure
+        logger.error("upload_parse_failed", extra={"file_name": safe_name, "error": str(exc)})
+        storage.set_file_status(record["id"], "failed")
+        return {"status": "error", "message": f"Upload saved but parsing failed: {exc}", "file": storage.get_conversation_file(record["id"])}
+
+    try:
+        _embed_chunks(chunks)
+        _index_chunks(conversation_id, chunks, upload_id=record["id"], filename=safe_name, file_path=file_path)
         storage.set_file_status(record["id"], "indexed")
+        if report:
+            storage.merge_file_metadata(record["id"], {"ingestion_report": report})
         storage.set_conversation_metadata(conversation_id, "file_count", len(storage.list_conversation_files(conversation_id)))
         return {
             "status": "indexed",
-            "message": f"{safe_name} uploaded and indexed.",
+            "message": f"{safe_name} uploaded and indexed.{_upload_summary(report)}",
             "file": storage.get_conversation_file(record["id"]),
             "chunks_indexed": len(chunks),
+            "ingestion_report": report,
         }
     except Exception as exc:  # pragma: no cover - infrastructure failure
-        logger.error("upload_index_failed", extra={"filename": safe_name, "error": str(exc)})
+        logger.error("upload_index_failed", extra={"file_name": safe_name, "error": str(exc)})
         storage.set_file_status(record["id"], "failed")
         return {"status": "error", "message": f"Upload saved but indexing failed: {exc}", "file": storage.get_conversation_file(record["id"])}
 
@@ -200,13 +297,13 @@ def remove_file(conversation_id: str, filename: str) -> bool:
     if not record:
         return False
     file_path = Path(record["file_path"])
+    _delete_upload_chunks(conversation_id, filename, record["id"], file_path)
     try:
         if file_path.exists():
             file_path.unlink()
     except OSError:
         pass
     storage.remove_conversation_file(record["id"])
-    delete_by_filter(_collection_id(conversation_id), {"filename": filename})
     index_conversation_files(conversation_id)
     return True
 
@@ -218,11 +315,22 @@ def reindex_file(conversation_id: str, filename: str) -> dict:
     file_path = Path(record["file_path"])
     if not file_path.exists():
         return {"status": "error", "message": "File missing on disk."}
-    delete_by_filter(_collection_id(conversation_id), {"filename": filename})
-    chunks = _embed_chunks(_file_chunks(file_path))
-    _index_chunks(conversation_id, chunks)
+    _delete_upload_chunks(conversation_id, filename, record["id"], file_path)
+    try:
+        chunks, report = _file_chunks(file_path, record.get("content_hash") or None)
+    except ValueError as exc:
+        return {"status": "error", "message": str(exc)}
+    _embed_chunks(chunks)
+    _index_chunks(conversation_id, chunks, upload_id=record["id"], filename=filename, file_path=file_path)
     storage.set_file_status(record["id"], "indexed")
-    return {"status": "indexed", "filename": filename, "chunks_indexed": len(chunks)}
+    if report:
+        storage.merge_file_metadata(record["id"], {"ingestion_report": report})
+    return {
+        "status": "indexed",
+        "filename": filename,
+        "chunks_indexed": len(chunks),
+        "ingestion_report": report,
+    }
 
 
 def list_files(conversation_id: str) -> list[dict]:
@@ -257,7 +365,7 @@ def chat_with_conversation_files(
             workspace="upload",
             uploaded_files=conversation_file_names(conversation_id),
         )
-    retrieval = filter_by_grounding(retrieval, answer)
+    retrieval = filter_by_grounding(retrieval, answer, query=question)
     return {
         "question": question,
         "answer": answer,

@@ -17,6 +17,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from backend.services.pdf_evidence_service import generate_combined_evidence_pdf
+
 logger = logging.getLogger(__name__)
 
 
@@ -120,7 +122,7 @@ def extract_excel_preview(file_path: Path, max_rows_per_sheet: int = 500) -> dic
         finally:
             workbook.close()
     except Exception as exc:
-        logger.warning("excel_preview_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("excel_preview_failed", extra={"file_name": file_path.name, "error": str(exc)})
         return {"type": "spreadsheet", "sheets": {}, "sheet_names": [], "error": str(exc)}
 
     default_sheet = sheet_names[0] if sheet_names else "Sheet1"
@@ -155,7 +157,7 @@ def extract_pptx_preview(file_path: Path) -> dict[str, Any]:
                 "text_blocks": text_blocks,
             })
     except Exception as exc:
-        logger.warning("pptx_preview_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("pptx_preview_failed", extra={"file_name": file_path.name, "error": str(exc)})
         return {"type": "presentation", "slides": [], "total_slides": 0, "error": str(exc)}
 
     return {
@@ -171,7 +173,7 @@ def extract_text_preview(file_path: Path) -> dict[str, Any]:
     try:
         text = file_path.read_text(encoding="utf-8", errors="replace")
     except Exception as exc:
-        logger.warning("text_preview_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("text_preview_failed", extra={"file_name": file_path.name, "error": str(exc)})
 
     paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
     sections = []
@@ -233,7 +235,7 @@ def extract_docx_preview(file_path: Path) -> dict[str, Any]:
             "total_sections": len(sections),
         }
     except Exception as exc:
-        logger.warning("docx_preview_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("docx_preview_failed", extra={"file_name": file_path.name, "error": str(exc)})
         return extract_text_preview(file_path)
 
 
@@ -249,7 +251,7 @@ def extract_pdf_preview_metadata(file_path: Path) -> dict[str, Any]:
             "total_pages": num_pages,
         }
     except Exception as exc:
-        logger.warning("pdf_preview_metadata_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("pdf_preview_metadata_failed", extra={"file_name": file_path.name, "error": str(exc)})
         return {
             "type": "pdf",
             "total_pages": 1,
@@ -270,7 +272,7 @@ def extract_image_preview_metadata(file_path: Path) -> dict[str, Any]:
                 "format": img_format,
             }
     except Exception as exc:
-        logger.warning("image_preview_metadata_failed", extra={"filename": file_path.name, "error": str(exc)})
+        logger.warning("image_preview_metadata_failed", extra={"file_name": file_path.name, "error": str(exc)})
         return {
             "type": "image",
             "width": None,

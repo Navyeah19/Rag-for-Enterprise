@@ -103,5 +103,5 @@ def seed_default_users() -> int:
     created = _seed_from_file()
     created += _seed_from_env()
     if created:
-        logger.info("users_seeded", extra={"created": created})
+        logger.info("users_seeded", extra={"users_created": created})
     return created

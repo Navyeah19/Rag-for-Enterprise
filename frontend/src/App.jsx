@@ -4,10 +4,12 @@ import { MotionConfig } from 'framer-motion';
 import { AuthProvider } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import Home from './pages/Home';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
 import Chat from './pages/Chat';
 import Admin from './pages/Admin';
+import ChangeImpact from './pages/ChangeImpact';
 
 const App = () => {
   return (
@@ -19,6 +21,10 @@ const App = () => {
             <Route path="/login" element={<Login />} />
             <Route
               path="/"
+              element={<Home />}
+            />
+            <Route
+              path="/workspaces"
               element={
                 <ProtectedRoute>
                   <Landing />
@@ -41,7 +47,15 @@ const App = () => {
                 </ProtectedRoute>
               }
             />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route
+              path="/impact"
+              element={
+                <ProtectedRoute>
+                  <ChangeImpact />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/chat/enterprise" replace />} />
             </Routes>
             <Toaster
               position="bottom-right"

@@ -1,0 +1,19 @@
+=== SPRINT 4 TIMING DIAGNOSTIC ===
+Start time: 2026-10-06 19:47:01
+Importing modules...
+OK: Imports successful
+
+Test query: What is the leave policy?
+Starting request...
+
+Request completed in: 41949.3 ms
+Number of timing stages: 0
+
+Stage Timings (ms):
+
+Answer Details:
+  Length: 418 chars
+  Citations: 1
+  Agent action: agentic_rag
+
+=== DIAGNOSTIC COMPLETE ===

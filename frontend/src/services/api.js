@@ -165,7 +165,7 @@ export const sendWorkspaceMessage = async (conversationId, question, workspace) 
   return data;
 };
 
-export const streamKnowledgeChat = async (question, metadataFilter = null, onChunk, onError, onDone, conversationId = null) => {
+export const streamKnowledgeChat = async (question, metadataFilter = null, onChunk, onError, onDone, conversationId = null, signal = null) => {
   const token = getAccessToken();
   const headers = {
     'Content-Type': 'application/json',
@@ -183,6 +183,7 @@ export const streamKnowledgeChat = async (question, metadataFilter = null, onChu
         metadata_filter: metadataFilter,
         conversation_id: conversationId,
       }),
+      signal,
     });
 
     if (!response.ok) {
@@ -225,6 +226,10 @@ export const streamKnowledgeChat = async (question, metadataFilter = null, onChu
       }
     }
   } catch (error) {
+    if (error.name === 'AbortError') {
+      // Stream was aborted, don't call onError - the abort is intentional
+      return;
+    }
     if (onError) onError(error);
   }
 };
@@ -303,6 +308,16 @@ export const kbIndexAll = async () => {
   return data;
 };
 
+export const kbStartIndexJob = async () => {
+  const { data } = await api.post('/workspace/kb/index/jobs');
+  return data;
+};
+
+export const kbGetIndexJob = async () => {
+  const { data } = await api.get('/workspace/kb/index/job');
+  return data;
+};
+
 export const kbAddDocument = async (file, onProgress) => {
   const formData = new FormData();
   formData.append('file', file);
@@ -362,6 +377,43 @@ export const getDocumentPreview = async (previewUrl) => {
 export const fetchAuthenticatedBlob = async (fileUrl) => {
   const response = await api.get(fileUrl, { responseType: 'blob' });
   return URL.createObjectURL(response.data);
+};
+
+export const fetchCombinedEvidencePdf = async ({
+  citations = [],
+  question = '',
+  answerTitle = '',
+  workspace = 'enterprise',
+  conversationId = null,
+}) => {
+  const url = workspace === 'upload' && conversationId
+    ? '/workspace/evidence-pdf'
+    : '/knowledge/evidence-pdf';
+
+  const response = await api.post(
+    url,
+    {
+      citations,
+      question,
+      answer_title: answerTitle,
+      workspace,
+      conversation_id: conversationId,
+    },
+    { responseType: 'blob' }
+  );
+
+  const indexHeader = response.headers?.['x-evidence-index'] || response.headers?.get?.('x-evidence-index');
+  let mapping = [];
+  if (indexHeader) {
+    try {
+      mapping = typeof indexHeader === 'string' ? JSON.parse(indexHeader) : indexHeader;
+    } catch {
+      mapping = [];
+    }
+  }
+
+  const blobUrl = URL.createObjectURL(response.data);
+  return { blobUrl, mapping, blob: response.data };
 };
 
 // ── Health ──────────────────────────────────────────────────────────────────
@@ -522,18 +574,24 @@ export const purgeExpiredSessions = async () => {
 
 // ── Admin: evaluation ────────────────────────────────────────────────────────
 
-export const adminEvaluationSummary = async () => {
-  const { data } = await api.get('/admin/evaluation/summary');
+export const adminEvaluationSummary = async (runId = null) => {
+  const { data } = await api.get('/admin/evaluation/summary', {
+    params: runId ? { run_id: runId } : {},
+  });
   return data;
 };
 
-export const adminEvaluationMetrics = async () => {
-  const { data } = await api.get('/admin/evaluation/metrics');
+export const adminEvaluationMetrics = async (runId = null) => {
+  const { data } = await api.get('/admin/evaluation/metrics', {
+    params: runId ? { run_id: runId } : {},
+  });
   return data;
 };
 
-export const adminEvaluationResults = async (limit = 100) => {
-  const { data } = await api.get('/admin/evaluation/results', { params: { limit } });
+export const adminEvaluationResults = async (limit = 500, params = {}) => {
+  const { data } = await api.get('/admin/evaluation/results', {
+    params: { limit, ...params },
+  });
   return data;
 };
 
@@ -557,6 +615,11 @@ export const adminBenchmarkResult = async (recordId) => {
   return data;
 };
 
+export const adminBenchmarkRunRecords = async (runId) => {
+  const { data } = await api.get(`/admin/evaluation/benchmark/run/${runId}/records`);
+  return data;
+};
+
 export const getEvaluationDataset = async () => {
   try {
     const datasetModule = await import('../data/evaluation_dataset.json');
@@ -567,10 +630,42 @@ export const getEvaluationDataset = async () => {
   }
 };
 
-// ── Email log (manager+) ────────────────────────────────────────────────────
+// ── Email Agent & Delivery (Gmail SMTP) ───────────────────────────────────
+
+export const getEmailConfigStatus = async () => {
+  const { data } = await api.get('/email/config-status');
+  return data;
+};
+
+export const generateEmailDraft = async (payload) => {
+  const { data } = await api.post('/email/generate-draft', payload);
+  return data;
+};
+
+export const sendEmail = async (payload) => {
+  const { data } = await api.post('/email/send', payload);
+  return data;
+};
+
+export const sendAgentEmail = async (payload) => {
+  const { data } = await api.post('/email/agent-send', payload);
+  return data;
+};
 
 export const getEmailLog = async (limit = 100) => {
   const { data } = await api.get('/email/log', { params: { limit } });
+  return data;
+};
+
+// ── Change Impact & Risk Analyzer ─────────────────────────────────────────
+
+export const analyzeChangeImpact = async (payload) => {
+  const { data } = await api.post('/impact/analyze', payload);
+  return data;
+};
+
+export const compareChangeScenarios = async (payload) => {
+  const { data } = await api.post('/impact/compare', payload);
   return data;
 };
 

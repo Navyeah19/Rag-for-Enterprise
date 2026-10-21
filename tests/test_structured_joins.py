@@ -890,7 +890,10 @@ def test_sprint_6_5_b_source_citation_preservation(tmp_path):
     assert "allocations.csv" in result.citations
     assert "directory.csv" in result.citations
     assert "AUTHORITATIVE TABLE" in result.context
-    assert "| Employee ID | Employee Name | Project Role | Department | Location |" in result.context
+    # Every participating source contributes its own columns; a column no record
+    # in this corpus fills is left out rather than shown as a placeholder.
+    assert "| Employee ID | Employee Name | Project Role | Department |" in result.context
+    assert "| E601 | Dana Scully | Architect | Field Ops |" in result.context
 
 
 def test_sprint_6_5_b_normal_non_structured_answers_remain_unchanged(tmp_path):
@@ -911,7 +914,7 @@ def test_sprint_6_5_b_normal_non_structured_answers_remain_unchanged(tmp_path):
 
 
 def test_sprint_6_5_b_grounding_table_rendering():
-    """Verify render_grounding_table renders complete verified team table with unknown fields."""
+    """Verify render_grounding_table renders the verified team table, marking unfilled fields."""
     grounding = EntityGrounding(
         applied=True,
         resolved=True,
@@ -930,11 +933,164 @@ def test_sprint_6_5_b_grounding_table_rendering():
     assert "### Project Orion Team" in table_str
     assert "| Employee ID | Employee Name | Project Role | Department | Location |" in table_str
     assert "| EMP021 | Alice Smith | Cloud Architect | Cloud Engineering | Floor 2 |" in table_str
-    assert "| EMP022 | unknown | DevOps Engineer | unknown | unknown |" in table_str
+    # A field no indexed record states renders as a dash with the note under the
+    # table explaining it, not as an "unknown" that reads like a recorded value.
+    assert "| EMP022 | — | DevOps Engineer | — | — |" in table_str
 
     # Table format passes validate_answer
     violations = validate_answer(grounding, table_str)
     assert violations == []
+
+
+# ── Relational-integrity regressions: incident fan-out ───────────────────────
+#
+# These reproduce the reported defect where a single incident (INC003,
+# EMP013, PRJ001) was repeated across every project role in its project
+# (Backend/Frontend/QA/API Engineer ...), each carrying a different reporting
+# manager, because the join treated every shared column name — including the
+# unrelated "Status" column and "Project ID" on its own — as an independent
+# join key and unioned all of their matches.
+
+
+def _incident_corpus():
+    incident_headers = ["incident_id", "employee_id", "project_id", "status"]
+    alloc_headers = [
+        "employee_id", "project_id", "project_role", "reporting_manager", "status",
+    ]
+    dir_headers = ["employee_id", "employee_name", "department", "designation"]
+    return {
+        "INC": _table(
+            "INC", "incident_log.csv", "Incidents", incident_headers,
+            [("i3", 4, {"incidentid": "INC003", "employeeid": "EMP013",
+                        "projectid": "PRJ001", "status": "Investigating"})],
+        ),
+        "ALLOC": _table(
+            "ALLOC", "project_allocation.xlsx", "Allocations", alloc_headers,
+            [
+                ("a13", 14, {"employeeid": "EMP013", "projectid": "PRJ001",
+                             "projectrole": "Backend Engineer",
+                             "reportingmanager": "EMP011", "status": "Active"}),
+                ("a14", 15, {"employeeid": "EMP014", "projectid": "PRJ001",
+                             "projectrole": "Frontend Engineer",
+                             "reportingmanager": "EMP011", "status": "Active"}),
+                ("a16", 16, {"employeeid": "EMP016", "projectid": "PRJ001",
+                             "projectrole": "QA Engineer",
+                             "reportingmanager": "EMP011", "status": "Active"}),
+                ("a99", 17, {"employeeid": "EMP013", "projectid": "PRJ001",
+                             "projectrole": "Backend Engineer",
+                             "reportingmanager": "EMP011", "status": "Investigating"}),
+            ],
+        ),
+        "DIR": _table(
+            "DIR", "employee_directory.xlsx", "Directory", dir_headers,
+            [
+                ("d13", 14, {"employeeid": "EMP013", "employeename": "Siddharth Kapoor",
+                             "department": "Software Engineering",
+                             "designation": "Software Engineer"}),
+                ("d14", 15, {"employeeid": "EMP014", "employeename": "Other Person",
+                             "department": "Software Engineering",
+                             "designation": "Frontend Engineer"}),
+            ],
+        ),
+    }
+
+
+def test_incident_keeps_correct_employee_and_project_ids():
+    """1. The incident base record retains its own Employee ID and Project ID."""
+    result = join_table(_incident_corpus(), "INC")
+    base = result.records[0].base
+    assert base.value_for("incident_id") == "INC003"
+    assert base.value_for("employee_id") == "EMP013"
+    assert base.value_for("project_id") == "PRJ001"
+
+
+def test_incident_does_not_fan_out_across_project_roles():
+    """2. One incident never becomes many identities via its project's other roles."""
+    result = join_table(_incident_corpus(), "INC")
+    record = result.records[0]
+    related_ids = {rel.chunk_id for rel in record.related}
+    # Only EMP013's own allocation rows on PRJ001 and EMP013's directory record.
+    assert related_ids == {"a13", "a99", "d13"}
+    roles = {rel.value_for("project_role") for rel in record.related if rel.value_for("project_role")}
+    assert roles == {"Backend Engineer"}
+    managers = {rel.value_for("reporting_manager") for rel in record.related if rel.value_for("reporting_manager")}
+    assert managers == {"EMP011"}
+    block = render_join_block(result)
+    # Foreign project members and their roles must never surface for INC003.
+    for foreign in ("Frontend Engineer", "QA Engineer", "EMP014", "EMP016", "Other Person"):
+        assert foreign not in block
+
+
+def test_shared_status_column_is_not_a_join_key():
+    """A coincidentally shared attribute column (Status) never drives a join."""
+    tables = {
+        "INC": _table("INC", "incident_log.csv", "Incidents", ["incident_id", "status"],
+                      [("i1", 2, {"incidentid": "INC001", "status": "Active"})]),
+        "ALLOC": _table("ALLOC", "project_allocation.xlsx", "Allocations", ["employee_id", "status"],
+                        [("a1", 2, {"employeeid": "EMP001", "status": "Active"})]),
+    }
+    assert discover_join_keys(tables) == {}
+    result = join_table(tables, "INC")
+    assert result.keys == []
+    assert result.records[0].related == []
+
+
+def test_composite_join_requires_all_shared_identifiers():
+    """A related row matches only when every shared identifier matches together."""
+    tables = {
+        "INC": _table("INC", "incident_log.csv", "Incidents",
+                      ["incident_id", "employee_id", "project_id"],
+                      [("i3", 2, {"incidentid": "INC003", "employeeid": "EMP013", "projectid": "PRJ001"})]),
+        "ALLOC": _table("ALLOC", "project_allocation.xlsx", "Allocations",
+                        ["employee_id", "project_id", "project_role"],
+                        [
+                            ("right", 2, {"employeeid": "EMP013", "projectid": "PRJ001", "projectrole": "Backend Engineer"}),
+                            ("wrong_proj", 3, {"employeeid": "EMP013", "projectid": "PRJ002", "projectrole": "Contractor"}),
+                            ("wrong_emp", 4, {"employeeid": "EMP999", "projectid": "PRJ001", "projectrole": "QA Engineer"}),
+                        ]),
+    }
+    result = join_table(tables, "INC")
+    assert {rel.chunk_id for rel in result.records[0].related} == {"right"}
+
+
+def test_missing_identifier_is_not_matched_on_partial_key():
+    """A base row missing one identifier is not joined on the remaining one."""
+    tables = {
+        "INC": _table("INC", "incident_log.csv", "Incidents",
+                      ["incident_id", "employee_id", "project_id"],
+                      [("i9", 2, {"incidentid": "INC009", "employeeid": "EMP013", "projectid": ""})]),
+        "ALLOC": _table("ALLOC", "project_allocation.xlsx", "Allocations",
+                        ["employee_id", "project_id", "project_role"],
+                        [("a13", 2, {"employeeid": "EMP013", "projectid": "PRJ001", "projectrole": "Backend Engineer"})]),
+    }
+    result = join_table(tables, "INC")
+    assert result.records[0].related == []
+    assert "no matching related record" in render_join_block(result)
+
+
+def test_multiple_legitimate_allocations_are_preserved():
+    """Genuine multiple assignments for the same composite key are all kept."""
+    tables = {
+        "INC": _table("INC", "incident_log.csv", "Incidents",
+                      ["incident_id", "employee_id", "project_id"],
+                      [("i5", 2, {"incidentid": "INC005", "employeeid": "EMP048", "projectid": "PRJ002"})]),
+        "ALLOC": _table("ALLOC", "project_allocation.xlsx", "Allocations",
+                        ["employee_id", "project_id", "project_role"],
+                        [
+                            ("a", 2, {"employeeid": "EMP048", "projectid": "PRJ002", "projectrole": "System Administrator"}),
+                            ("b", 3, {"employeeid": "EMP048", "projectid": "PRJ002", "projectrole": "On-call Engineer"}),
+                        ]),
+    }
+    result = join_table(tables, "INC")
+    assert {rel.chunk_id for rel in result.records[0].related} == {"a", "b"}
+
+
+def test_designation_and_project_role_stay_separate():
+    """Employee designation (directory) is never conflated with project role."""
+    result = join_table(_incident_corpus(), "INC")
+    block = render_join_block(result)
+    assert "designation: Software Engineer (from employee_directory.xlsx)" in block
+    assert "project_role: Backend Engineer (from project_allocation.xlsx)" in block
 
 
 

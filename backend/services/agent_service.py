@@ -35,15 +35,26 @@ from dotenv import load_dotenv
 
 from backend.config import settings
 from backend.services import defense_service
-from backend.services.chat_service import generate_answer, generate_workspace_answer
+from backend.services.chat_service import (
+    generate_answer,
+    generate_workspace_answer,
+    record_evidence_missing,
+    record_evidence_refusal_answer,
+)
 from backend.services.evidence_filter import (
     citations_from_details,
+    focus_visual_retrieval,
     filter_by_grounding,
     filter_by_relevance,
     filter_details_by_grounding,
     make_detail,
 )
 from backend.services.evaluation_timing import capture_stage_timings, current_timings, timing_span, timed_stage
+from backend.services.evidence_contract import (
+    build_contract,
+    validate_answer,
+    validate_retrieval,
+)
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.llm_service import LLMError, generate_text, parse_json_response
 from backend.services.planner_service import create_retrieval_plan
@@ -449,7 +460,7 @@ def tool_generate_report(
     else:
         answer = generate_answer(query, retrieval.context)
 
-    grounded_retrieval = filter_by_grounding(retrieval, answer)
+    grounded_retrieval = filter_by_grounding(retrieval, answer, query=query)
     title = derive_report_title(query, answer)
 
     return {
@@ -526,6 +537,7 @@ def tool_vector_retrieval(
     collection_id: str = "enterprise",
     metadata_filter: dict[str, Any] | None = None,
     namespace: str | None = None,
+    query_embedding: list[float] | None = None,
 ) -> list[RetrievedChunk]:
     """Dense semantic vector similarity search via Pinecone embeddings."""
     return hybrid_search_service._semantic_search(
@@ -533,6 +545,7 @@ def tool_vector_retrieval(
         metadata_filter=metadata_filter,
         namespace=namespace,
         collection_id=collection_id,
+        query_embedding=query_embedding,
     )
 
 
@@ -583,10 +596,12 @@ def tool_visual_evidence(
 ) -> list[RetrievedChunk]:
     """Retrieve visual evidence (floor plans, diagrams, charts, OCR) for spatial questions."""
     all_chunks = hybrid_search_service._cache.get_collection(collection_id)
-    visual_matches: list[RetrievedChunk] = []
+    visual_matches: list[tuple[int, int, RetrievedChunk]] = []
     q_tokens = set(query.lower().split())
 
-    for record in all_chunks:
+    source_scores: dict[str, int] = {}
+    prepared: list[tuple[str, int, int, RetrievedChunk]] = []
+    for index, record in enumerate(all_chunks):
         metadata = record.get("metadata") or {}
         source_type = metadata.get("source_type") or metadata.get("content_type")
         text_origin = metadata.get("text_origin")
@@ -603,10 +618,31 @@ def tool_visual_evidence(
         score = len(q_tokens & doc_tokens)
         chunk = RetrievedChunk.from_cache_record(record)
         chunk.keyword_score = float(score)
-        visual_matches.append(chunk)
+        chunk.semantic_score = 0.95 if score > 0 else 0.5
+        chunk.rerank_score = 5.0 if score > 0 else 0.0
+        # A visual document may be indexed as several complementary chunks.
+        # Rank the image as a whole, then pass every chunk from the selected
+        # image so a generic title chunk cannot hide its metric/detail chunks.
+        source = str(metadata.get("relative_path") or chunk.path or chunk.filename).casefold()
+        source_scores[source] = max(source_scores.get(source, 0), score)
+        prepared.append((source, score, index, chunk))
 
-    visual_matches.sort(key=lambda c: c.keyword_score or 0.0, reverse=True)
-    return visual_matches[:10]
+    selected_sources = {
+        source
+        for source, _score in sorted(
+            ((source, score) for source, score in source_scores.items() if score > 0),
+            key=lambda item: (-item[1], item[0])
+        )[:3]
+    }
+    selected_chunks = [
+        (score, index, chunk)
+        for source, score, index, chunk in prepared
+        if source in selected_sources
+    ]
+    selected_chunks.sort(key=lambda item: (-item[0], item[1]))
+    for _score, _index, chunk in selected_chunks:
+        chunk.metadata["visual_query_candidate"] = True
+    return [chunk for _score, _index, chunk in selected_chunks]
 
 
 def tool_hybrid_retrieval(
@@ -615,6 +651,7 @@ def tool_hybrid_retrieval(
     metadata_filter: dict[str, Any] | None = None,
     requirements: set[str] | None = None,
     semantic_namespace: str | None = None,
+    query_embedding: list[float] | None = None,
 ) -> RetrievalResult:
     """Execute complete unified hybrid retrieval pipeline with RRF and Cross-Encoder."""
     return hybrid_search_service.retrieve(
@@ -623,6 +660,7 @@ def tool_hybrid_retrieval(
         metadata_filter=metadata_filter,
         requirements=requirements,
         semantic_namespace=semantic_namespace,
+        query_embedding=query_embedding,
     )
 
 
@@ -710,6 +748,36 @@ def check_evidence_sufficiency(
 # ── Agentic Orchestrator ────────────────────────────────────────────────────
 
 
+def _named_query_entities(question: str) -> set[str]:
+    """Return proper-noun style entities a lookup would resolve against records."""
+    found = {
+        match.casefold()
+        for match in re.findall(
+            r"\b(?:Project|Vendor|Client|Incident|Employee|Sprint|Team)\s+([A-Za-z][A-Za-z0-9_-]{2,})\b",
+            question,
+        )
+    }
+    found.update(m.casefold() for m in re.findall(r"\b(?:EMP|PRJ|INC|CNT|VND|SK)\d+\b", question, re.I))
+    return found
+
+
+def _entity_absent_from_corpus(question: str, collection_id: str) -> bool:
+    """True when every entity named by the query exists nowhere in the indexed corpus.
+
+    Only that case makes an empty structured lookup authoritative: a query whose
+    entity does exist somewhere still needs document/visual evidence considered
+    before the system abstains.
+    """
+    entities = _named_query_entities(question)
+    if not entities:
+        return False
+    corpus = "\n".join(
+        str(record.get("text") or "")
+        for record in hybrid_search_service._cache.get_collection(collection_id)
+    ).casefold()
+    return not any(entity in corpus for entity in entities)
+
+
 class AgentOrchestrator:
     """Agentic RAG Orchestrator that coordinates planning, multi-step tool calls, and grounded answer generation."""
 
@@ -722,6 +790,7 @@ class AgentOrchestrator:
         plan: dict[str, Any],
         session_id: str | None = None,
         metadata_filter: dict[str, Any] | None = None,
+        query_embedding: list[float] | None = None,
     ) -> RetrievalResult:
         """Execute a planned multi-step retrieval pipeline across selected tools."""
         steps = plan.get("steps") or []
@@ -730,15 +799,34 @@ class AgentOrchestrator:
         completed_steps: list[dict[str, Any]] = []
 
         current_result = RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
+        structured_lookup_returned_empty = False
 
         for step in steps:
             tool_name = step.get("tool")
             step_query = step.get("query") or question
             completed_steps.append(step)
+            step_embedding = query_embedding if step_query == question else None
 
             try:
                 if tool_name == "structured_table_retrieval":
                     res = tool_structured_table_retrieval(step_query, self.collection_id, metadata_filter)
+                    # A successful exact structured lookup that found no rows is
+                    # authoritative. Falling through to hybrid retrieval can
+                    # return unrelated semantic matches and needlessly rerank
+                    # them before the answer abstains.
+                    from backend.services.structured_query_detector import detect_structured_intent
+
+                    structured_intent = detect_structured_intent(question)
+                    has_record_evidence = any(
+                        (chunk.metadata or {}).get("doc_type") in {"table_row", "table_join"}
+                        for chunk in res.chunks
+                    )
+                    if not has_record_evidence and structured_intent.operation in {"lookup", "list"}:
+                        structured_lookup_returned_empty = True
+                        # Schema headings alone cannot answer an entity lookup
+                        # or membership question. Drop them so they neither
+                        # trigger a fallback nor reach answer generation.
+                        res = RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
                     current_result = self._merge_results(current_result, res)
 
                 elif tool_name == "entity_grounding":
@@ -755,7 +843,9 @@ class AgentOrchestrator:
                         current_result = res
 
                 elif tool_name == "vector_retrieval":
-                    vec_chunks = tool_vector_retrieval(step_query, self.collection_id, metadata_filter)
+                    vec_chunks = tool_vector_retrieval(
+                        step_query, self.collection_id, metadata_filter, query_embedding=step_embedding
+                    )
                     res = hybrid_search_service._build_context(current_result.chunks + vec_chunks)
                     current_result = res
 
@@ -769,17 +859,15 @@ class AgentOrchestrator:
                     current_result = self._merge_results(current_result, res)
 
                 elif tool_name == "employee_directory":
-                    dir_ctx, dir_cites = search_employee_directory(step_query)
-                    dir_details = [make_detail(cite, dir_ctx) for cite in dir_cites]
-                    dir_chunk = RetrievedChunk(
-                        id=f"dir:{step_query}",
-                        text=dir_ctx,
-                        filename="employee_directory.csv",
-                        path="employee_directory.csv",
-                        metadata={"doc_type": "table_row", "source_type": "spreadsheet"},
+                    requirements = analyze_query(step_query).requirements
+                    res = tool_hybrid_retrieval(
+                        step_query,
+                        self.collection_id,
+                        metadata_filter=metadata_filter,
+                        requirements=requirements,
+                        query_embedding=step_embedding,
                     )
-                    res = hybrid_search_service._build_context(current_result.chunks + [dir_chunk])
-                    current_result = res
+                    current_result = self._merge_results(current_result, res)
 
                 else:  # Default / hybrid_retrieval
                     requirements = analyze_query(step_query).requirements
@@ -788,6 +876,7 @@ class AgentOrchestrator:
                         self.collection_id,
                         metadata_filter=metadata_filter,
                         requirements=requirements,
+                        query_embedding=step_embedding,
                     )
                     current_result = self._merge_results(current_result, res)
 
@@ -804,12 +893,122 @@ class AgentOrchestrator:
 
         # Fallback to hybrid retrieval if no chunks were gathered
         if not current_result.chunks:
+            from backend.services.structured_query_planner import is_record_query
+            from backend.services.structured_query_detector import detect_structured_intent
+            from backend.services.query_routing import classify_query
+
+            pure_visual_query = classify_query(question) == "visual"
+            record_query = (
+                not pure_visual_query
+                and is_record_query(question, self.collection_id)
+            )
+            structured_intent = detect_structured_intent(question)
+            if record_query:
+                # The schema owns this question, so the record engine gets the
+                # first say: a stated identifier that no row carries is a
+                # reportable "no such record", not an empty result that reads as
+                # a knowledge base with nothing in it.
+                completed = hybrid_search_service._complete_structured_retrieval(
+                    question,
+                    current_result,
+                    collection_id=self.collection_id,
+                    metadata_filter=metadata_filter,
+                )
+                if completed.chunks:
+                    return completed
+            if (
+                not pure_visual_query
+                and
+                structured_lookup_returned_empty
+                and structured_intent.operation in {"lookup", "list"}
+                and _entity_absent_from_corpus(question, self.collection_id)
+            ):
+                return current_result
             requirements = analyze_query(question).requirements
             current_result = tool_hybrid_retrieval(
                 question,
                 self.collection_id,
                 metadata_filter=metadata_filter,
                 requirements=requirements,
+                query_embedding=query_embedding,
+            )
+
+        # Re-apply query-level structured predicates after every planned tool
+        # has finished. Tool results can replace or merge context (for example,
+        # entity grounding can add a department roster), so the initial hybrid
+        # retrieval's filter alone is not a final-answer boundary.
+        from backend.services.structured_query_planner import is_record_query
+        from backend.services.query_routing import classify_query
+        pure_visual_query = classify_query(question) == "visual"
+        if not pure_visual_query and is_record_query(question, self.collection_id):
+            current_result = hybrid_search_service._complete_structured_retrieval(
+                question,
+                current_result,
+                collection_id=self.collection_id,
+                metadata_filter=metadata_filter,
+            )
+
+        # A pure visual query may execute several agent tools. Keep its final
+        # answer and citations tied to selected image evidence even if a vector
+        # or BM25 tool also found semantically similar code or documents.
+        if pure_visual_query:
+            query_images = hybrid_search_service._visual_candidates_for_query(
+                question,
+                self.collection_id,
+                metadata_filter,
+            )
+            allowed_sources = {
+                str((chunk.metadata or {}).get("relative_path") or chunk.path or chunk.filename).casefold()
+                for chunk in query_images
+            }
+            # Preserve dense/RRF results and agent-discovered chunks, but only
+            # when they belong to an image source selected against the user's
+            # original question. Subquery-only visual hits cannot leak into the
+            # final answer or citation list.
+            selected = list(query_images)
+            seen_ids = {chunk.id for chunk in selected}
+            for chunk in current_result.chunks:
+                source_key = str(
+                    (chunk.metadata or {}).get("relative_path") or chunk.path or chunk.filename
+                ).casefold()
+                if (
+                    chunk.id not in seen_ids
+                    and source_key in allowed_sources
+                    and hybrid_search_service._is_visual_chunk(chunk)
+                ):
+                    selected.append(chunk)
+                    seen_ids.add(chunk.id)
+            if selected:
+                selected = hybrid_search_service._rerank(
+                    question,
+                    selected,
+                    top_k=len(selected),
+                    candidate_limit=len(selected),
+                    force_cross_encoder=True,
+                )
+                visual_source_order: dict[str, int] = {}
+                for chunk in query_images:
+                    source_key = str(
+                        (chunk.metadata or {}).get("relative_path") or chunk.path or chunk.filename
+                    ).casefold()
+                    visual_source_order.setdefault(source_key, len(visual_source_order))
+                selected.sort(
+                    key=lambda chunk: (
+                        visual_source_order.get(
+                            str(
+                                (chunk.metadata or {}).get("relative_path")
+                                or chunk.path
+                                or chunk.filename
+                            ).casefold(),
+                            len(visual_source_order),
+                        ),
+                        chunk.chunk_index if isinstance(chunk.chunk_index, int) else 0,
+                    )
+                )
+            current_result = hybrid_search_service._build_context(
+                selected,
+                guarantee_visual=True,
+                query=question,
             )
 
         return current_result
@@ -824,6 +1023,14 @@ class AgentOrchestrator:
             if chunk.id not in seen_ids:
                 seen_ids.add(chunk.id)
                 merged_chunks.append(chunk)
+
+        # Prioritize visual chunks when visual evidence is present
+        merged_chunks.sort(
+            key=lambda c: 0 if (
+                (getattr(c, "metadata", {}) or {}).get("text_origin") in ("vision", "ocr_and_vision", "ocr", "embedded_image_metadata")
+                or (c.filename or "").lower().endswith((".png", ".jpg", ".jpeg"))
+            ) else 1
+        )
 
         citations = list(dict.fromkeys((res1.citations or []) + (res2.citations or [])))
         details: list[dict[str, Any]] = []
@@ -846,6 +1053,12 @@ class AgentOrchestrator:
             context="\n\n".join(context_parts) if context_parts else hybrid_search_service._build_context(merged_chunks).context,
             citations=citations,
             citation_details=details,
+            # Exact-file grounding survives a merge: if either side was selected
+            # because the question named that file, the combined evidence is
+            # still named-file evidence and must not be scored away.
+            exact_source_file_evidence=(
+                res1.exact_source_file_evidence or res2.exact_source_file_evidence
+            ),
         )
 
 
@@ -1158,8 +1371,9 @@ def run_agentic_rag(
         question=question,
         workspace=workspace,
         session_id=session_id,
-        memory_context="",
+        memory_context=memory_context,
         uploaded_files=uploaded_files,
+        metadata_filter=metadata_filter,
     ):
         query_is_cacheable = True
         cache_status = "miss"
@@ -1193,6 +1407,10 @@ def run_agentic_rag(
                 "risk_level": risk["level"],
                 "risk_reason": risk["reason"],
                 "workspace": workspace,
+                # The contract a stored answer was validated against travels with
+                # it, so serving from cache reports the same citation metadata a
+                # fresh run of the same question would.
+                "evidence_contract": (cached_entry.metadata or {}).get("evidence_contract"),
             }
             _persist_agent_event(result, conversation_id, risk)
             return result
@@ -1227,8 +1445,10 @@ def run_agentic_rag(
                 plan=plan,
                 session_id=session_id,
                 metadata_filter=metadata_filter,
+                query_embedding=query_embedding,
             )
             retrieval = filter_by_relevance(retrieval)
+            retrieval = focus_visual_retrieval(retrieval, question)
         except Exception as exec_exc:
             logger.warning("agent_execution_failed_fallback", extra={"error": str(exec_exc)})
             requirements = analyze_query(question).requirements
@@ -1238,8 +1458,10 @@ def run_agentic_rag(
                     collection_id="enterprise",
                     metadata_filter=metadata_filter,
                     requirements=requirements,
+                    query_embedding=query_embedding,
                 )
             )
+            retrieval = focus_visual_retrieval(retrieval, question)
 
     # Preserve the exact evidence supplied to generation before final citation
     # grounding narrows the user-facing citation list.
@@ -1247,8 +1469,35 @@ def run_agentic_rag(
     evaluation_context_text = retrieval.context
 
     # Generate Grounded Final Answer
+    # An enterprise record question is answered from its own records. If the
+    # record engine contributed no chunk, the surviving evidence belongs to
+    # sources that do not hold those records, so generating would answer the
+    # question from them.
+    record_evidence_absent = workspace == "enterprise" and record_evidence_missing(question, retrieval)
+    if record_evidence_absent:
+        logger.warning(
+            "record_question_without_record_evidence",
+            extra={
+                "citations": retrieval.citations,
+                "chunk_count": len(retrieval.chunks),
+                "context_characters": len(retrieval.context),
+            },
+        )
+    # The evidence contract is read once, before anything is generated, so the
+    # checks below compare the answer against the evidence that was assembled for
+    # it rather than against a re-derivation of the question.
+    contract = build_contract(question, retrieval)
+    validate_retrieval(contract, retrieval)
+    if contract.problems:
+        logger.warning(
+            "evidence_contract_retrieval_problems",
+            extra={"problems": contract.problems, "citations": retrieval.citations},
+        )
+
     with timing_span("generation_time"):
-        if workspace == "upload" or memory_context or uploaded_files:
+        if record_evidence_absent:
+            answer = record_evidence_refusal_answer()
+        elif workspace == "upload" or memory_context or uploaded_files:
             answer = generate_workspace_answer(
                 question,
                 retrieval.context,
@@ -1259,7 +1508,13 @@ def run_agentic_rag(
         else:
             answer = generate_answer(question, retrieval.context)
 
-    retrieval = filter_by_grounding(retrieval, answer)
+    retrieval = filter_by_grounding(retrieval, answer, query=question)
+    validate_answer(contract, answer, citations=retrieval.citations)
+    if contract.problems:
+        logger.warning(
+            "evidence_contract_answer_problems",
+            extra={"problems": contract.problems, "citations": retrieval.citations},
+        )
 
     # ── Semantic Cache Storage (CACHE MISS path) ───────────────────────────────────
     # Store the generated answer in cache if the query was cacheable and answer is valid
@@ -1272,6 +1527,7 @@ def run_agentic_rag(
             citation_details=retrieval.citation_details,
             retrieved_contexts=evaluation_retrieved_contexts,
             retrieval_context_text=evaluation_context_text,
+            evidence_contract=contract.to_payload(),
         )
         logger.info(
             "semantic_cache_set",
@@ -1295,6 +1551,7 @@ def run_agentic_rag(
         "risk_reason": risk["reason"],
         "workspace": workspace,
         "timings": current_timings(),
+        "evidence_contract": contract.to_payload(),
     }
 
     _persist_agent_event(result, conversation_id, risk)

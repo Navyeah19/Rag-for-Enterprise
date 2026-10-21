@@ -1,0 +1,22 @@
+{
+  "project_type": "RAG application with React frontend (Vite) + FastAPI backend",
+  "language": "JavaScript/TypeScript (frontend), Python (backend)",
+  "build_system": "npm + Vite for frontend, FastAPI with uvicorn for backend",
+  "test_framework": "vitest for frontend, pytest for backend",
+  "build_command": "cd frontend && npm run build",
+  "test_command": "cd frontend && npm run test for frontend, pytest for backend",
+  "verification_instructions": "1. Run frontend build: cd frontend && npm run build\\n2. Run frontend tests: cd frontend && npm run test\\n3. Check backend runs: python -m backend.main (from project root)\\n4. Verify API endpoints return expected data",
+  "snapshot_or_generated_files": "frontend/dist/ directory after build",
+  "environment_constraints": "Frontend runs on localhost:5173, backend on localhost:8000. Requires .env file with configuration.",
+  "contribution_requirements": "Follow existing code patterns in Admin.jsx for component structure and styling",
+  "key_patterns": "1. Components use Tailwind CSS classes with glassmorphism design\\n2. API calls use axios with error handling\\n3. State management with React hooks (useState, useEffect, useCallback)\\n4. Table structure with filtering/pagination for data display\\n5. Toast notifications for user feedback",
+  "relevant_files": [
+    "frontend/src/pages/Admin.jsx (main file to modify)",
+    "frontend/src/services/api.js (API endpoints)",
+    "backend/routers/admin_router.py (evaluation API routes)",
+    "backend/services/evaluation_service.py (evaluation logic)",
+    "Evaluation/evaluation_dataset.json (dataset structure)",
+    "frontend/src/pages/__tests__/EvaluationTab.test.jsx (existing tests)"
+  ],
+  "directory_structure": "frontend/src/pages/ - React page components\\nfrontend/src/components/ - Reusable UI components\\nfrontend/src/services/ - API service layer\\nbackend/routers/ - FastAPI route definitions\\nbackend/services/ - Business logic\\nEvaluation/ - Evaluation dataset and results"
+}

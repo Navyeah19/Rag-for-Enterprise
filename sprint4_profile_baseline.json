@@ -1,0 +1,144 @@
+{
+  "timestamp": "2026-10-06 18:46:35",
+  "results": [
+    {
+      "query": "What is the leave policy?",
+      "name": "Leave Policy",
+      "total_elapsed_ms": 24788.132799999403,
+      "retrieval_time_ms": 16927.112,
+      "generation_time_ms": 7304.406,
+      "timings": {
+        "planning_time": 0.731,
+        "embedding_time": 0.063,
+        "bm25_time": 40.026,
+        "pinecone_time": 3417.066,
+        "cross_encoder_time": 13452.724,
+        "reranking_time": 13453.136,
+        "hybrid_retrieval_time": 16878.677,
+        "context_preparation_time": 1.124,
+        "structured_retrieval_time": 0.094,
+        "retrieval_time": 16927.112,
+        "generation_time": 7304.406,
+        "database_persistence_time": 3.681
+      },
+      "answer_length": 523,
+      "citations_count": 1,
+      "success": true
+    },
+    {
+      "query": "Who is employee EMP001?",
+      "name": "Employee Lookup (EMP001)",
+      "total_elapsed_ms": 7879.144599999563,
+      "retrieval_time_ms": 2506.892,
+      "generation_time_ms": 5341.522,
+      "timings": {
+        "planning_time": 0.285,
+        "embedding_time": 0.054,
+        "bm25_time": 3.261,
+        "pinecone_time": 2061.187,
+        "cross_encoder_time": 409.828,
+        "reranking_time": 410.323,
+        "hybrid_retrieval_time": 2481.855,
+        "context_preparation_time": 1.5,
+        "structured_retrieval_time": 0.075,
+        "retrieval_time": 2506.892,
+        "generation_time": 5341.522,
+        "database_persistence_time": 1.947
+      },
+      "answer_length": 171,
+      "citations_count": 1,
+      "success": true
+    },
+    {
+      "query": "Which employees belong to AI Engineering?",
+      "name": "List Query (AI Engineering)",
+      "total_elapsed_ms": 96.71580000031099,
+      "retrieval_time_ms": 61.098,
+      "generation_time_ms": 0.118,
+      "timings": {
+        "planning_time": 0.275,
+        "context_preparation_time": 9.312,
+        "structured_retrieval_time": 59.827,
+        "retrieval_time": 61.098,
+        "generation_time": 0.118,
+        "database_persistence_time": 0.647
+      },
+      "answer_length": 3762,
+      "citations_count": 1,
+      "success": true
+    },
+    {
+      "query": "Who works on Project Orion?",
+      "name": "Project Team",
+      "total_elapsed_ms": 92.73169999960373,
+      "retrieval_time_ms": 50.217,
+      "generation_time_ms": 0.243,
+      "timings": {
+        "planning_time": 0.262,
+        "context_preparation_time": 6.568,
+        "structured_retrieval_time": 40.046,
+        "retrieval_time": 50.217,
+        "generation_time": 0.243,
+        "database_persistence_time": 0.855
+      },
+      "answer_length": 23482,
+      "citations_count": 1,
+      "success": true
+    },
+    {
+      "query": "What happened in INC001?",
+      "name": "Incident Lookup (INC001)",
+      "total_elapsed_ms": 4983.334200000172,
+      "retrieval_time_ms": 1848.063,
+      "generation_time_ms": 3087.284,
+      "timings": {
+        "planning_time": 0.374,
+        "embedding_time": 0.078,
+        "bm25_time": 5.105,
+        "pinecone_time": 1488.256,
+        "cross_encoder_time": 347.308,
+        "reranking_time": 347.55,
+        "hybrid_retrieval_time": 1846.717,
+        "context_preparation_time": 0.389,
+        "structured_retrieval_time": 0.083,
+        "retrieval_time": 1848.063,
+        "generation_time": 3087.284,
+        "database_persistence_time": 0.79
+      },
+      "answer_length": 147,
+      "citations_count": 1,
+      "success": true
+    },
+    {
+      "query": "What are the main responsibilities of a project manager?",
+      "name": "Normal Semantic",
+      "total_elapsed_ms": 4675.09229999996,
+      "retrieval_time_ms": 2106.627,
+      "generation_time_ms": 2537.161,
+      "timings": {
+        "planning_time": 0.616,
+        "embedding_time": 0.041,
+        "bm25_time": 2.594,
+        "pinecone_time": 892.069,
+        "cross_encoder_time": 1188.038,
+        "reranking_time": 1188.298,
+        "hybrid_retrieval_time": 2085.141,
+        "context_preparation_time": 1.348,
+        "structured_retrieval_time": 0.109,
+        "retrieval_time": 2106.627,
+        "generation_time": 2537.161,
+        "database_persistence_time": 0.942
+      },
+      "answer_length": 305,
+      "citations_count": 3,
+      "success": true
+    }
+  ],
+  "summary": {
+    "avg_total_ms": 7085.858566666502,
+    "avg_retrieval_ms": 3916.6681666666677,
+    "avg_generation_ms": 3045.1223333333332,
+    "slowest_query": "Leave Policy",
+    "slowest_total_ms": 24788.132799999403
+  }
+}

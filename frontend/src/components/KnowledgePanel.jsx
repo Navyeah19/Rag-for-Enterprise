@@ -18,7 +18,8 @@ import toast from 'react-hot-toast';
 import {
   kbListDocuments,
   kbGetStats,
-  kbIndexAll,
+  kbStartIndexJob,
+  kbGetIndexJob,
   kbAddDocument,
   kbReplaceDocument,
   kbRemoveDocument,
@@ -32,7 +33,7 @@ import {
 import { formatFileSize } from '../hooks/useUploads';
 import CountUp from './CountUp';
 
-const SUPPORTED_ACCEPT = '.pdf,.docx,.txt,.csv,.xlsx,.pptx,.md,.rst,.py,.js,.ts,.java,.c,.cpp,.h,.go,.rs,.json,.xml,.yaml,.yml,.sh,.bat,.sql,.html,.css,.png,.jpg,.jpeg,.webp';
+const SUPPORTED_ACCEPT = '.pdf,.docx,.txt,.csv,.xlsx,.pptx,.md,.rst,.py,.pyw,.js,.jsx,.mjs,.cjs,.ts,.tsx,.java,.kt,.kts,.scala,.c,.h,.cc,.cpp,.hpp,.cxx,.hxx,.cs,.go,.rs,.php,.rb,.swift,.dart,.lua,.r,.sh,.bash,.zsh,.ps1,.bat,.cmd,.sql,.pl,.pm,.ex,.exs,.erl,.hrl,.clj,.cljs,.groovy,.gradle,.vue,.svelte,.json,.jsonl,.yaml,.yml,.toml,.ini,.cfg,.conf,.xml,.properties,.env.example,.dockerfile,.png,.jpg,.jpeg,.webp';
 
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
@@ -123,13 +124,27 @@ const DocumentRow = ({ document, onRemove, onReplace, onReindex, busy }) => {
               </>
             )}
           </div>
+          {(document.status === 'failed' || document.status === 'skipped') && document.error && (
+            <p
+              className={`text-[10px] leading-snug mt-1 break-all ${
+                document.status === 'failed' ? 'text-error' : 'text-muted'
+              }`}
+            >
+              {document.failed_stage ? `Stage ${document.failed_stage}: ` : ''}
+              {document.error}
+            </p>
+          )}
         </div>
         {isIndexed ? (
           <span className="flex items-center gap-1 text-[10px] text-success">
             <CheckCircle2 className="w-3 h-3" /> Indexed
           </span>
         ) : (
-          <span className="flex items-center gap-1 text-[10px] text-glow">
+          <span
+            className={`flex items-center gap-1 text-[10px] ${
+              document.status === 'failed' ? 'text-error' : 'text-glow'
+            }`}
+          >
             <AlertCircle className="w-3 h-3" /> {isPending ? 'Pending' : document.status}
           </span>
         )}
@@ -183,6 +198,7 @@ const KnowledgePanel = () => {
   const [documents, setDocuments] = useState([]);
   const [docsLoading, setDocsLoading] = useState(false);
   const [indexStatus, setIndexStatus] = useState('idle');
+  const [indexJob, setIndexJob] = useState(null);
   const [busyDocument, setBusyDocument] = useState(null);
   const [health, setHealth] = useState(null);
   const [versions, setVersions] = useState([]);
@@ -190,6 +206,10 @@ const KnowledgePanel = () => {
   const [syncStatus, setSyncStatus] = useState(null);
   const [syncing, setSyncing] = useState(false);
   const addFileInputRef = useRef(null);
+  const pollRef = useRef(null);
+  // A status read that fails once says more about the transport than about the
+  // job, so it is counted and only surfaced after it keeps happening.
+  const statusMissesRef = useRef(0);
 
   const fetchStats = useCallback(async () => {
     setStatsLoading(true);
@@ -224,6 +244,10 @@ const KnowledgePanel = () => {
     }
   }, []);
 
+  const refreshAfterIndex = useCallback(async () => {
+    await Promise.all([fetchStats(), fetchDocuments(), fetchSyncStatus()]);
+  }, [fetchStats, fetchDocuments, fetchSyncStatus]);
+
   useEffect(() => {
     fetchStats();
     fetchDocuments();
@@ -234,19 +258,77 @@ const KnowledgePanel = () => {
     kbGetVersions()
       .then((data) => setVersions(data || []))
       .catch(() => setVersions([]));
+    // A job keeps running server-side when this panel mounts, and the last job's
+    // outcome outlives a remount too: adopt both so the badge reports what the
+    // server actually did rather than what this component happened to click.
+    kbGetIndexJob()
+      .then((job) => {
+        setIndexJob(job || null);
+        if (job?.status && job.status !== 'idle') setIndexStatus(jobStatusToPanel(job.status));
+      })
+      .catch(() => setIndexJob(null));
   }, [fetchStats, fetchDocuments, fetchSyncStatus]);
 
+  const jobStatusToPanel = (status) => {
+    if (status === 'success') return 'success';
+    if (status === 'partial') return 'partial';
+    if (status === 'running') return 'indexing';
+    if (status === 'failed') return 'error';
+    return 'idle';
+  };
+
+  useEffect(() => {
+    if (indexStatus !== 'indexing') return undefined;
+    let cancelled = false;
+    const tick = async () => {
+      try {
+        const job = await kbGetIndexJob();
+        if (cancelled) return;
+        statusMissesRef.current = 0;
+        setIndexJob(job || null);
+        if (job?.status !== 'running') {
+          setIndexStatus(jobStatusToPanel(job?.status));
+          await refreshAfterIndex();
+          if (job?.status === 'success') toast.success(job.message || 'Knowledge base indexed');
+          if (job?.status === 'partial') toast.error(`${job.message} See the failed documents below.`);
+          if (job?.status === 'failed') toast.error(job.message || 'Indexing failed');
+        }
+      } catch (error) {
+        if (cancelled) return;
+        // A failed read is not a failed index. Keep the job open and keep asking;
+        // only say something once the reads keep failing.
+        statusMissesRef.current += 1;
+        if (statusMissesRef.current === 3) {
+          setIndexStatus('unavailable');
+          toast.error(`Still indexing, but progress cannot be read: ${error.message}`);
+        }
+      }
+    };
+    tick();
+    pollRef.current = setInterval(tick, 2000);
+    return () => {
+      cancelled = true;
+      if (pollRef.current) clearInterval(pollRef.current);
+      pollRef.current = null;
+    };
+  }, [indexStatus, refreshAfterIndex]);
+
   const handleIndexAll = async () => {
+    if (indexStatus === 'indexing') return;
+    statusMissesRef.current = 0;
     setIndexStatus('indexing');
     try {
-      const data = await kbIndexAll();
-      setIndexStatus('success');
-      toast.success(data.message || 'Knowledge base indexed successfully');
-      await fetchStats();
-      await fetchDocuments();
+      const data = await kbStartIndexJob();
+      if (!data?.accepted) {
+        // Another job owns the run; follow it instead of starting a second one.
+        setIndexJob(data?.job || null);
+        toast(data?.message || 'An indexing job is already running');
+        return;
+      }
+      setIndexJob(data.job || null);
     } catch (error) {
-      setIndexStatus('error');
-      toast.error(`Indexing failed: ${error.message}`);
+      setIndexStatus('startFailed');
+      toast.error(`Indexing failed to start: ${error.message}`);
     }
   };
 
@@ -330,18 +412,25 @@ const KnowledgePanel = () => {
     idle: { label: 'Ready', color: 'text-muted', icon: AlertCircle },
     indexing: { label: 'Indexing...', color: 'text-glow', icon: Loader2 },
     success: { label: 'Indexed', color: 'text-success', icon: CheckCircle2 },
+    partial: { label: 'Partly Indexed', color: 'text-glow', icon: AlertCircle },
+    // Only a job the server actually reports as failed may claim indexing failed.
     error: { label: 'Index Failed', color: 'text-error', icon: AlertCircle },
+    startFailed: { label: 'Could Not Start', color: 'text-error', icon: AlertCircle },
+    unavailable: { label: 'Progress Unreadable', color: 'text-glow', icon: AlertCircle },
   };
 
-  const status = statusConfig[indexStatus];
+  const status = statusConfig[indexStatus] || statusConfig.idle;
   const StatusIcon = status.icon;
+  const failedDocuments = documents.filter((doc) => doc.status === 'failed');
+  const skippedDocuments = documents.filter((doc) => doc.status === 'skipped');
+  const jobRunning = indexStatus === 'indexing' && indexJob?.status === 'running';
 
   return (
     <motion.aside
       initial={{ x: 20, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="flex flex-col h-full w-80 min-w-[320px] glass-card border-l border-border rounded-none border-t-0 border-b-0 border-r-0 overflow-hidden"
+      className="querya-right-panel flex flex-col h-full w-full min-w-0 overflow-hidden"
     >
       <div className="p-5 border-b border-border">
         <h2 className="text-sm font-semibold text-white">Knowledge Base</h2>
@@ -354,6 +443,8 @@ const KnowledgePanel = () => {
           <StatCard icon={Layers} label="Chunks" value={stats?.total_chunks} loading={statsLoading} />
           <StatCard icon={CheckCircle2} label="Indexed" value={stats?.indexed_documents} loading={statsLoading} />
           <StatCard icon={AlertCircle} label="Pending" value={stats?.pending_documents} loading={statsLoading} />
+          <StatCard icon={AlertCircle} label="Failed" value={stats?.failed_documents} loading={statsLoading} />
+          <StatCard icon={AlertCircle} label="Skipped" value={stats?.skipped_documents} loading={statsLoading} />
         </div>
 
         <div className="p-4 rounded-xl bg-white/[0.04] border border-border space-y-3">
@@ -362,8 +453,63 @@ const KnowledgePanel = () => {
             <StatusIcon
               className={`w-4 h-4 ${status.color} ${indexStatus === 'indexing' ? 'animate-spin' : ''}`}
             />
-            <span className={`text-sm font-medium ${status.color}`}>{status.label}</span>
+            <span
+              className={`text-sm font-medium ${status.color}`}
+              data-testid="index-status"
+              aria-live="polite"
+            >
+              {status.label}
+            </span>
+            {indexJob?.total > 0 && (
+              <span className="text-[10px] text-muted ml-auto" aria-live="polite">
+                {indexJob.processed} of {indexJob.total}
+                {indexJob.current_document ? ` · ${indexJob.current_document}` : ''}
+              </span>
+            )}
           </div>
+          {indexJob?.message && (
+            <p className="text-[10px] text-secondary-text">{indexJob.message}</p>
+          )}
+          {jobRunning && indexJob?.total > 0 && (
+            <div
+              className="h-1 rounded-full bg-white/[0.06] overflow-hidden"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={indexJob.total}
+              aria-valuenow={indexJob.processed}
+            >
+              <div
+                className="h-full bg-primary transition-all"
+                style={{ width: `${Math.round((indexJob.processed / indexJob.total) * 100)}%` }}
+              />
+            </div>
+          )}
+          {!jobRunning && failedDocuments.length > 0 && (
+            <div className="rounded-lg border border-error/30 bg-error/[0.06] p-2.5 space-y-1.5">
+              <p className="text-[10px] uppercase tracking-widest text-error">
+                {failedDocuments.length} failed
+              </p>
+              <ul className="space-y-1.5 max-h-32 overflow-y-auto">
+                {failedDocuments.map((doc) => (
+                  <li key={doc.filename} className="text-[10px] leading-snug">
+                    <span className="text-white break-all">{doc.filename}</span>
+                    {doc.failed_stage && (
+                      <span className="text-muted"> · stage: {doc.failed_stage}</span>
+                    )}
+                    {doc.error && (
+                      <p className="text-secondary-text break-all">{doc.error}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!jobRunning && skippedDocuments.length > 0 && (
+            <p className="text-[10px] text-muted">
+              {skippedDocuments.length} skipped: no indexable content (empty files or nothing
+              extractable).
+            </p>
+          )}
           {stats?.last_updated && (
             <div className="flex items-center gap-1.5 text-xs text-muted">
               <Clock className="w-3 h-3" />

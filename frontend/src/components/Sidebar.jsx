@@ -12,6 +12,9 @@ import {
   Check,
   Pencil,
   Boxes,
+  ChevronLeft,
+  ChevronRight,
+  History,
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { MODES } from '../context/AppContext';
@@ -31,6 +34,8 @@ const Sidebar = ({
   storageUsed,
   onSwitchWorkspace,
   onBack,
+  collapsed,
+  onToggleCollapse,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState(null);
@@ -76,10 +81,74 @@ const Sidebar = ({
   return (
     <motion.aside
       initial={{ x: -20, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="querya-sidebar flex flex-col h-full w-64 min-w-[256px] glass-card border-r border-border rounded-none border-t-0 border-b-0 border-l-0"
+      animate={{ x: 0, opacity: 1, width: collapsed ? 66 : 260, minWidth: collapsed ? 66 : 260 }}
+      transition={{ x: { duration: 0.4 }, opacity: { duration: 0.4 }, width: { duration: 0.28, ease: 'easeInOut' }, minWidth: { duration: 0.28, ease: 'easeInOut' } }}
+      className={`querya-sidebar relative flex flex-col h-full glass-card border-0 ${collapsed ? 'is-collapsed' : ''}`}
     >
+      <motion.button
+        type="button"
+        onClick={onToggleCollapse}
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        whileHover={{ scale: 1.06 }}
+        whileTap={{ scale: 0.94 }}
+        className="querya-sidebar-toggle absolute z-20 top-4 -right-3 w-7 h-7 rounded-full flex items-center justify-center text-secondary-text"
+      >
+        {collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+      </motion.button>
+
+      {collapsed ? (
+        <div className="querya-sidebar-rail flex flex-col items-center h-full py-4 gap-3">
+          <button onClick={onBack} className="querya-rail-button" title="Back to workspaces" aria-label="Back to workspaces">
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="querya-brand-gradient w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm" title="Querya AI">
+            <Sparkles className="w-4 h-4 text-white" />
+          </div>
+          <div className="w-9 h-px bg-white/[0.07] my-1" />
+          {(availableWorkspaces.length ? availableWorkspaces : [MODES.COMPANY, MODES.UPLOAD].map((name) => ({ name }))).map((entry) => {
+            const Icon = entry.name === MODES.UPLOAD ? Upload : entry.name === MODES.COMPANY ? Building2 : Boxes;
+            const label = entry.display_name || entry.name;
+            const isActive = workspace === entry.name;
+            return (
+              <button
+                key={entry.name}
+                onClick={() => onSwitchWorkspace(entry.name)}
+                className={`querya-rail-button ${isActive ? 'is-active' : ''}`}
+                title={label}
+                aria-label={label}
+              >
+                <Icon className="w-4 h-4" />
+              </button>
+            );
+          })}
+          <div className="w-9 h-px bg-white/[0.07] my-1" />
+          <button onClick={onNewChat} className="querya-rail-button is-primary" title="New Chat" aria-label="New Chat">
+            <MessageSquarePlus className="w-4 h-4" />
+          </button>
+          <button onClick={onToggleCollapse} className="querya-rail-button" title="Search chats" aria-label="Search chats">
+            <Search className="w-4 h-4" />
+          </button>
+          <button onClick={onToggleCollapse} className="querya-rail-button" title="Chat history" aria-label="Chat history">
+            <History className="w-4 h-4" />
+          </button>
+          {!isEnterprise && (
+            <button onClick={onToggleCollapse} className="querya-rail-button" title={`Storage ${formatFileSize(storageUsed)}`} aria-label={`Storage ${formatFileSize(storageUsed)}`}>
+              <HardDrive className="w-4 h-4" />
+            </button>
+          )}
+          <div className="flex-1" />
+          <button className="querya-rail-button" title="Settings" aria-label="Settings">
+            <Settings className="w-4 h-4" />
+          </button>
+        </div>
+      ) : (
+      <motion.div
+        initial={{ opacity: 0, x: -4 }}
+        animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.18 }}
+        className="flex flex-col h-full min-w-0 overflow-hidden"
+      >
       <div className="p-5 border-b border-border">
         <button
           onClick={onBack}
@@ -99,7 +168,7 @@ const Sidebar = ({
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5 p-1 rounded-xl bg-white/[0.04] border border-border">
+        <div className="mt-3 flex flex-wrap gap-1 p-1 rounded-xl bg-surface/60 border border-border/10">
           {(availableWorkspaces.length ? availableWorkspaces : [MODES.COMPANY, MODES.UPLOAD].map((name) => ({ name }))).map((entry) => {
             const isActive = workspace === entry.name;
             const Icon = entry.name === MODES.UPLOAD ? Upload : entry.name === MODES.COMPANY ? Building2 : Boxes;
@@ -107,12 +176,14 @@ const Sidebar = ({
               <button
                 key={entry.name}
                 onClick={() => onSwitchWorkspace(entry.name)}
-                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] transition-all ${
-                  isActive ? 'bg-primary/20 text-white border border-primary/30' : 'text-muted hover:text-secondary-text'
+                className={`flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] transition-colors ${
+                  isActive
+                    ? 'bg-surface-active text-white'
+                    : 'text-muted hover:text-secondary-text hover:bg-surface-hover/60'
                 }`}
                 title={entry.display_name || entry.name}
               >
-                <Icon className="w-3 h-3" />
+                <Icon className={`w-3 h-3 ${isActive ? 'text-glow' : ''}`} />
                 <span className="truncate max-w-[80px]">{entry.display_name || entry.name}</span>
               </button>
             );
@@ -144,10 +215,10 @@ const Sidebar = ({
       </div>
 
       <div className="flex-1 overflow-y-auto px-3 pb-3">
-        <p className="text-[10px] uppercase tracking-widest text-muted px-2 mb-2">
+        <p className="micro-label px-2 mb-2">
           {isSearching ? 'Search Results' : 'Chat History'}
         </p>
-        <div className="space-y-1">
+        <div className="space-y-2">
           {conversationsLoading ? (
             <p className="text-xs text-muted px-2 py-4 text-center">Loading conversations...</p>
           ) : visible.length === 0 ? (
@@ -156,17 +227,26 @@ const Sidebar = ({
             </p>
           ) : (
             visible.map((conv) => (
-              <motion.div
-                key={conv.id}
-                whileHover={{ x: 2 }}
-                className={`group flex items-center gap-2 px-3 py-2.5 rounded-xl cursor-pointer transition-all text-sm ${
-                  activeConversationId === conv.id
-                    ? 'bg-primary/20 border border-primary/30 text-white'
-                    : 'text-secondary-text hover:bg-white/5 border border-transparent'
-                }`}
-                onClick={() => onSelectConversation(conv.id)}
-              >
-                <MessageSquarePlus className="w-3.5 h-3.5 flex-shrink-0 opacity-60" />
+              <div key={conv.id} className="p-1 rounded-xl border border-white/10 bg-transparent backdrop-blur-none">
+                <motion.div
+                  className={`group relative flex items-center gap-2.5 px-2.5 py-2 rounded-lg cursor-pointer transition-colors text-sm ${
+                    activeConversationId === conv.id
+                      ? 'bg-surface-active/70 text-white'
+                      : 'text-secondary-text hover:bg-surface-hover/60'
+                  }`}
+                  onClick={() => onSelectConversation(conv.id)}
+                >
+                {activeConversationId === conv.id && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-1/2 -translate-y-1/2 h-4 w-[2px] rounded-full bg-glow/70"
+                  />
+                )}
+                <MessageSquarePlus
+                  className={`w-3.5 h-3.5 flex-shrink-0 ${
+                    activeConversationId === conv.id ? 'text-glow opacity-90' : 'opacity-45'
+                  }`}
+                />
                 {renamingId === conv.id ? (
                   <input
                     autoFocus
@@ -214,6 +294,7 @@ const Sidebar = ({
                   </button>
                 )}
               </motion.div>
+              </div>
             ))
           )}
         </div>
@@ -221,9 +302,9 @@ const Sidebar = ({
 
       <div className="p-3 border-t border-border space-y-2">
         {!isEnterprise && (
-          <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/[0.04] border border-border">
+          <div className="glass-raised flex items-center justify-between px-3 py-2 rounded-xl">
             <div className="flex items-center gap-2">
-              <HardDrive className="w-3.5 h-3.5 text-primary" />
+              <HardDrive className="w-3.5 h-3.5 text-glow" />
               <span className="text-xs text-muted">Storage</span>
             </div>
             <span className="text-xs font-medium text-white">{formatFileSize(storageUsed)}</span>
@@ -232,12 +313,14 @@ const Sidebar = ({
 
         <motion.button
           whileHover={{ x: 2 }}
-          className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs text-muted hover:text-secondary-text hover:bg-white/5 transition-all"
+          className="ghost-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs"
         >
           <Settings className="w-4 h-4" />
           Settings
         </motion.button>
       </div>
+      </motion.div>
+      )}
     </motion.aside>
   );
 };

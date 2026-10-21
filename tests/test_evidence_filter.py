@@ -58,6 +58,47 @@ def _result():
 
 def test_normalized_similarity_squashes_rerank_logits():
     assert ef.normalized_similarity(rerank_score=0.0) == 0.5
+
+
+def test_visual_target_scoping_keeps_the_uniquely_matching_image_and_drops_unrelated_sources():
+    chunks = [
+        RetrievedChunk("sales-1", "[Visual Evidence] Sales Performance Dashboard. Product Sold: 99067.",
+                       "sales.png", "sales.png", {"source_type": "image", "text_origin": "vision"}),
+        RetrievedChunk("portfolio-1", "[Visual Evidence] LiveRamp in US Orders, 2016 to 2021.",
+                       "Project Portfolio.pptx", "Project Portfolio.pptx", {"source_type": "presentation", "text_origin": "vision"}),
+        RetrievedChunk("report-1", "A project overview with general sales context.",
+                       "overview.pdf", "overview.pdf", {"source_type": "pdf"}),
+    ]
+    result = RetrievalResult(
+        chunks=chunks,
+        context="all evidence",
+        citations=[chunk.filename for chunk in chunks],
+        citation_details=[_detail(chunk.filename, chunk.text, None) for chunk in chunks],
+    )
+
+    focused = ef.focus_visual_retrieval(result, "Describe the sales performance dashboard metrics.")
+
+    assert [chunk.filename for chunk in focused.chunks] == ["sales.png"]
+    assert focused.citations == ["sales.png"]
+    assert "Sales Performance Dashboard" in focused.context
+    assert "LiveRamp" not in focused.context
+
+
+def test_visual_target_scoping_preserves_explicit_comparison_sources():
+    chunks = [
+        RetrievedChunk("sales-1", "[Visual Evidence] Sales Performance Dashboard.",
+                       "sales.png", "sales.png", {"source_type": "image", "text_origin": "vision"}),
+        RetrievedChunk("portfolio-1", "[Visual Evidence] LiveRamp US Orders.",
+                       "Project Portfolio.pptx", "Project Portfolio.pptx", {"source_type": "presentation", "text_origin": "vision"}),
+    ]
+    result = RetrievalResult(
+        chunks=chunks, context="all evidence", citations=[chunk.filename for chunk in chunks],
+        citation_details=[_detail(chunk.filename, chunk.text, None) for chunk in chunks],
+    )
+
+    focused = ef.focus_visual_retrieval(result, "Compare the dashboard with the presentation chart.")
+
+    assert focused is result
     assert ef.normalized_similarity(rerank_score=-1.7) < 0.5
     assert ef.normalized_similarity(semantic_score=0.73) == 0.73
     assert ef.normalized_similarity(semantic_score=1.9) == 1.0
@@ -262,3 +303,19 @@ def test_relevance_filter_drops_rows_below_low_floor():
         RetrievalResult(chunks=chunks, context="x", citations=[], citation_details=[])
     )
     assert [c.id for c in kept.chunks] == ["s"]
+
+
+def test_relevance_filter_relative_cluster_preserves_sibling_and_drops_noise():
+    # When top candidate has moderate confidence (clearing floor), relative cutoff
+    # retains valid sibling candidates while dropping irrelevant noise.
+    chunks = [
+        RetrievedChunk(id="c1", text="Primary policy statement.", filename="policy.pdf", path="policy.pdf", rerank_score=-0.5),
+        RetrievedChunk(id="c2", text="Secondary policy details.", filename="policy.pdf", path="policy.pdf", rerank_score=-1.8),
+        RetrievedChunk(id="c3", text="Unrelated invoice noise.", filename="invoice.pdf", path="invoice.pdf", rerank_score=-6.0),
+    ]
+    kept = ef.filter_by_relevance(
+        RetrievalResult(chunks=chunks, context="x", citations=["policy.pdf", "invoice.pdf"], citation_details=[])
+    )
+    assert [c.id for c in kept.chunks] == ["c1", "c2"]
+    assert kept.citations == ["policy.pdf"]
+

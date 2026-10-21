@@ -8,10 +8,12 @@ searches the enterprise index.
 """
 
 from __future__ import annotations
+from typing import Any
 
 import logging
+import re
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from pathlib import Path
 import time
@@ -44,6 +46,78 @@ from backend.services.evaluation_service import capture_live_evaluation_artifact
 
 router = APIRouter(prefix="/workspace", tags=["Workspace"])
 logger = logging.getLogger(__name__)
+
+_EMPLOYEE_ID_RE = re.compile(r"\bEMP\d{2,4}\b", re.I)
+_INCIDENT_ID_RE = re.compile(r"\bINC\d{1,6}\b", re.I)
+
+
+def _resolve_employee_reference(question: str, previous_messages: list[dict]) -> tuple[bool, str | None]:
+    """Resolve person references only when the immediately preceding exchange is unambiguous."""
+    q = question or ""
+    employee_ref = re.search(r"\bthat employee\b", q, re.I)
+    their_manager_ref = re.search(r"\btheir manager\b", q, re.I)
+    manager_ref = re.search(r"\bthat manager\b", q, re.I)
+    if not (employee_ref or their_manager_ref or manager_ref):
+        return False, None
+    if len(previous_messages) < 2:
+        return True, None
+    prior_user, prior_assistant = previous_messages[-2:]
+    if prior_user.get("role") != "user" or prior_assistant.get("role") != "assistant":
+        return True, None
+    prior_question = prior_user.get("content", "")
+    prior_answer = prior_assistant.get("content", "")
+    incident_ids = {value.upper() for value in _INCIDENT_ID_RE.findall(prior_question)}
+    employee_ids_in_question = {value.upper() for value in _EMPLOYEE_ID_RE.findall(prior_question)}
+    employee_ids_in_answer = {value.upper() for value in _EMPLOYEE_ID_RE.findall(prior_answer)}
+
+    if manager_ref:
+        # A manager antecedent must come from an immediately preceding manager
+        # lookup and its explicit manager-ID evidence, not from any other ID in
+        # the answer (which may also mention the employee being managed).
+        if not re.search(r"\b(?:reporting\s+)?manager\b", prior_question, re.I):
+            return True, None
+        manager_ids = {
+            value.upper()
+            for value in re.findall(r"\breporting\s+manager\s+ID\s+(EMP\d{2,4})\b", prior_answer, re.I)
+        }
+        if len(manager_ids) != 1:
+            return True, None
+        manager_id = next(iter(manager_ids))
+        if re.search(r"\bdepartment\b", q, re.I):
+            return True, f"What is the department of employee {manager_id}?"
+        if re.search(r"\bdesignation\b", q, re.I):
+            return True, f"What is the official designation of employee {manager_id}?"
+        return True, f"What is the role of employee {manager_id}?"
+
+    if their_manager_ref:
+        if len(employee_ids_in_question) == 1:
+            employee_id = next(iter(employee_ids_in_question))
+            if employee_id not in employee_ids_in_answer:
+                return True, None
+        elif len(incident_ids) == 1:
+            incident_id = next(iter(incident_ids))
+            answered_incidents = {value.upper() for value in _INCIDENT_ID_RE.findall(prior_answer)}
+            if answered_incidents != {incident_id} or len(employee_ids_in_answer) != 1:
+                return True, None
+            employee_id = next(iter(employee_ids_in_answer))
+        else:
+            return True, None
+        return True, f"Who is the reporting manager of employee {employee_id}?"
+
+    if len(employee_ids_in_question) == 1:
+        employee_id = next(iter(employee_ids_in_question))
+        if employee_id not in employee_ids_in_answer:
+            return True, None
+    elif len(incident_ids) == 1:
+        incident_id = next(iter(incident_ids))
+        answered_incidents = {value.upper() for value in _INCIDENT_ID_RE.findall(prior_answer)}
+        if answered_incidents != {incident_id} or len(employee_ids_in_answer) != 1:
+            return True, None
+        employee_id = next(iter(employee_ids_in_answer))
+    else:
+        return True, None
+    rewritten = re.sub(r"\bthat\s+employee\b", f"employee {employee_id}", q, flags=re.I)
+    return True, rewritten
 
 
 class CreateConversationRequest(BaseModel):
@@ -208,6 +282,7 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
 
     workspace = request.workspace or conversation["workspace"]
     previous_messages = storage.get_messages(conversation_id)
+    is_employee_followup, resolved_question = _resolve_employee_reference(question, previous_messages)
 
     user_message = storage.add_message(conversation_id, "user", question)
 
@@ -217,28 +292,39 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
 
     memory = build_memory_context(question, conversation_id)
 
-    try:
-        if workspace == "upload":
-            result = chat_with_conversation_files(
+    if is_employee_followup and resolved_question is None:
+        result = {
+            "answer": "I couldn't safely identify which employee you mean. Please provide the employee ID or repeat the incident ID.",
+            "citations": [],
+            "citation_details": [],
+            "workspace": workspace,
+            "agent_action": "clarification_needed",
+            "plan": None,
+        }
+    else:
+        try:
+            routed_question = resolved_question or question
+            if workspace == "upload":
+                result = chat_with_conversation_files(
+                    conversation_id,
+                    routed_question,
+                    memory_context=memory["memory_context"],
+                )
+            else:
+                result = run_agentic_rag(
+                    question=routed_question,
+                    conversation_id=conversation_id,
+                    workspace="enterprise",
+                    memory_context=memory["memory_context"],
+                )
+        except Exception as exc:
+            storage.add_message(
                 conversation_id,
-                question,
-                memory_context=memory["memory_context"],
+                "assistant",
+                f"Sorry, something went wrong while answering: {exc}",
+                is_error=True,
             )
-        else:
-            result = run_agentic_rag(
-                question=question,
-                conversation_id=conversation_id,
-                workspace="enterprise",
-                memory_context=memory["memory_context"],
-            )
-    except Exception as exc:
-        storage.add_message(
-            conversation_id,
-            "assistant",
-            f"Sorry, something went wrong while answering: {exc}",
-            is_error=True,
-        )
-        raise HTTPException(status_code=500, detail=f"Failed to generate answer: {exc}")
+            raise HTTPException(status_code=500, detail=f"Failed to generate answer: {exc}")
 
     answer = result["answer"]
     if risk["blocked"]:
@@ -248,7 +334,10 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
         conversation_id,
         "assistant",
         answer,
-        metadata={"workspace": result.get("workspace", workspace)},
+        metadata={
+            "workspace": result.get("workspace", workspace),
+            "evidence_contract": result.get("evidence_contract"),
+        },
     )
     storage.add_citations(
         assistant_message["id"],
@@ -297,6 +386,7 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
         "answer": answer,
         "citations": result.get("citations", []),
         "citation_details": result.get("citation_details", []),
+        "evidence_contract": result.get("evidence_contract"),
         "memory_intent": memory["memory_intent"],
         "memory_matches": memory["memory_matches"],
         "conversation": storage.get_conversation(conversation_id),
@@ -496,12 +586,30 @@ def kb_index_all(_: dict = Depends(require_rank("manager"))):
     return kb_service.index_all()
 
 
+@router.post("/kb/index/jobs")
+def kb_start_index_job(_: dict = Depends(require_rank("manager"))):
+    """Start the full-corpus indexing job in the background and return at once.
+
+    A request while a job is already running is refused rather than started, so a
+    double click cannot launch two concurrent rebuilds.
+    """
+    return kb_service.start_index_job()
+
+
+@router.get("/kb/index/job")
+def kb_index_job_status(user: dict = Depends(get_current_user)):
+    """Real progress and per-document failure detail for the indexing job."""
+    return kb_service.get_index_job()
+
+
 @router.post("/kb/documents")
 async def kb_add_document(file: UploadFile = File(...), _: dict = Depends(require_rank("manager"))):
     content = await file.read()
     result = kb_service.add_document(file.filename or "upload", content)
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
+    if result["status"] == "failed":
+        raise HTTPException(status_code=500, detail=result["message"])
     return result
 
 
@@ -511,6 +619,8 @@ async def kb_replace_document(file: UploadFile = File(...), _: dict = Depends(re
     result = kb_service.replace_document(file.filename or "upload", content)
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
+    if result["status"] == "failed":
+        raise HTTPException(status_code=500, detail=result["message"])
     return result
 
 
@@ -527,6 +637,8 @@ def kb_reindex_document(filename: str, _: dict = Depends(require_rank("manager")
     result = kb_service.reindex_document(filename)
     if result["status"] == "error":
         raise HTTPException(status_code=404, detail=result["message"])
+    if result["status"] == "failed":
+        raise HTTPException(status_code=500, detail=result["message"])
     return result
 
 
@@ -540,15 +652,13 @@ def kb_sync_status(user: dict = Depends(get_current_user)):
 def kb_file_preview(filename: str, user: dict = Depends(get_current_user)):
     """Serve a knowledge-base file (images for preview, PDFs for the viewer).
 
-    The filename is resolved against the knowledge base directory so arbitrary
-    paths cannot be read.
+    The name is resolved through the document registry, so a document indexed in a
+    subdirectory is found, and every candidate has to resolve inside the knowledge
+    base, so arbitrary paths cannot be read.
     """
-    from backend.services.kb_service import KNOWLEDGE_BASE
-
-    safe_name = Path(filename).name
-    candidate = KNOWLEDGE_BASE / safe_name
-    if not candidate.exists():
-        raise HTTPException(status_code=404, detail="File not found")
+    candidate, reason = kb_service.resolve_source_file(filename)
+    if candidate is None:
+        raise HTTPException(status_code=404, detail=kb_service.source_unavailable_message(filename, reason))
     ext = candidate.suffix.lower()
     media_type = {
         ".png": "image/png",
@@ -558,7 +668,7 @@ def kb_file_preview(filename: str, user: dict = Depends(get_current_user)):
         ".gif": "image/gif",
         ".pdf": "application/pdf",
     }.get(ext, "application/octet-stream")
-    return FileResponse(candidate, media_type=media_type, filename=safe_name)
+    return FileResponse(candidate, media_type=media_type, filename=candidate.name)
 
 
 @router.post("/kb/sync")
@@ -696,3 +806,79 @@ def remove_workspace_member(
     if not storage.remove_workspace_member(workspace_name, user_id):
         raise HTTPException(status_code=404, detail="Membership not found")
     return {"message": "Member removed", "workspace": workspace_name, "user_id": user_id}
+
+
+class WorkspaceEvidencePdfRequest(BaseModel):
+    citations: list[dict[str, Any]] = []
+    question: str = ""
+    answer_title: str = ""
+    workspace: str = "upload"
+    conversation_id: str | None = None
+
+
+@router.post("/evidence-pdf")
+def create_workspace_evidence_pdf(
+    request: WorkspaceEvidencePdfRequest,
+    user: dict = Depends(get_current_user),
+):
+    """Generate a combined, scrollable evidence PDF with pale-pink highlights and index for workspace."""
+    import json
+    from backend.services.pdf_evidence_service import generate_combined_evidence_pdf
+
+    if request.conversation_id:
+        conversation = storage.get_conversation(request.conversation_id)
+        if not conversation or not _can_access(conversation, user):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+    pdf_bytes, mapping = generate_combined_evidence_pdf(
+        citations=request.citations,
+        question=request.question,
+        answer_title=request.answer_title,
+        workspace=request.workspace or "upload",
+        conversation_id=request.conversation_id,
+    )
+    headers = {
+        "Content-Disposition": 'inline; filename="evidence_combined.pdf"',
+        "X-Evidence-Index": json.dumps(mapping),
+        "Access-Control-Expose-Headers": "X-Evidence-Index, Content-Disposition",
+    }
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
+
+
+@router.get("/evidence-pdf")
+def get_workspace_evidence_pdf(
+    filename: str | None = None,
+    page: int = 1,
+    evidence: str = "",
+    question: str = "",
+    conversation_id: str | None = None,
+    user: dict = Depends(get_current_user),
+):
+    """Get evidence PDF for a citation or combined sources in workspace."""
+    import json
+    from backend.services.pdf_evidence_service import generate_combined_evidence_pdf
+
+    if conversation_id:
+        conversation = storage.get_conversation(conversation_id)
+        if not conversation or not _can_access(conversation, user):
+            raise HTTPException(status_code=404, detail="Conversation not found")
+
+    citations = []
+    if filename:
+        citations.append({
+            "documentName": filename,
+            "pageNumber": page,
+            "evidence": evidence,
+        })
+    pdf_bytes, mapping = generate_combined_evidence_pdf(
+        citations=citations,
+        question=question,
+        workspace="upload" if conversation_id else "enterprise",
+        conversation_id=conversation_id,
+    )
+    headers = {
+        "Content-Disposition": 'inline; filename="evidence_combined.pdf"',
+        "X-Evidence-Index": json.dumps(mapping),
+        "Access-Control-Expose-Headers": "X-Evidence-Index, Content-Disposition",
+    }
+    return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)

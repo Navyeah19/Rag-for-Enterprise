@@ -18,6 +18,29 @@ Object.defineProperty(window, 'matchMedia', {
   }),
 });
 
+// framer-motion's whileInView reads IntersectionObserver at mount time, and jsdom
+// does not implement it. Reporting each observed element as visible keeps
+// scroll-revealed content reachable in tests.
+class StubIntersectionObserver {
+  constructor(callback) {
+    this.callback = callback;
+  }
+
+  observe(target) {
+    this.callback([{ isIntersecting: true, target }], this);
+  }
+
+  unobserve() {}
+
+  disconnect() {}
+
+  takeRecords() {
+    return [];
+  }
+}
+
+window.IntersectionObserver = window.IntersectionObserver || StubIntersectionObserver;
+
 afterEach(() => {
   cleanup();
 });

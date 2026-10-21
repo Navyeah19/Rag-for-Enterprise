@@ -71,7 +71,7 @@ def test_streaming_with_cache_hit():
     semantic_cache.clear()
     
     # Add a cached entry
-    from backend.services.semantic_cache import SemanticCacheEntry
+    from backend.services.semantic_cache import SemanticCacheEntry, RAG_RESPONSE_CACHE_VERSION
     import time
     cached_entry = SemanticCacheEntry(
         query="test question",
@@ -80,6 +80,9 @@ def test_streaming_with_cache_hit():
         citations=["doc.pdf"],
         citation_details=[{"document_name": "doc.pdf", "page": 1}],
         timestamp=time.time(),
+        # set() stamps every entry with the pipeline version it was written under
+        # and get() only serves that version; a hand-built entry needs it too.
+        metadata={"pipeline_version": RAG_RESPONSE_CACHE_VERSION},
     )
     semantic_cache._entries.append(cached_entry)
     
@@ -151,6 +154,60 @@ def test_streaming_preserves_semantic_cache_storage():
         cached_entry = semantic_cache._entries[0]
         assert cached_entry.answer == "Test answer"
         assert cached_entry.citations == ["doc.pdf"]
+
+
+def test_stream_endpoint_refuses_a_record_question_supported_only_by_unrelated_documents():
+    """A record question is not answered from a service-desk diagram.
+
+    The streamed path builds its own prompt, so the answerability guard is
+    wired there independently of the agentic pipeline.
+    """
+    from fastapi.testclient import TestClient
+    from backend.app import app
+    from backend.services.retrieval_models import RetrievalResult, RetrievedChunk
+    from backend.services.security_service import get_current_user
+
+    steps = "Incident intake. Ticket triage. Escalation to L2. Resolution. Closure."
+    visual = RetrievedChunk(
+        id="service-desk-vision",
+        text=steps,
+        filename="service_desk_workflow.png",
+        path="service_desk_workflow.png",
+        metadata={"text_origin": "vision", "source_type": "image"},
+    )
+    contaminated = RetrievalResult(
+        chunks=[visual],
+        context=visual.text,
+        citations=[visual.filename],
+        citation_details=[{"documentName": visual.filename, "chunk_text": visual.text}],
+    )
+
+    client = TestClient(app)
+    app.dependency_overrides[get_current_user] = lambda: {"id": "tester", "role": "employee"}
+    try:
+        with patch(
+            "backend.services.agent_service.AgentOrchestrator.execute_plan", return_value=contaminated
+        ), patch(
+            "backend.services.llm_service.generate_text_stream",
+            side_effect=AssertionError("the model must not answer a record question from unrelated evidence"),
+        ), patch("backend.routers.knowledge_chat.capture_live_evaluation_artifacts"), patch(
+            "backend.routers.knowledge_chat.schedule_live_evaluation", return_value=None
+        ):
+            body = client.post(
+                "/knowledge/chat/stream",
+                json={"question": "Which projects is EMP021 allocated to?"},
+            ).text
+    finally:
+        app.dependency_overrides.clear()
+
+    events = [json.loads(line) for line in body.splitlines() if line.strip()]
+    answer = "".join(event.get("content", "") for event in events if event["type"] == "chunk")
+    assert answer == "I couldn't find this information in the enterprise knowledge base."
+    assert steps not in answer
+    # Nothing from this retrieval supports the answer, so nothing is presented
+    # as a citation — in the metadata sent before generation as well as at the end.
+    assert [event for event in events if event["type"] == "metadata"][0]["citations"] == []
+    assert [event for event in events if event["type"] == "done"][0]["citations"] == []
 
 
 if __name__ == "__main__":

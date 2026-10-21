@@ -1,0 +1,21 @@
+ticket_id,category,priority,status,owner_team,summary
+SD-0001,Access,P2,In Progress,Security,Synthetic support case 1
+SD-0002,Network,P3,Resolved,Infrastructure,Synthetic support case 2
+SD-0003,Software,P1,Open,IT Support,Synthetic support case 3
+SD-0004,Device,P2,In Progress,Security,Synthetic support case 4
+SD-0005,Access,P3,Resolved,Infrastructure,Synthetic support case 5
+SD-0006,Network,P1,Open,IT Support,Synthetic support case 6
+SD-0007,Software,P2,In Progress,Security,Synthetic support case 7
+SD-0008,Device,P3,Resolved,Infrastructure,Synthetic support case 8
+SD-0009,Access,P1,Open,IT Support,Synthetic support case 9
+SD-0010,Network,P2,In Progress,Security,Synthetic support case 10
+SD-0011,Software,P3,Resolved,Infrastructure,Synthetic support case 11
+SD-0012,Device,P1,Open,IT Support,Synthetic support case 12
+SD-0013,Access,P2,In Progress,Security,Synthetic support case 13
+SD-0014,Network,P3,Resolved,Infrastructure,Synthetic support case 14
+SD-0015,Software,P1,Open,IT Support,Synthetic support case 15
+SD-0016,Device,P2,In Progress,Security,Synthetic support case 16
+SD-0017,Access,P3,Resolved,Infrastructure,Synthetic support case 17
+SD-0018,Network,P1,Open,IT Support,Synthetic support case 18
+SD-0019,Software,P2,In Progress,Security,Synthetic support case 19
+SD-0020,Device,P3,Resolved,Infrastructure,Synthetic support case 20

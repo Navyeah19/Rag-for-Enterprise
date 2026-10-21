@@ -49,7 +49,7 @@ const MemoryPanel = () => {
       initial={{ x: 20, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.4 }}
-      className="flex flex-col h-full w-80 min-w-[320px] glass-card border-l border-border rounded-none border-t-0 border-b-0 border-r-0 overflow-hidden"
+      className="querya-right-panel flex flex-col h-full w-full min-w-0 overflow-hidden"
     >
       <div className="p-5 border-b border-border">
         <div className="flex items-center justify-between">

@@ -29,6 +29,25 @@ def _basename(filename: str) -> str:
     return re.split(r"[/\\]", filename or "Unknown")[-1]
 
 
+# Only identifier-like columns may drive a join. Free-text or attribute columns
+# that merely happen to share a name across tables (a "Status" column on both an
+# incident log and an allocation sheet, a project *name*, a date, a job title)
+# are NOT identifiers: equi-joining on them matches unrelated rows. Restricting
+# keys to identifiers is what keeps an incident joined to *its own* allocation
+# row instead of every allocation row that shares a status word or a project.
+_IDENTIFIER_SUFFIXES = ("id", "uuid", "code", "key", "number")
+_IDENTIFIER_EXACT = {"id", "uuid", "key", "code"}
+
+
+def _is_identifier_column(norm_name: str) -> bool:
+    """True when a normalized column name denotes an identifier, not an attribute."""
+    if not norm_name:
+        return False
+    if norm_name in _IDENTIFIER_EXACT:
+        return True
+    return any(norm_name.endswith(suffix) for suffix in _IDENTIFIER_SUFFIXES)
+
+
 @dataclass
 class RelatedRecord:
     """A single structured record (base or related) with its source identity."""
@@ -99,16 +118,20 @@ class JoinResult:
 
 
 def discover_join_keys(tables: dict[str, dict]) -> dict[str, set[str]]:
-    """Map a normalized column name to the set of tables that have it.
+    """Map a normalized identifier column to the set of tables that have it.
 
-    Only columns present in two or more tables are returned — those are the
-    only columns that can actually join tables together. The choice is driven
-    by the data, never by an assumed column name.
+    Only *identifier* columns present in two or more tables are returned — those
+    are the only columns that can legitimately relate one record to another.
+    Attribute columns that coincidentally share a name across tables (a status
+    word, a project name, a date) are never join keys. The choice is driven by
+    the data, never by an assumed column name.
     """
     column_tables: dict[str, set[str]] = defaultdict(set)
     for sid, table in tables.items():
         for header in table.get("headers") or []:
-            column_tables[_norm(header)].add(sid)
+            normalized = _norm(header)
+            if _is_identifier_column(normalized):
+                column_tables[normalized].add(sid)
     return {
         column: sids
         for column, sids in column_tables.items()
@@ -130,47 +153,76 @@ def _as_related(sid: str, table: dict, entry: dict) -> RelatedRecord:
     )
 
 
-def join_table(tables: dict[str, dict], base_sid: str) -> JoinResult:
-    """Join every row of ``base_sid`` with all related tables on shared keys.
+def _composite_key(values: dict, key_columns: list[str]) -> tuple[str, ...] | None:
+    """Normalized composite key over ``key_columns``, or None if any is missing.
 
-    An equi-join is performed on each column that appears in both the base
-    table and at least one other table, matching on the actual (normalized)
-    values. Every matching related record is preserved; duplicates are
-    prevented by de-duplicating on the related chunk id across all keys.
+    A record only participates in a join when it carries a value for *every*
+    identifier column in the composite key. A missing/blank identifier means the
+    relationship is unknown, so the record is never matched on a partial key.
+    """
+    composite: list[str] = []
+    for column in key_columns:
+        raw = values.get(column, "")
+        if raw is None or not str(raw).strip():
+            return None
+        composite.append(_norm(raw))
+    return tuple(composite)
+
+
+def join_table(tables: dict[str, dict], base_sid: str) -> JoinResult:
+    """Join every row of ``base_sid`` with related tables on shared identifiers.
+
+    For each related table the join key is the *full set* of identifier columns
+    shared with the base table, and a related row matches only when every one of
+    those identifiers is equal (a composite equi-join). This is what keeps a
+    record related to the rows that identify the *same* entity: an incident
+    sharing both ``Employee ID`` and ``Project ID`` with an allocation table
+    matches only the allocation for that employee on that project — never every
+    allocation row that happens to share the project. Duplicates are prevented by
+    de-duplicating on the related chunk id across all related tables.
     """
     shared = discover_join_keys(tables)
     keys = sorted(column for column, sids in shared.items() if base_sid in sids)
 
-    index: dict[str, dict[str, dict[str, list[dict]]]] = {}
-    for key in keys:
-        for sid in shared[key]:
-            if sid == base_sid:
-                continue
-            value_index: dict[str, list[dict]] = defaultdict(list)
-            for entry in tables[sid]["rows"]:
-                raw = entry.get("values", {}).get(key, "")
-                if raw is None or not str(raw).strip():
-                    continue
-                value_index[_norm(raw)].append(entry)
-            index.setdefault(key, {})[sid] = value_index
+    # Composite identifier key between the base and each related table.
+    related_keysets: dict[str, list[str]] = {}
+    for sid in tables:
+        if sid == base_sid:
+            continue
+        common = sorted(
+            column
+            for column, sids in shared.items()
+            if base_sid in sids and sid in sids
+        )
+        if common:
+            related_keysets[sid] = common
+
+    # Index each related table's rows by its composite key.
+    index: dict[str, dict[tuple[str, ...], list[dict]]] = {}
+    for sid, common in related_keysets.items():
+        value_index: dict[tuple[str, ...], list[dict]] = defaultdict(list)
+        for entry in tables[sid]["rows"]:
+            composite = _composite_key(entry.get("values", {}), common)
+            if composite is not None:
+                value_index[composite].append(entry)
+        index[sid] = value_index
 
     base_table = tables[base_sid]
     records: list[JoinedRecord] = []
     for entry in base_table["rows"]:
         base = _as_related(base_sid, base_table, entry)
+        base_values = entry.get("values", {})
         related_by_id: dict[str, RelatedRecord] = {}
         used_keys: set[str] = set()
-        for key in keys:
-            raw = entry.get("values", {}).get(key, "")
-            if raw is None or not str(raw).strip():
+        for sid, common in related_keysets.items():
+            composite = _composite_key(base_values, common)
+            if composite is None:
                 continue
-            normalized = _norm(raw)
-            for sid, value_index in index.get(key, {}).items():
-                for related_entry in value_index.get(normalized, []):
-                    related_by_id[str(related_entry.get("id", ""))] = _as_related(
-                        sid, tables[sid], related_entry
-                    )
-                    used_keys.add(key)
+            for related_entry in index[sid].get(composite, []):
+                related_by_id[str(related_entry.get("id", ""))] = _as_related(
+                    sid, tables[sid], related_entry
+                )
+                used_keys.update(common)
         records.append(
             JoinedRecord(
                 base=base,
@@ -182,7 +234,7 @@ def join_table(tables: dict[str, dict], base_sid: str) -> JoinResult:
             )
         )
 
-    related_sids = {sid for key in keys for sid in shared[key] if sid != base_sid}
+    related_sids = set(related_keysets)
     all_related_headers: list[str] = []
     seen_rel_norms = {_norm(k) for k in keys}
     for sid in sorted(related_sids):
@@ -195,16 +247,20 @@ def join_table(tables: dict[str, dict], base_sid: str) -> JoinResult:
     return JoinResult(base_sid=base_sid, keys=keys, records=records, related_headers=all_related_headers)
 
 
-def render_join_block(result: JoinResult) -> str:
+def render_join_block(result: JoinResult, exclude_columns: set[str] | None = None) -> str:
     """Render joined records as labelled lines, one block per base record.
 
     Related fields are labelled with their own column name and source, so a
     role and a department from different sources stay distinct. Records with
-    no match are marked unknown rather than guessed.
+    no match are marked unknown rather than guessed. ``exclude_columns``
+    names normalized base-table columns to omit — the foreign-key
+    identifiers that relate the base record to another entity, which are
+    not part of the base record's own evidence.
     """
     if not result.records:
         return ""
     key_headers = {_norm(key) for key in result.keys}
+    excluded = {_norm(column) for column in (exclude_columns or set())}
     label = ", ".join(result.keys) if result.keys else "shared key"
     lines = [f"[JOINED STRUCTURED RECORDS - joined on {label}]"]
     for record in result.records:
@@ -218,7 +274,8 @@ def render_join_block(result: JoinResult) -> str:
             f"- {' | '.join(key_labels) if key_labels else f'row {record.base.row}'}"
         )
         for header in record.base.headers:
-            if _norm(header) in key_headers:
+            norm = _norm(header)
+            if norm in key_headers or norm in excluded:
                 continue
             value = record.base.value_for(header)
             if value:
@@ -266,11 +323,14 @@ def _format_column_name(header: str) -> str:
     return " ".join(formatted)
 
 
-def render_join_table(result: JoinResult, title: str | None = None) -> str:
+def render_join_table(result: JoinResult, title: str | None = None, exclude_columns: set[str] | None = None) -> str:
     """Render joined records as a Markdown table with a concise heading.
 
     Columns are derived dynamically from actual source schemas.
     One record per row. Missing values are rendered as 'unknown'.
+    ``exclude_columns`` names normalized base-table columns to omit —
+    the foreign-key identifiers that relate the base record to another
+    entity — so a base record renders only its own descriptive fields.
     """
     if not result.records:
         return ""
@@ -287,19 +347,20 @@ def render_join_table(result: JoinResult, title: str | None = None) -> str:
     # 2. Base table remaining columns
     # 3. Related tables remaining columns
     key_norms = {_norm(k) for k in result.keys}
+    excluded = {_norm(column) for column in (exclude_columns or set())}
     col_order: list[tuple[str, str]] = []
     seen_col_norms: set[str] = set()
 
     for k in result.keys:
         kn = _norm(k)
-        if kn not in seen_col_norms:
+        if kn not in seen_col_norms and kn not in excluded:
             orig = next((h for h in first_base.headers if _norm(h) == kn), k)
             col_order.append((kn, _format_column_name(orig)))
             seen_col_norms.add(kn)
 
     for h in first_base.headers:
         hn = _norm(h)
-        if hn not in seen_col_norms:
+        if hn not in seen_col_norms and hn not in excluded:
             col_order.append((hn, _format_column_name(h)))
             seen_col_norms.add(hn)
 
@@ -322,25 +383,19 @@ def render_join_table(result: JoinResult, title: str | None = None) -> str:
 
     rows: list[str] = []
     for record in result.records:
-        if record.related:
-            for rel in record.related:
-                cells = []
-                for col_norm, _ in col_order:
-                    val = record.base.values.get(col_norm)
-                    if not val or not str(val).strip():
-                        val = rel.values.get(col_norm)
-                    if not val or not str(val).strip():
-                        val = "unknown"
-                    cells.append(str(val).strip())
-                rows.append("| " + " | ".join(cells) + " |")
-        else:
-            cells = []
-            for col_norm, _ in col_order:
-                val = record.base.values.get(col_norm)
-                if not val or not str(val).strip():
-                    val = "unknown"
-                cells.append(str(val).strip())
-            rows.append("| " + " | ".join(cells) + " |")
+        cells = []
+        for col_norm, _ in col_order:
+            val = record.base.values.get(col_norm)
+            if not val or not str(val).strip():
+                for rel in record.related:
+                    rel_val = rel.values.get(col_norm)
+                    if rel_val and str(rel_val).strip():
+                        val = rel_val
+                        break
+            if not val or not str(val).strip():
+                val = "unknown"
+            cells.append(str(val).strip())
+        rows.append("| " + " | ".join(cells) + " |")
 
     return f"{heading}\n\n{header_row}\n{sep_row}\n" + "\n".join(rows)
 

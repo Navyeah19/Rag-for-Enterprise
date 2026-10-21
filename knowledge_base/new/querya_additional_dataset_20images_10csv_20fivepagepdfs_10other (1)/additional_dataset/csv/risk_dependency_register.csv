@@ -1,0 +1,17 @@
+risk_id,project,risk_area,likelihood,impact,status,owner_team
+RISK-001,Orion,Security,Medium,Medium,Mitigating,Security
+RISK-002,Phoenix,Cost,High,High,Closed,Engineering
+RISK-003,Atlas,Dependency,Low,Low,Open,PMO
+RISK-004,Alpha,Schedule,Medium,Medium,Mitigating,Security
+RISK-005,Orion,Security,High,High,Closed,Engineering
+RISK-006,Phoenix,Cost,Low,Low,Open,PMO
+RISK-007,Atlas,Dependency,Medium,Medium,Mitigating,Security
+RISK-008,Alpha,Schedule,High,High,Closed,Engineering
+RISK-009,Orion,Security,Low,Low,Open,PMO
+RISK-010,Phoenix,Cost,Medium,Medium,Mitigating,Security
+RISK-011,Atlas,Dependency,High,High,Closed,Engineering
+RISK-012,Alpha,Schedule,Low,Low,Open,PMO
+RISK-013,Orion,Security,Medium,Medium,Mitigating,Security
+RISK-014,Phoenix,Cost,High,High,Closed,Engineering
+RISK-015,Atlas,Dependency,Low,Low,Open,PMO
+RISK-016,Alpha,Schedule,Medium,Medium,Mitigating,Security

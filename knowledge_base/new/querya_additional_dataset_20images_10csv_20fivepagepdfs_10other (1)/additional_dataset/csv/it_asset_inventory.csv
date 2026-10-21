@@ -1,0 +1,21 @@
+asset_id,asset_type,model,serial_number,status,custodian_team,warranty_end
+ASSET-001,Monitor,Model-2,SN-DEMO-0001,In Stock,Engineering,2027-02-15
+ASSET-002,Network Switch,Model-3,SN-DEMO-0002,Repair,Security,2027-03-15
+ASSET-003,Dock,Model-4,SN-DEMO-0003,Assigned,IT Operations,2027-04-15
+ASSET-004,Laptop,Model-5,SN-DEMO-0004,In Stock,Engineering,2027-05-15
+ASSET-005,Monitor,Model-1,SN-DEMO-0005,Repair,Security,2027-06-15
+ASSET-006,Network Switch,Model-2,SN-DEMO-0006,Assigned,IT Operations,2027-07-15
+ASSET-007,Dock,Model-3,SN-DEMO-0007,In Stock,Engineering,2027-08-15
+ASSET-008,Laptop,Model-4,SN-DEMO-0008,Repair,Security,2027-09-15
+ASSET-009,Monitor,Model-5,SN-DEMO-0009,Assigned,IT Operations,2027-10-15
+ASSET-010,Network Switch,Model-1,SN-DEMO-0010,In Stock,Engineering,2027-11-15
+ASSET-011,Dock,Model-2,SN-DEMO-0011,Repair,Security,2027-12-15
+ASSET-012,Laptop,Model-3,SN-DEMO-0012,Assigned,IT Operations,2027-01-15
+ASSET-013,Monitor,Model-4,SN-DEMO-0013,In Stock,Engineering,2027-02-15
+ASSET-014,Network Switch,Model-5,SN-DEMO-0014,Repair,Security,2027-03-15
+ASSET-015,Dock,Model-1,SN-DEMO-0015,Assigned,IT Operations,2027-04-15
+ASSET-016,Laptop,Model-2,SN-DEMO-0016,In Stock,Engineering,2027-05-15
+ASSET-017,Monitor,Model-3,SN-DEMO-0017,Repair,Security,2027-06-15
+ASSET-018,Network Switch,Model-4,SN-DEMO-0018,Assigned,IT Operations,2027-07-15
+ASSET-019,Dock,Model-5,SN-DEMO-0019,In Stock,Engineering,2027-08-15
+ASSET-020,Laptop,Model-1,SN-DEMO-0020,Repair,Security,2027-09-15

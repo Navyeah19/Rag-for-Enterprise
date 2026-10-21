@@ -197,3 +197,146 @@ def test_normal_question_without_structured_table_works(monkeypatch):
     answer_ws = generate_workspace_answer(question, context, workspace="enterprise")
     assert answer_ws == expected_response
 
+
+def test_answer_rules_state_completeness_without_supplying_factful_examples():
+    """Benchmark records showed answers recited verbatim from the prompt's examples.
+
+    A rule cannot illustrate a sentence shape with a value from the corpus: the
+    model repeats the value instead of the shape.
+    """
+    from backend.services.chat_service import _build_answer_rules
+
+    banned = (
+        "Aarav", "Project Alpha", "Project Titan", "aarav.sharma@querya.ai",
+        "500,000", "Floor 1", "[attribute", "[subject]", "[value from", "[what is counted]",
+    )
+    for question in (
+        "What is the official email of EMP001?",
+        "How should annual leave normally be requested?",
+        "How many projects are active?",
+        "Who led the Project Atlas meeting?",
+    ):
+        rules = _build_answer_rules(question)
+        for phrase in banned:
+            assert phrase not in rules, f"{question!r} prompt teaches the shape with {phrase!r}"
+        flat = " ".join(rules.split())
+        assert "complete, self-contained sentences" in flat
+        assert "every value in your answer comes from a retrieved line" in flat
+
+
+# ── Refusal recovery: a not-found reply gets one evidence-anchored retry ─────
+
+_REFUSAL_CONTEXT = (
+    "Vendor Security Policy: All third-party vendors must undergo security "
+    "assessments and compliance checks."
+)
+_REFUSAL_QUESTION = "What is the vendor security review procedure?"
+_NOT_FOUND_TEXT = "I couldn't find this information in the enterprise knowledge base."
+
+
+def _staged_generate(replies):
+    """Return a fake generate_text that plays back ``replies`` and records the prompts."""
+    calls = []
+
+    def _fake(prompt):
+        calls.append(prompt)
+        reply = replies[min(len(calls) - 1, len(replies) - 1)]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    return _fake, calls
+
+
+def test_refusal_is_retried_once_and_a_grounded_quote_is_restated(monkeypatch):
+    """A context line states the answer, so a first-pass refusal is overturned by quoting it."""
+    _fake, calls = _staged_generate([
+        _NOT_FOUND_TEXT,
+        "Evidence: All third-party vendors must undergo security assessments and compliance checks.\n"
+        "Answer: Vendors must undergo security assessments and compliance checks.",
+    ])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    answer = generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT)
+
+    assert answer == "Vendors must undergo security assessments and compliance checks."
+    assert len(calls) == 2
+    assert "Evidence:" in calls[1] and "Answer:" in calls[1]
+
+
+def test_retry_quoting_a_line_absent_from_the_context_keeps_the_refusal(monkeypatch):
+    """Recovery requires real evidence: an invented quote cannot overturn a refusal."""
+    _fake, calls = _staged_generate([
+        _NOT_FOUND_TEXT,
+        "Evidence: Vendors are audited every six months by the compliance team.\n"
+        "Answer: Vendors are audited every six months.",
+    ])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    assert generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT) == _NOT_FOUND_TEXT
+    assert len(calls) == 2
+
+
+def test_retry_that_says_none_or_echoes_its_own_template_keeps_the_refusal(monkeypatch):
+    """A genuine not-found and a template echo both stop at the refusal, retried once."""
+    for retry_reply in (
+        f"Evidence: none\nAnswer: {_NOT_FOUND_TEXT}",
+        "Evidence: <the copied context line, or the single word none if no line states the answer>\n"
+        "Answer: <the complete sentence>",
+    ):
+        _fake, calls = _staged_generate([_NOT_FOUND_TEXT, retry_reply])
+        monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+        assert generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT) == _NOT_FOUND_TEXT
+        assert len(calls) == 2
+
+
+def test_retry_that_paraphrases_a_refusal_is_not_a_recovery(monkeypatch):
+    """A retry that quotes a line but still declines has not found the answer."""
+    _fake, calls = _staged_generate([
+        _NOT_FOUND_TEXT,
+        "Evidence: All third-party vendors must undergo security assessments and compliance checks.\n"
+        "Answer: The vendor review interval is not specified in the provided context.",
+    ])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    assert generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT) == _NOT_FOUND_TEXT
+    assert len(calls) == 2
+
+
+def test_retry_provider_failure_returns_the_refusal_not_an_error_message(monkeypatch):
+    from backend.services.llm_service import LLMError
+
+    _fake, calls = _staged_generate([_NOT_FOUND_TEXT, LLMError("provider unavailable")])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    assert generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT) == _NOT_FOUND_TEXT
+    assert len(calls) == 2
+
+
+def test_an_answered_question_is_never_retried(monkeypatch):
+    """The retry is bounded to refusals; a grounded answer costs one call."""
+    _fake, calls = _staged_generate([
+        "Vendors must undergo security assessments and compliance checks."
+    ])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    answer = generate_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT)
+
+    assert answer == "Vendors must undergo security assessments and compliance checks."
+    assert len(calls) == 1
+
+
+def test_workspace_refusal_gets_the_same_evidence_anchored_retry(monkeypatch):
+    _fake, calls = _staged_generate([
+        _NOT_FOUND_TEXT,
+        "Evidence: All third-party vendors must undergo security assessments and compliance checks.\n"
+        "Answer: Vendors must undergo security assessments and compliance checks.",
+    ])
+    monkeypatch.setattr("backend.services.chat_service.generate_text", _fake)
+
+    answer = generate_workspace_answer(_REFUSAL_QUESTION, _REFUSAL_CONTEXT, workspace="enterprise")
+
+    assert answer == "Vendors must undergo security assessments and compliance checks."
+    assert len(calls) == 2
+

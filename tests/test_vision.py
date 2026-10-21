@@ -224,6 +224,43 @@ def test_query_routing_classification():
     assert classify_query("") == "text_only"
 
 
+def test_a_question_about_written_sources_is_not_routed_image_only():
+    # Asking where something is in a file is an idiom about the file's contents,
+    # and an image-only route discards every text chunk retrieval returned.
+    assert (
+        classify_query("Where is the login endpoint and which file authenticates the user?")
+        != "visual"
+    )
+    assert classify_query("What does the source code say about retries?") != "visual"
+    assert classify_query("Which document describes the release process?") != "visual"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Explain the architecture shown in 01_architecture.png, following the stages in order from data sources to the final answer.",
+        "List every component explicitly shown under Data Sources, Ingestion Pipeline, Retrieval, and LLM & Response.",
+        "Explain our enterprise RAG architecture from data sources through the final answer.",
+    ],
+)
+def test_data_sources_heading_does_not_turn_visual_question_into_mixed_route(question):
+    assert classify_query(question) == "visual"
+
+
+@pytest.mark.parametrize(
+    "question,expected_route",
+    [
+        ("How are Pinecone, BM25, and hybrid retrieval represented in the architecture?", "visual"),
+        ("What information is displayed in the dashboard, and what conclusions are directly supported by it?", "visual"),
+        ("Does the answer cite the actual PNG rather than an unrelated PDF or spreadsheet?", "visual"),
+        ("Who is the reporting manager of EMP021 according to the organization chart?", "visual"),
+        ("How are OCR and structured-data extraction used in the illustrated pipeline?", "visual"),
+    ],
+)
+def test_visual_regression_questions_activate_visual_route(question, expected_route):
+    assert classify_query(question) == expected_route
+
+
 def test_annotate_plan_adds_route():
     plan = annotate_plan(
         {"tools": ["enterprise_kb"]},
@@ -339,6 +376,454 @@ def test_mixed_retrieval_text_and_visual_evidence(tmp_path):
     assert "Office_Floor_Map.png" in filenames
     assert "IT_Handbook.docx" in filenames
     assert "[Visual Evidence from Office_Floor_Map.png]" in filtered.context
+
+
+def test_visual_image_candidates_are_searched_separately_from_similar_pdfs(tmp_path):
+    service = _hybrid_service(tmp_path)
+    question = "What information is displayed in the dashboard, and what conclusions are directly supported by it?"
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "dashboard-image",
+                "text": "[Visual Evidence] Sales Performance Dashboard. Total sales $10,032,628.85. Yearly sales share: 2003 35%, 2004 47%, 2005 18%.",
+                "filename": "sales.png",
+                "path": "nested/images/sales.png",
+                "metadata": {"source_type": "image", "content_type": "image", "text_origin": "vision"},
+            },
+            {
+                "id": "dashboard-image-details",
+                "text": "[Visual Evidence] The dashboard also shows Order Shipped 2617 and Product Sold 99067, with bar charts by year and product line.",
+                "filename": "sales.png",
+                "path": "nested/images/sales.png",
+                "metadata": {"source_type": "image", "content_type": "image", "text_origin": "vision"},
+            },
+            {
+                "id": "similar-pdf",
+                "text": "The dashboard and sales reports show information. Directly supported conclusions should cite the source. " * 8,
+                "filename": "sales_report.pdf",
+                "path": "reports/sales_report.pdf",
+                "metadata": {"source_type": "document", "content_type": "document"},
+            },
+            {
+                "id": "unrelated-image",
+                "text": "[Visual Evidence] A query flow diagram with user query, document retrieval, and response steps.",
+                "filename": "query_flow.png",
+                "path": "diagrams/query_flow.png",
+                "metadata": {"source_type": "image", "content_type": "image", "text_origin": "vision"},
+            },
+            {
+                "id": "second-unrelated-image",
+                "text": "[Visual Evidence] An architecture diagram with document ingestion and vector indexing components.",
+                "filename": "architecture.png",
+                "path": "diagrams/architecture.png",
+                "metadata": {"source_type": "image", "content_type": "image", "text_origin": "vision"},
+            },
+        ],
+    )
+
+    candidates = service._visual_keyword_search(question, "enterprise")
+    assert candidates
+    assert candidates[0].filename == "sales.png"
+    assert all(candidate.metadata.get("source_type") == "image" for candidate in candidates)
+    assert sum(candidate.filename == "sales.png" for candidate in candidates) == 2
+    result = service.retrieve(question, collection_id="enterprise", use_semantic=False)
+    assert "$10,032,628.85" in result.context
+    assert "sales.png" in result.citations
+
+
+def test_visual_source_targeting_uses_named_dashboard_identity_and_handles_ambiguity(tmp_path):
+    service = _hybrid_service(tmp_path)
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "sales-dashboard",
+                "text": (
+                    "[Visual Evidence] Sales Performance Dashboard. Total sales: "
+                    "$10,032,628.85. Yearly sales distribution: 2003, 2004, 2005. "
+                    "Bar charts compare yearly sales and product lines."
+                ),
+                "filename": "sales.png",
+                "path": "nested/images/sales.png",
+                "metadata": {
+                    "source_type": "image", "content_type": "image",
+                    "text_origin": "vision", "document_title": "sales",
+                },
+            },
+            {
+                "id": "kb-dashboard",
+                "text": (
+                    "[Visual Evidence] Knowledge Base Dashboard. Total Documents: 128. "
+                    "Indexed: 122. Pending: 0. Failed: 0. Skipped: 7."
+                ),
+                "filename": "kb_overview.png",
+                "path": "nested/images/kb_overview.png",
+                "metadata": {
+                    "source_type": "image", "content_type": "image",
+                    "text_origin": "vision", "document_title": "kb_overview",
+                },
+            },
+            {
+                "id": "sales-pdf",
+                "text": "Sales Performance Dashboard reports total sales $10,032,628.85.",
+                "filename": "sales_report.pdf",
+                "path": "reports/sales_report.pdf",
+                "metadata": {"source_type": "document", "content_type": "document"},
+            },
+        ],
+    )
+
+    sales = service._visual_candidates_for_query(
+        "What does the Sales Performance Dashboard show?", "enterprise"
+    )
+    assert {chunk.filename for chunk in sales} == {"sales.png"}
+    assert {chunk.path for chunk in sales} == {"nested/images/sales.png"}
+    assert any("$10,032,628.85" in chunk.text for chunk in sales)
+
+    knowledge_base = service._visual_candidates_for_query(
+        "What counts are shown on the Knowledge Base Dashboard?", "enterprise"
+    )
+    assert {chunk.filename for chunk in knowledge_base} == {"kb_overview.png"}
+    assert "Total Documents: 128" in knowledge_base[0].text
+
+    ambiguous = service._visual_candidates_for_query(
+        "What information is displayed in the dashboard?", "enterprise"
+    )
+    assert {chunk.filename for chunk in ambiguous} == {"sales.png", "kb_overview.png"}
+    assert all(chunk.metadata.get("source_type") == "image" for chunk in ambiguous)
+
+
+def test_named_image_targets_exact_source_and_keeps_all_visual_sibling_chunks(tmp_path):
+    service = _hybrid_service(tmp_path)
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "architecture-main",
+                "text": "[Visual Evidence] Data Sources: PDF, Excel, CSV, Web Pages, Code Repository, Internal Wiki. Ingestion Pipeline: Parsing & Extraction, Chunking, Metadata Enrichment.",
+                "filename": "01_architecture.png",
+                "path": "diagrams/01_architecture.png",
+                "chunk_index": 0,
+                "metadata": {"source_type": "image", "text_origin": "vision", "document_title": "01_architecture"},
+            },
+            {
+                "id": "architecture-retrieval",
+                "text": "[Visual Evidence] Retrieval: Vector Search (Pinecone), Keyword Search (BM25), RRF Fusion, Cross-Encoder. LLM & Response: Nemotron LLM, Answer with Citations.",
+                "filename": "01_architecture.png",
+                "path": "diagrams/01_architecture.png",
+                "chunk_index": 1,
+                "metadata": {"source_type": "image", "text_origin": "vision", "document_title": "01_architecture"},
+            },
+            {
+                "id": "other-architecture",
+                "text": "[Visual Evidence] Enterprise data sources feed through parsing and retrieval to a final answer.",
+                "filename": "other_architecture.png",
+                "path": "other/other_architecture.png",
+                "metadata": {"source_type": "image", "text_origin": "vision", "document_title": "Other Architecture"},
+            },
+            {
+                "id": "architecture-pdf",
+                "text": "Data Sources, Ingestion Pipeline, Retrieval, and LLM response.",
+                "filename": "architecture_notes.pdf",
+                "path": "docs/architecture_notes.pdf",
+                "metadata": {"source_type": "document", "content_type": "document"},
+            },
+        ],
+    )
+    question = "List every component in 01_architecture.png under Data Sources and Retrieval."
+    candidates = service._visual_candidates_for_query(question, "enterprise")
+    assert {chunk.filename for chunk in candidates} == {"01_architecture.png"}
+    assert len(candidates) == 2
+
+    result = service._build_context(
+        candidates,
+        guarantee_visual=True,
+        query=question,
+        max_chunks_override=1,
+    )
+    assert len(result.chunks) == 2
+    assert "Data Sources: PDF" in result.context
+    assert "Vector Search (Pinecone)" in result.context
+    assert result.citations == ["01_architecture.png"]
+
+
+def test_ocr_pipeline_visual_answer_has_ordered_evidence_and_precise_citation(tmp_path, monkeypatch):
+    from backend.services.chat_service import _SOURCE_AWARE_RULES, generate_answer
+
+    service = _hybrid_service(tmp_path)
+    service.index_chunks(
+        "enterprise",
+        [
+            {
+                "id": "ocr-flow",
+                "text": (
+                    "[Visual Evidence] Data Extraction from Image (OCR). "
+                    "Employee Identification Card -> OCR Extraction -> "
+                    "Name, Employee ID, Department, Designation, and Email."
+                ),
+                "filename": "ocr_flow.png",
+                "path": "diagrams/ocr_flow.png",
+                "metadata": {
+                    "source_type": "image", "content_type": "image",
+                    "text_origin": "vision", "document_title": "Data Extraction from Image (OCR)",
+                },
+            },
+            {
+                "id": "unrelated-search-image",
+                "text": (
+                    "[Visual Evidence] Search Interface. Search bar, results, documents, "
+                    "spreadsheets, and images in a results list."
+                ),
+                "filename": "search_results.png",
+                "path": "screenshots/search_results.png",
+                "metadata": {
+                    "source_type": "image", "content_type": "image",
+                    "text_origin": "vision", "document_title": "Search Interface",
+                },
+            },
+            {
+                "id": "unrelated-pipeline-pdf",
+                "text": "A pipeline document describes OCR and structured-data extraction.",
+                "filename": "pipeline_notes.pdf",
+                "path": "docs/pipeline_notes.pdf",
+                "metadata": {"source_type": "document", "content_type": "document"},
+            },
+        ],
+    )
+    question = "How are OCR and structured-data extraction used in the illustrated pipeline?"
+    candidates = service._visual_candidates_for_query(question, "enterprise")
+    assert {chunk.filename for chunk in candidates} == {"ocr_flow.png"}
+    assert "Employee Identification Card" in candidates[0].text
+    assert candidates[0].text.index("Employee Identification Card") < candidates[0].text.index("OCR Extraction")
+    assert candidates[0].text.index("OCR Extraction") < candidates[0].text.index("Name, Employee ID")
+
+    retrieval = service._build_context(candidates, guarantee_visual=True, query=question)
+    assert retrieval.citations == ["ocr_flow.png"]
+    assert retrieval.citation_details[0]["path"] == "diagrams/ocr_flow.png"
+    assert retrieval.citation_details[0]["source_type"] == "image"
+    assert retrieval.citation_details[0]["textOrigin"] == "vision"
+    assert "Search Interface" not in retrieval.context
+    assert "pipeline_notes.pdf" not in retrieval.context
+
+    prompts = []
+    answer = (
+        "1. The diagram starts with an employee identification card. "
+        "2. OCR Extraction reads the card. "
+        "3. The output contains the name, employee ID, department, designation, and email."
+    )
+    monkeypatch.setattr("backend.services.chat_service.generate_text", lambda prompt: prompts.append(prompt) or answer)
+    generated = generate_answer(question, retrieval.context)
+    assert generated == answer
+    assert prompts
+    prompt = prompts[0]
+    assert "order shown by its numbering or arrows" in " ".join(_SOURCE_AWARE_RULES.split())
+    assert "Do not add typical workflow steps" in _SOURCE_AWARE_RULES
+    assert "do not state a total item count" in _SOURCE_AWARE_RULES
+    assert "Preserve visible number strings exactly" in " ".join(_SOURCE_AWARE_RULES.split())
+    assert "Do not calculate category totals" in " ".join(_SOURCE_AWARE_RULES.split())
+    assert "OCR Extraction" in prompt and "Employee ID" in prompt
+    assert "Search Interface" not in prompt
+    assert all(label in generated for label in ("identification card", "OCR Extraction", "employee ID"))
+
+
+def test_visual_answer_restores_unique_truncated_number_from_evidence(monkeypatch, caplog):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from sales.png]\n"
+        "Product Sold: 99067\n"
+        "Order Shipped: 2617\n"
+        "Total Sales: $10,032,628.85\n"
+        "Yearly sales: 2003 35.06%, 2004 47.09%, 2005 17.86%"
+    )
+    monkeypatch.setattr(
+        "backend.services.chat_service.generate_text",
+        lambda _prompt: "Product Sold: 9,906. Order Shipped: 2,617. Total Sales: $10,032,628.85.",
+    )
+
+    answer = generate_answer("Describe our sales performance dashboard.", context)
+
+    assert "Product Sold: 99067" in answer
+    assert "Order Shipped: 2617" in answer
+    assert "$10,032,628.85" in answer
+    assert "visual_numeric_claim_corrected" in caplog.text
+
+
+def test_visual_answer_refuses_unverifiable_numeric_claim(monkeypatch):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from sales.png]\n"
+        "Product Sold: 99067\n"
+        "Country sales: USA, Spain, France"
+    )
+    monkeypatch.setattr(
+        "backend.services.chat_service.generate_text",
+        lambda _prompt: "Product Sold: 18 across the listed countries.",
+    )
+
+    answer = generate_answer("Describe our sales dashboard.", context)
+
+    assert answer == (
+        "I can’t verify the numeric values in the generated answer "
+        "against the supplied visual evidence."
+    )
+
+
+def test_visual_answer_keeps_verified_metrics_when_another_numeric_claim_is_unsupported(
+    monkeypatch, caplog
+):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from sales.png]\n"
+        "Product Sold: 99067\n"
+        "Order Shipped: 2617\n"
+        "Country Sales: USA, Spain, France"
+    )
+    monkeypatch.setattr(
+        "backend.services.chat_service.generate_text",
+        lambda _prompt: (
+            "- Product Sold: 99067\n"
+            "- Order Shipped: 2,617\n"
+            "- Country Sales: 18 countries"
+        ),
+    )
+
+    answer = generate_answer("Describe our sales performance dashboard.", context)
+
+    assert "Product Sold: 99067" in answer
+    assert "Order Shipped: 2617" in answer
+    assert "18 countries" not in answer
+    assert "visual_numeric_claim_removed" in caplog.text
+
+
+def test_visual_answer_removes_only_unsupported_sentence_from_mixed_paragraph(monkeypatch):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from sales.png]\n"
+        "Total Sales: $10,032,628.85\n"
+        "Product Sold: 99067"
+    )
+    monkeypatch.setattr(
+        "backend.services.chat_service.generate_text",
+        lambda _prompt: (
+            "Total Sales: $10,032,628.85. Product Sold: 99067. "
+            "Country-wise sales span 18 countries."
+        ),
+    )
+
+    answer = generate_answer("Describe our sales performance dashboard.", context)
+
+    assert "Total Sales: $10,032,628.85" in answer
+    assert "Product Sold: 99067" in answer
+    assert "18 countries" not in answer
+
+
+def test_visual_numeric_grounding_preserves_exact_supported_strings():
+    from backend.services.chat_service import _ground_visual_numeric_claims
+
+    evidence = "[Visual Evidence] Total Sales: $10,032,628.85; Product Sold: 99067; 35.06%."
+    answer = "Total Sales: $10,032,628.85; Product Sold: 99067; 35.06%."
+
+    grounded, corrections = _ground_visual_numeric_claims(answer, evidence)
+
+    assert grounded == answer
+    assert corrections == []
+
+
+def test_visual_numeric_grounding_restores_source_format_after_bad_grouping():
+    from backend.services.chat_service import _ground_visual_numeric_claims
+
+    evidence = "[Visual Evidence] Product Sold: 99067"
+    answer = "Product Sold: 9,9067"
+
+    grounded, corrections = _ground_visual_numeric_claims(answer, evidence)
+
+    assert grounded == "Product Sold: 99067"
+    assert corrections == [{"generated": "9,9067", "evidence": "99067"}]
+
+
+def test_visual_answer_completes_omitted_unambiguous_displayed_metrics(monkeypatch):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from sales.png]\n"
+        "- **Product Sold:** 99067\n"
+        "- **Order Shipped:** 2617\n"
+    )
+    monkeypatch.setattr("backend.services.chat_service.generate_text", lambda _prompt: "Product Sold: 99067.")
+
+    answer = generate_answer("Summarize the dashboard metrics.", context)
+
+    assert "Product Sold: 99067" in answer
+    assert "Order Shipped: 2617" in answer
+
+
+def test_visual_metric_completion_does_not_choose_ambiguous_values(monkeypatch):
+    from backend.services.chat_service import generate_answer
+
+    context = (
+        "[Visual Evidence from chart.png]\n"
+        "- **Revenue:** $100\n"
+        "- **Revenue:** $200\n"
+    )
+    monkeypatch.setattr("backend.services.chat_service.generate_text", lambda _prompt: "The chart shows revenue.")
+
+    answer = generate_answer("Summarize the chart metrics.", context)
+
+    assert "Revenue: $100" not in answer
+    assert "Revenue: $200" not in answer
+
+
+def test_visual_metric_completion_ignores_supplementary_text_source_count():
+    from backend.services.chat_service import _complete_visual_metrics
+
+    context = (
+        "SOURCE: sales.png\n  source_type: image\n  evidence:\n"
+        "    [Visual Evidence from sales.png]\n"
+        "    - **Product Sold:** 99067\n"
+        "    - **Order Shipped:** 2617\n"
+        "SOURCE: report.pdf\n  source_type: pdf\n    unrelated notes\n"
+    )
+
+    result = _complete_visual_metrics("Summarize the dashboard metrics.", "Product Sold: 99067", context)
+
+    assert "Order Shipped: 2617" in result
+
+
+def test_visual_numeric_grounding_rejects_exact_value_attached_to_wrong_metric():
+    from backend.services.chat_service import _ground_visual_numeric_claims
+
+    evidence = "[Visual Evidence] - **Product Sold:** 99067\n- **Order Shipped:** 2617"
+    answer = "Order Shipped 99067"
+
+    grounded, corrections = _ground_visual_numeric_claims(answer, evidence)
+
+    assert grounded is None
+    assert corrections == []
+
+
+def test_visual_numeric_grounding_keeps_currency_and_percent_distinct():
+    from backend.services.chat_service import _ground_visual_numeric_claims
+
+    evidence = "[Visual Evidence] - **Revenue:** $100\n- **Growth:** 100%"
+    answer = "Growth: $100"
+
+    grounded, corrections = _ground_visual_numeric_claims(answer, evidence)
+
+    assert grounded is None
+    assert corrections == []
+
+
+def test_dashboard_answer_rules_require_explicit_ambiguity_for_generic_target():
+    from backend.services.chat_service import _build_answer_rules
+
+    rules = _build_answer_rules("What information is displayed in the dashboard?")
+    assert "target is ambiguous" in rules
+    assert "visible title" in rules
 
 
 def test_workspace_isolation_images(tmp_path):

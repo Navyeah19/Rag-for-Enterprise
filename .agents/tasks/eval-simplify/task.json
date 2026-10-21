@@ -1,0 +1,7 @@
+{
+  "task_id": "eval-simplify",
+  "task_description": "Simplify the Evaluation page to contain ONLY two main sections: Live Evaluation and Benchmark Evaluation, removing all other UI sections",
+  "status": "pending",
+  "feature_order": ["FEAT-001", "FEAT-002"],
+  "blocked_reason": null
+}

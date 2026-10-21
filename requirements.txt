@@ -8,6 +8,9 @@ langchain-core
 langchain-text-splitters
 numpy
 openpyxl
+pandas>=2.2,<3
+Pillow>=10.0,<13
+python-pptx>=1.0,<2
 docx2txt
 rank-bm25
 sentence-transformers

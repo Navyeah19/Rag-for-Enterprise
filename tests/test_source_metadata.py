@@ -820,6 +820,58 @@ def test_missing_location_citation_detail():
     assert detail["metadata"] == {"content_type": "markdown"}
 
 
+def test_code_citation_location_uses_only_explicit_source_line_metadata():
+    chunk = RetrievedChunk(
+        id="code-1", text="def actual_function(): pass", filename="src/module.py",
+        path="src/module.py", metadata={
+            "code_file": True, "source_type": "code", "line_start": 8, "line_end": 12,
+        },
+    )
+    detail = detail_from_chunk(chunk)
+    assert detail["location"] == "Lines 8-12"
+    assert detail["source_file"] == "src/module.py"
+    assert detail["metadata"]["line_start"] == 8
+    assert detail["metadata"]["line_end"] == 12
+
+
+def test_grounding_prunes_redundant_policy_chunk_but_keeps_distinct_claim_support():
+    answer = "Use approved secure remote access and avoid unknown networks."
+    precise = RetrievedChunk(
+        id="policy-page-5",
+        text="Use approved secure remote access and avoid unknown networks.",
+        filename="security policy.pdf", path="security policy.pdf",
+        metadata={"source_type": "document", "page": 5},
+    )
+    broad = RetrievedChunk(
+        id="policy-page-10",
+        text="Secure remote work guidance discusses access. Avoid unknown networks.",
+        filename="security policy.pdf", path="security policy.pdf",
+        metadata={"source_type": "document", "page": 10},
+    )
+    other_source = RetrievedChunk(
+        id="handbook-page-2",
+        text="Employees should use approved secure remote access.",
+        filename="hr handbook.pdf", path="hr handbook.pdf",
+        metadata={"source_type": "document", "page": 2},
+    )
+    result = RetrievalResult(
+        chunks=[precise, broad, other_source],
+        context="", citations=[],
+        citation_details=[detail_from_chunk(c) for c in (precise, broad, other_source)],
+    )
+
+    grounded = ef.filter_by_grounding(result, answer, query="What are the security guidelines?")
+    assert [chunk.id for chunk in grounded.chunks] == ["policy-page-5", "handbook-page-2"]
+    assert {detail["source_file"] for detail in grounded.citation_details} == {
+        "security policy.pdf", "hr handbook.pdf"
+    }
+
+    unscoped = ef.filter_by_grounding(result, answer, query="Explain these documents.")
+    assert {chunk.id for chunk in unscoped.chunks} == {
+        "policy-page-5", "policy-page-10", "handbook-page-2"
+    }
+
+
 def test_trimming_keeps_source_requirement_visual_metadata(tmp_path):
     from backend.config import settings
 

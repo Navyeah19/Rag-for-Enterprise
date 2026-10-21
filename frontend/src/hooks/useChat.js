@@ -12,10 +12,20 @@ import {
 
 const generateTempId = () => `local-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
+const LOADING_PHASES = {
+  RETRIEVING_SOURCES: 'RETRIEVING SOURCES...',
+  GENERATING_ANSWER: 'GENERATING ANSWER...',
+  COMPLETE: '',
+};
+
 const normalizeMessage = (msg) => ({
   ...msg,
   isLoading: false,
   isError: Boolean(msg.is_error),
+  // The contract travels with the stored answer, so reopening a conversation
+  // highlights the rows the answer was built from rather than a row guessed
+  // from matching text — the same agreement a fresh streaming answer shows.
+  evidenceContract: msg.evidenceContract || msg.metadata?.evidence_contract || null,
 });
 
 const normalizeConversation = (conversation) => ({
@@ -43,7 +53,7 @@ export const useChat = (workspace) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadingStage, setLoadingStage] = useState('');
   const [conversationsLoading, setConversationsLoading] = useState(false);
-  const abortRef = useRef(false);
+  const abortControllerRef = useRef(null);
 
   const refreshConversations = useCallback(async () => {
     setConversationsLoading(true);
@@ -122,9 +132,9 @@ export const useChat = (workspace) => {
         convId = await handleNewChat();
       }
 
-      abortRef.current = false;
+      abortControllerRef.current = new AbortController();
       setIsGenerating(true);
-      setLoadingStage('Searching the workspace...');
+      setLoadingStage(LOADING_PHASES.RETRIEVING_SOURCES);
 
       // Optimistic user bubble for immediate feedback.
       setActiveConversation((prev) =>
@@ -134,9 +144,8 @@ export const useChat = (workspace) => {
       );
 
       try {
-        setLoadingStage('Retrieving sources and generating answer...');
         const response = await sendWorkspaceMessage(convId, question, workspace);
-        if (abortRef.current) return;
+        if (abortControllerRef.current?.signal.aborted) return;
 
         // Authoritative persisted state after the round trip.
         const persisted = await getConversation(convId);
@@ -151,7 +160,7 @@ export const useChat = (workspace) => {
         );
         return response;
       } catch (error) {
-        if (abortRef.current) return;
+        if (abortControllerRef.current?.signal.aborted) return;
         // The backend persists the user message and an error assistant reply.
         try {
           const persisted = await getConversation(convId);
@@ -190,9 +199,9 @@ export const useChat = (workspace) => {
         convId = await handleNewChat();
       }
 
-      abortRef.current = false;
+      abortControllerRef.current = new AbortController();
       setIsGenerating(true);
-      setLoadingStage('Searching the workspace...');
+      setLoadingStage(LOADING_PHASES.RETRIEVING_SOURCES);
 
       // Optimistic user bubble for immediate feedback.
       setActiveConversation((prev) =>
@@ -218,24 +227,28 @@ export const useChat = (workspace) => {
       let fullAnswer = '';
       let citations = [];
       let citationDetails = [];
+      let evidenceContract = null;
       let agentAction = 'agentic_rag';
+      let generationStarted = false;
 
       try {
-        setLoadingStage('Retrieving sources...');
-        
         await streamKnowledgeChat(
           question,
           metadataFilter,
           // onChunk
           (chunk, metadata) => {
             if (metadata) {
-              // Metadata received (citations, etc.)
               citations = metadata.citations || [];
               citationDetails = metadata.citation_details || [];
+              evidenceContract = metadata.evidence_contract || evidenceContract;
               agentAction = metadata.agent_action || 'agentic_rag';
-              setLoadingStage('Generating answer...');
+              generationStarted = true;
+              setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
             } else if (chunk) {
-              // Content chunk received
+              if (!generationStarted) {
+                generationStarted = true;
+                setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
+              }
               fullAnswer += chunk;
               setActiveConversation((prev) =>
                 prev && prev.id === convId
@@ -253,7 +266,7 @@ export const useChat = (workspace) => {
           },
           // onError
           (error) => {
-            if (abortRef.current) return;
+            if (abortControllerRef.current?.signal.aborted) return;
             setActiveConversation((prev) =>
               prev && prev.id === convId
                 ? {
@@ -269,11 +282,12 @@ export const useChat = (workspace) => {
           },
           // onDone
           (finalData) => {
-            if (abortRef.current) return;
+            if (abortControllerRef.current?.signal.aborted) return;
             
             // Update final state
             const finalCitations = finalData.citations || citations;
             const finalCitationDetails = finalData.citation_details || citationDetails;
+            const finalEvidenceContract = finalData.evidence_contract ?? evidenceContract;
             const finalAgentAction = finalData.agent_action || agentAction;
             const finalAnswer = finalData.answer || fullAnswer;
 
@@ -288,6 +302,7 @@ export const useChat = (workspace) => {
                             content: finalAnswer,
                             citations: finalCitations,
                             citationDetails: finalCitationDetails,
+                            evidenceContract: finalEvidenceContract,
                             agentAction: finalAgentAction,
                             isStreaming: false,
                           }
@@ -306,11 +321,12 @@ export const useChat = (workspace) => {
               );
             }
           },
-          convId
+          convId,
+          abortControllerRef.current.signal
         );
 
       } catch (error) {
-        if (abortRef.current) return;
+        if (abortControllerRef.current?.signal.aborted) return;
         setActiveConversation((prev) =>
           prev && prev.id === convId
             ? {
@@ -376,5 +392,12 @@ export const useChat = (workspace) => {
     isGenerating,
     loadingStage,
     formatCitations,
+    stopGeneration: useCallback(() => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      setIsGenerating(false);
+      setLoadingStage('');
+    }, []),
   };
 };
