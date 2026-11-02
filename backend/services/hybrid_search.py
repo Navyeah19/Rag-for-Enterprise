@@ -4644,26 +4644,40 @@ class HybridSearchService:
         # lexical scoring then names tables that merely share a word ("HR" in a
         # designation). If no schema binding survives — no plan, identifier,
         # relationship/value/date filter, and no table the question asks the
-        # records of — the targets are incidental. When ordinary ranking already
-        # leads with a document, that prose is the answer; rendering the
-        # incidental table would replace the only evidence the question has.
+        # records of — the targets are incidental and the result is the search
+        # evidence, documents included. An unresolved comparison cue ("after a
+        # leave-policy change") is a predicate, not a set ask: the question puts
+        # "employees" in the sentence but does not ask for employee records.
+        # Returning the untouched result (even an empty one) also lets the
+        # agentic caller fall back to hybrid retrieval instead of treating the
+        # limitation note as authoritative evidence. A predicate that names a
+        # numeric threshold is the opposite case: it must never fall through to
+        # unfiltered records, so it keeps the unresolved-filter limitation.
         if targets:
+            has_filter_cue = bool(_FILTER_OPERATOR_CUE.search(query or ""))
+            unresolved_numeric_predicate = bool(
+                has_filter_cue and re.search(r"\d", query or "")
+            )
+            # A non-numeric cue ("after a leave-policy change") is an unresolved
+            # predicate, not evidence that the sentence's noun names the table:
+            # the ask is about the communications, and the roster word only
+            # shares a substring with the column.
+            cue_only_predicate = has_filter_cue and not unresolved_numeric_predicate
             bound = bool(
                 plan is not None
                 or lookup_ids
                 or relationship_filters
                 or structured_value_filters(query, tables, targets)
                 or structured_date_filters(query, tables, targets)
-                or any(
-                    _question_asks_for_this_table_records(query, tables[sid])
-                    for sid in targets
+                or (
+                    not cue_only_predicate
+                    and any(
+                        _question_asks_for_this_table_records(query, tables[sid])
+                        for sid in targets
+                    )
                 )
             )
-            if (
-                not bound
-                and result.chunks
-                and (result.chunks[0].metadata or {}).get("source_type") == "document"
-            ):
+            if not bound and not unresolved_numeric_predicate:
                 return result
         if not targets:
             # Lexical scoring can miss the table a predicate belongs to: "which
