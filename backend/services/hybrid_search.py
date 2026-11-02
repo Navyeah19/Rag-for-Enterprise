@@ -351,10 +351,20 @@ _COMPARISON_SUFFIXES = (
 # condition that produced it instead of claiming an exact value.
 _COMPARISON_READINGS = {"<": "below", "<=": "at most", ">": "above", ">=": "at least"}
 _PREDICATE_OPERATOR = re.compile(r"^\s*(<=|>=|<|>)\s*")
+# Number words a directional comparison can quantify ("under ten", "over a
+# thousand"). Bare "under" alone is locative ("recorded under Finance").
+_NUMBER_WORD = (
+    r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|"
+    r"twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|"
+    r"hundred|thousand|million|billion|dozen)"
+)
 _FILTER_OPERATOR_CUE = re.compile(
     r"!=|==|<=|>=|(?<![<>=])=(?![=])|(?<![<>=])<(?![=])|(?<![<>=])>(?![=])|"
     r"\b(?:equals?|at\s+least|at\s+most|greater\s+than|less\s+than|"
-    r"more\s+than|fewer\s+than|above|below|over|under|between|before|after)\b",
+    r"more\s+than|fewer\s+than|between|before|after)\b|"
+    r"\b(?:above|below|over|under)\s+(?:(?:\S{0,2}\s*)?\d|(?:a\s+|an\s+|the\s+)?"
+    rf"{_NUMBER_WORD}\b)",
     re.IGNORECASE,
 )
 

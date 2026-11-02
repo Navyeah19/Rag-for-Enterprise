@@ -373,6 +373,35 @@ def test_unparseable_filter_condition_never_returns_broader_records(tmp_path):
     assert all(chunk.metadata.get("unsupported_condition") for chunk in result.chunks)
 
 
+def test_directional_comparisons_still_count_with_number_words():
+    """A comparison can be quantified by a word instead of a numeral.
+
+    "under" and "over" are also locative ("recorded under Finance"), so only a
+    following quantity makes them a condition the records could fail to satisfy.
+    """
+    from backend.services.hybrid_search import _FILTER_OPERATOR_CUE
+
+    for phrase in ("under ten", "over a thousand", "below one hundred", "above five"):
+        assert _FILTER_OPERATOR_CUE.search(f"Show projects with allocation {phrase}."), phrase
+
+
+def test_a_location_phrase_is_not_an_unresolved_filter():
+    """A department an employee is *recorded under* is a value, not a comparison.
+
+    Reading "under" as "less than" made the directory question look like a filter
+    the records could not satisfy, so the authoritative table was withheld.
+    """
+    result = _service().retrieve(
+        "List the employees recorded under AI Engineering.",
+        collection_id="enterprise",
+        use_semantic=False,
+    )
+    table = extract_authoritative_table(result.context)
+    assert table is not None, result.context
+    assert "STRUCTURED FILTER NOT APPLIED" not in result.context
+    assert _ids(table, "Department") == {"AI Engineering"}
+
+
 def test_month_with_no_matching_rows_never_returns_unfiltered_incidents():
     result = _service().retrieve(
         "Which incidents were reported in March 2099?",
