@@ -50,6 +50,7 @@ from backend.services.pinecone_service import (
     upload_chunks,
 )
 from backend.services.storage_service import file_content_hash, file_path_hash, storage
+from backend.services.semantic_cache import semantic_cache
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +127,18 @@ def _scan(base: Path) -> list[Path]:
 
 def _scan_filesystem() -> list[Path]:
     return _scan(KNOWLEDGE_BASE)
+
+
+def list_image_files() -> list[Path]:
+    """Image files that physically live in the knowledge base.
+
+    Registry rows can name images that were deleted from disk, and a chat answer
+    must never promise a picture that is no longer there, so visual selection
+    works from the files themselves.
+    """
+    from backend.services.image_loader import IMAGE_EXTENSIONS
+
+    return [file for file in _scan_filesystem() if file.suffix.lower() in IMAGE_EXTENSIONS]
 
 
 def _safe_name(filename: str) -> str:
@@ -1002,6 +1015,7 @@ def add_document(filename: str, content: bytes) -> dict:
         return {"status": "error", "message": f"A document named {name} already exists. Use replace to overwrite it."}
 
     target.write_bytes(content)
+    semantic_cache.clear()
     return _document_response(name, _index_document(target, content_hash=file_content_hash(content), action="added"), "added")
 
 
@@ -1019,6 +1033,7 @@ def remove_document(filename: str) -> dict:
     _drop_stored_content(name)
     _record_version("removed", name, 0, 0)
     storage.remove_kb_document(name)
+    semantic_cache.clear()
     return {"status": "removed", "message": f"{name} removed from the knowledge base."}
 
 
@@ -1032,6 +1047,7 @@ def replace_document(filename: str, content: bytes) -> dict:
     target.write_bytes(content)
     _record_version("replaced", name, len(content))
     result = _index_document(target, content_hash=file_content_hash(content), action="replaced")
+    semantic_cache.clear()
     return _document_response(name, result, "replaced")
 
 
@@ -1042,6 +1058,7 @@ def reindex_document(filename: str) -> dict:
         return {"status": "error", "message": f"Document {name} not found in the knowledge base."}
 
     result = _index_document(target, action="reindexed")
+    semantic_cache.clear()
     return _document_response(name, result, "re-indexed")
 
 

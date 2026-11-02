@@ -215,6 +215,23 @@ CREATE TABLE IF NOT EXISTS workspace_members (
     role       TEXT NOT NULL DEFAULT 'viewer',
     PRIMARY KEY (workspace, user_id)
 );
+
+CREATE TABLE IF NOT EXISTS image_assets (
+    asset_id         TEXT PRIMARY KEY,
+    user_id          TEXT,
+    workspace        TEXT NOT NULL DEFAULT 'enterprise',
+    conversation_id  TEXT,
+    kind             TEXT NOT NULL,
+    filename         TEXT NOT NULL,
+    path             TEXT NOT NULL,
+    source_filename  TEXT,
+    prompt           TEXT,
+    created_at       TEXT NOT NULL,
+    metadata         TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_image_assets_user ON image_assets(user_id);
+CREATE INDEX IF NOT EXISTS idx_image_assets_conversation ON image_assets(conversation_id);
+CREATE INDEX IF NOT EXISTS idx_image_assets_kind ON image_assets(kind, created_at);
 """
 
 _WORKSPACES = ("enterprise", "upload")
@@ -386,10 +403,13 @@ class ConversationStore:
         return [self._row_to_conversation(row) for row in rows]
 
     def list_archived_conversations(
-        self, workspace: str | None = None, limit: int = 100
+        self, workspace: str | None = None, limit: int = 100, user_id: str | None = None
     ) -> list[dict]:
         conditions: list[str] = ["archived_at IS NOT NULL"]
         params: list[Any] = []
+        if user_id:
+            conditions.append("user_id = ?")
+            params.append(user_id)
         if workspace:
             conditions.append("workspace = ?")
             params.append(workspace)
@@ -1538,6 +1558,86 @@ class ConversationStore:
             ).fetchall()
         return [{"workspace": row["workspace"], "role": row["role"]} for row in rows]
 
+    # ── Image assets ─────────────────────────────────────────────────────────
+
+    def create_image_asset(
+        self,
+        *,
+        kind: str,
+        filename: str,
+        path: str,
+        user_id: str | None = None,
+        workspace: str = "enterprise",
+        conversation_id: str | None = None,
+        source_filename: str | None = None,
+        prompt: str | None = None,
+        metadata: dict | None = None,
+    ) -> dict:
+        """Record a produced image (generated, or an annotated copy) and its owner.
+
+        Ownership lives here rather than in the caller so the download route can
+        authorize an asset from its id alone.
+        """
+        workspace = workspace if workspace in _WORKSPACES else "enterprise"
+        row = {
+            "asset_id": _new_id(),
+            "user_id": user_id,
+            "workspace": workspace,
+            "conversation_id": conversation_id,
+            "kind": kind,
+            "filename": filename,
+            "path": path,
+            "source_filename": source_filename,
+            "prompt": prompt,
+            "created_at": _now(),
+            "metadata": metadata or {},
+        }
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO image_assets (asset_id, user_id, workspace, conversation_id, kind, filename, "
+                "path, source_filename, prompt, created_at, metadata) "
+                "VALUES (:asset_id, :user_id, :workspace, :conversation_id, :kind, :filename, "
+                ":path, :source_filename, :prompt, :created_at, :metadata)",
+                {**row, "metadata": json.dumps(row["metadata"])},
+            )
+            self._conn.commit()
+        return self.get_image_asset(row["asset_id"])
+
+    def get_image_asset(self, asset_id: str) -> dict | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM image_assets WHERE asset_id = ?", (asset_id,)
+            ).fetchone()
+        return self._row_to_image_asset(row) if row else None
+
+    def list_image_assets(
+        self,
+        *,
+        user_id: str | None = None,
+        conversation_id: str | None = None,
+        kind: str | None = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        conditions: list[str] = []
+        params: list[Any] = []
+        if user_id:
+            conditions.append("user_id = ?")
+            params.append(user_id)
+        if conversation_id:
+            conditions.append("conversation_id = ?")
+            params.append(conversation_id)
+        if kind:
+            conditions.append("kind = ?")
+            params.append(kind)
+        query = "SELECT * FROM image_assets"
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY created_at DESC LIMIT ?"
+        params.append(max(1, int(limit)))
+        with self._lock:
+            rows = self._conn.execute(query, tuple(params)).fetchall()
+        return [self._row_to_image_asset(row) for row in rows]
+
     # ── Export / restore ─────────────────────────────────────────────────────
 
     def export_conversation(self, conversation_id: str) -> dict | None:
@@ -1832,6 +1932,26 @@ class ConversationStore:
             "is_isolated": bool(row["is_isolated"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
+        }
+
+    @staticmethod
+    def _row_to_image_asset(row: sqlite3.Row) -> dict:
+        try:
+            metadata = json.loads(row["metadata"] or "{}")
+        except (TypeError, ValueError):
+            metadata = {}
+        return {
+            "asset_id": row["asset_id"],
+            "user_id": row["user_id"],
+            "workspace": row["workspace"],
+            "conversation_id": row["conversation_id"],
+            "kind": row["kind"],
+            "filename": row["filename"],
+            "path": row["path"],
+            "source_filename": row["source_filename"],
+            "prompt": row["prompt"],
+            "created_at": row["created_at"],
+            "metadata": metadata if isinstance(metadata, dict) else {},
         }
 
 
