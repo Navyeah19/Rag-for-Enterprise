@@ -5,11 +5,16 @@ without modifying service code.
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 import os
 
 from dotenv import load_dotenv
 
-load_dotenv()
+# Pinned to this file's location because find_dotenv() falls back to os.getcwd()
+# under a REPL or debugger, which would load a different (or no) .env.
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+load_dotenv(ENV_FILE)
 
 
 def _int(name: str, default: int) -> int:
@@ -153,6 +158,18 @@ class Settings:
     zip_max_depth: int
     zip_max_compression_ratio: float
     zip_copy_block_bytes: int
+    # Image generation / annotation (see image_generation_service, image_annotation_service).
+    image_generation_provider: str
+    image_generation_model: str
+    image_generation_base_url: str
+    image_generation_api_key: str | None
+    image_generation_timeout_seconds: int
+    image_generation_default_size: str
+    image_generation_max_edge: int
+    generated_image_dir: str
+    annotated_image_dir: str
+    annotation_enabled: bool
+    annotation_timeout_seconds: int
     zip_report_entry_limit: int
     zip_allowed_extensions: list[str]
     ingestion_excluded_dirs: list[str]
@@ -340,6 +357,17 @@ settings = Settings(
         "INGESTION_EXCLUDED_DIRS",
         ".git,.svn,.hg,node_modules,__pycache__,.venv,venv,dist,build,target,.next,.idea,.vscode",
     ),
+    image_generation_provider=os.getenv("IMAGE_GENERATION_PROVIDER", "none").strip().lower(),
+    image_generation_model=os.getenv("IMAGE_GENERATION_MODEL", ""),
+    image_generation_base_url=os.getenv("IMAGE_GENERATION_BASE_URL", ""),
+    image_generation_api_key=os.getenv("IMAGE_GENERATION_API_KEY"),
+    image_generation_timeout_seconds=_int("IMAGE_GENERATION_TIMEOUT_SECONDS", 120),
+    image_generation_default_size=os.getenv("IMAGE_GENERATION_SIZE", "1024x1024"),
+    image_generation_max_edge=_int("IMAGE_GENERATION_MAX_EDGE", 2048),
+    generated_image_dir=os.getenv("GENERATED_IMAGE_DIR", os.getenv("DATA_DIR", "data") + "/generated_images"),
+    annotated_image_dir=os.getenv("ANNOTATED_IMAGE_DIR", os.getenv("DATA_DIR", "data") + "/annotated_images"),
+    annotation_enabled=os.getenv("IMAGE_ANNOTATION_ENABLED", "true").lower() == "true",
+    annotation_timeout_seconds=_int("IMAGE_ANNOTATION_TIMEOUT_SECONDS", 180),
 )
 
 # Compatibility exports for existing modules and deployments.
