@@ -341,6 +341,28 @@ const EvaluationTab = () => {
           </div>
 
           <div className="benchmark-summary-card p-4 rounded-2xl border">
+            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">With Reference</span>
+            <p className="text-xl font-bold text-white" title="Questions that have a reference answer, including unreviewed ones.">
+              {summaryLoading ? (
+                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
+              ) : (
+                <CountUp value={summary?.with_reference ?? 0} />
+              )}
+            </p>
+          </div>
+
+          <div className="benchmark-summary-card p-4 rounded-2xl border">
+            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Human-approved</span>
+            <p className="text-xl font-bold text-white" title="Reference answers a person has approved. Machine-generated references do not count.">
+              {summaryLoading ? (
+                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
+              ) : (
+                <CountUp value={summary?.human_approved ?? 0} />
+              )}
+            </p>
+          </div>
+
+          <div className="benchmark-summary-card p-4 rounded-2xl border">
             <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Failed</span>
             <p className="text-xl font-bold text-error">
               {summaryLoading ? (

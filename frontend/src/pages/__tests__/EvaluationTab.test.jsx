@@ -78,7 +78,8 @@ vi.mock('../../services/api', () => ({
   purgeExpiredSessions: vi.fn().mockResolvedValue({ deleted: 0 }),
   adminEvaluationSummary: vi.fn().mockResolvedValue({
     total_questions: 290,
-    verified: 289,
+    with_reference: 300,
+    human_approved: 0,
     not_answerable: 1,
     evaluated: 290,
     pending: 0,
@@ -260,5 +261,13 @@ describe('Evaluation Tab — Simplified Two-Section Architecture', () => {
       expect(screen.getByRole('heading', { name: /^benchmark evaluation$/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('heading', { name: /^live evaluation$/i })).toBeInTheDocument();
+  });
+
+  it('reports reference coverage separately from human approval', async () => {
+    render(<EvaluationTab />);
+    const withReference = (await screen.findByText('With Reference')).closest('.benchmark-summary-card');
+    await waitFor(() => expect(withReference.textContent).toContain('300'));
+    const humanApproved = screen.getByText('Human-approved').closest('.benchmark-summary-card');
+    expect(humanApproved.textContent).toContain('0');
   });
 });
