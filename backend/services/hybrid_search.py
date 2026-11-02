@@ -4640,6 +4640,31 @@ class HybridSearchService:
             ]
             if ranked:
                 targets = ranked
+        # A list-shaped question can be marked structured by its wording alone;
+        # lexical scoring then names tables that merely share a word ("HR" in a
+        # designation). If no schema binding survives — no plan, identifier,
+        # relationship/value/date filter, and no table the question asks the
+        # records of — the targets are incidental. When ordinary ranking already
+        # leads with a document, that prose is the answer; rendering the
+        # incidental table would replace the only evidence the question has.
+        if targets:
+            bound = bool(
+                plan is not None
+                or lookup_ids
+                or relationship_filters
+                or structured_value_filters(query, tables, targets)
+                or structured_date_filters(query, tables, targets)
+                or any(
+                    _question_asks_for_this_table_records(query, tables[sid])
+                    for sid in targets
+                )
+            )
+            if (
+                not bound
+                and result.chunks
+                and (result.chunks[0].metadata or {}).get("source_type") == "document"
+            ):
+                return result
         if not targets:
             # Lexical scoring can miss the table a predicate belongs to: "which
             # employees does EMP021 manage?" scores no table above threshold,
