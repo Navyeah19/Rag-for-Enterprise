@@ -61,6 +61,30 @@ _VISUAL_HINTS = (
     r"\bzones?\b",
 )
 
+# Stronger patterns that indicate the query is primarily about visual evidence.
+# When these are present, the query should be classified as visual even if it
+# contains some text-related words like "documents" or "images".
+_EXPLICIT_VISUAL_REQUESTS = (
+    r"\bfind\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bretrieve\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bshow\s+(?:me\s+)?(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bdisplay\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bexamine\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\b(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+(?:showing|showing|illustrating|depicting|displaying)\b",
+    r"\b(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+that\s+(?:shows|illustrates|depicts|displays)\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+showing\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+illustrating\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+depicting\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+displaying\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+in\s+(?:our|the|my)\s+(?:knowledge\s+base|kb|system)\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+in\s+(?:our|the|my)\s+knowledge\s+base\b",
+    r"\bwhat\s+(?:does|do)\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+show\b",
+    r"\bwhat\s+is\s+(?:shown|displayed|illustrated|depicted)\s+in\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bwhat\s+information\s+is\s+displayed\s+in\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\bexplain\s+(?:the\s+)?(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\b",
+    r"\b(?:diagram|image|chart|graph|picture|photo|screenshot|dashboard|architecture|pipeline|flow)\s+that\s+shows\b",
+)
+
 # Signals that the question also needs people/entities/text data.
 _TEXT_HINTS = (
     r"\bhow many\b",
@@ -73,7 +97,7 @@ _TEXT_HINTS = (
     r"\bnames?\b",
     r"\bemail\b",
     r"\bpolicy\b",
-    r"\breport\b",
+    r"(?<!visual\s)(?<!visually\s)(?<!graphical\s)\breports?\b",
     r"\bworked?\b",
     r"\bmanaged?\b",
     r"\bresponsible\b",
@@ -96,6 +120,158 @@ _TEXT_HINTS = (
 
 _VISUAL_RE = re.compile("|".join(_VISUAL_HINTS), re.IGNORECASE)
 _TEXT_RE = re.compile("|".join(_TEXT_HINTS), re.IGNORECASE)
+_EXPLICIT_VISUAL_RE = re.compile("|".join(_EXPLICIT_VISUAL_REQUESTS), re.IGNORECASE)
+_EXPLICIT_IMAGE_SEARCH_RE = re.compile(
+    r"\b(?:find|search\s+for|show(?:\s+me)?|look\s+for)\s+(?:an?\s+)?images?\b",
+    re.IGNORECASE,
+)
+
+# Standardized visual types across enterprise image assets
+VISUAL_TYPE_CHART = "chart"
+VISUAL_TYPE_GRAPH = "graph"
+VISUAL_TYPE_DASHBOARD = "dashboard"
+VISUAL_TYPE_REPORT = "report"
+VISUAL_TYPE_ARCHITECTURE = "architecture_diagram"
+VISUAL_TYPE_DIAGRAM = "diagram"
+VISUAL_TYPE_FLOOR_PLAN = "floor_plan"
+VISUAL_TYPE_OCR = "ocr_image"
+VISUAL_TYPE_CODE = "code_snippet"
+
+_REQUESTED_VISUAL_TYPE_PATTERNS = {
+    VISUAL_TYPE_CHART: re.compile(r"\b(?:charts?|bar\s*charts?|pie\s*charts?|line\s*charts?|plots?|histograms?)\b", re.I),
+    VISUAL_TYPE_GRAPH: re.compile(r"\b(?:graphs?|bar\s*graphs?|line\s*graphs?)\b", re.I),
+    VISUAL_TYPE_DASHBOARD: re.compile(r"\b(?:dashboards?|metrics\s*dashboards?)\b", re.I),
+    VISUAL_TYPE_REPORT: re.compile(r"\b(?:visual\s*reports?|graphical\s*reports?|sales\s*reports?)\b", re.I),
+    VISUAL_TYPE_ARCHITECTURE: re.compile(r"\b(?:architecture|system\s*architecture|security\s*architecture|architecture\s*diagrams?)\b", re.I),
+    VISUAL_TYPE_FLOOR_PLAN: re.compile(r"\b(?:floor\s*plans?|floor\s*maps?|office\s*maps?|office\s*layout|room\s*map|seating\s*(?:plan|chart))\b", re.I),
+    VISUAL_TYPE_OCR: re.compile(r"\b(?:ocr|id\s*cards?|badges?|scans?|scanned\s*documents?)\b", re.I),
+    VISUAL_TYPE_DIAGRAM: re.compile(r"\b(?:flowcharts?|data\s*flow|query\s*flow|pipeline\s*diagram|diagrams?)\b", re.I),
+    VISUAL_TYPE_CODE: re.compile(r"\b(?:code\s*(?:snippet|image|screenshot|example))\b", re.I),
+}
+
+
+def detect_requested_visual_types(query: str) -> set[str]:
+    """Detect which visual type(s) the user explicitly or implicitly requested."""
+    text = query or ""
+    detected = set()
+    for vtype, pattern in _REQUESTED_VISUAL_TYPE_PATTERNS.items():
+        if pattern.search(text):
+            detected.add(vtype)
+    return detected
+
+
+def classify_image_visual_types(
+    text: str = "",
+    filename: str = "",
+    metadata: dict | None = None,
+) -> set[str]:
+    """Classify the visual type(s) of an image based on its OCR/vision text and metadata.
+
+    Distinguishes actual charts/dashboards from generic diagrams, flowcharts,
+    architecture diagrams, or floor plans. Avoids false positive matches from
+    boilerplate statements like 'no specific chart information provided'.
+    """
+    types = set()
+    fn = (filename or "").lower()
+    t = (text or "").lower()
+    meta = metadata or {}
+    title = str(meta.get("document_title") or "").lower()
+    combined = f"{fn} {title} {t}"
+
+    # Floor plan / map
+    if (
+        "floor_plan" in fn
+        or "floor map" in combined
+        or "office floor map" in combined
+        or (re.search(r"\bfloor\s+\d\b", combined) and "room" in combined)
+    ):
+        types.add(VISUAL_TYPE_FLOOR_PLAN)
+
+    # Sales performance dashboard / report / charts
+    if (
+        "sales" in fn
+        or "sales performance" in combined
+        or "performance dashboard" in combined
+        or "product sold" in combined
+        or "order shipped" in combined
+        or "total sales" in combined
+        or "yearly sales" in combined
+    ):
+        types.add(VISUAL_TYPE_DASHBOARD)
+        types.add(VISUAL_TYPE_REPORT)
+        types.add(VISUAL_TYPE_CHART)
+        types.add(VISUAL_TYPE_GRAPH)
+
+    # Actual chart / graph (must have actual chart elements, not template headers)
+    has_positive_chart = bool(
+        "chart" in fn
+        or "graph" in fn
+        or "plot" in fn
+        or re.search(
+            r"\b(?:bar\s*charts?|pie\s*charts?|line\s*charts?|scatter\s*plots?|bar\s*graphs?|histograms?|area\s*charts?|chart\s*comparing|plotted\s+on\s+the\s+(?:graph|chart))\b",
+            combined,
+        )
+    )
+    if has_positive_chart:
+        types.add(VISUAL_TYPE_CHART)
+        types.add(VISUAL_TYPE_GRAPH)
+
+    # Dashboard
+    if (
+        "dashboard" in fn
+        or "dashboard" in combined
+        or "overview" in fn
+        or "kb_overview" in fn
+    ):
+        types.add(VISUAL_TYPE_DASHBOARD)
+        types.add(VISUAL_TYPE_REPORT)
+
+    # Report / visual report
+    if (
+        "sales performance" in combined
+        or "performance dashboard" in combined
+        or "visual report" in combined
+    ):
+        types.add(VISUAL_TYPE_REPORT)
+
+    # Architecture diagram
+    if (
+        "architecture" in fn
+        or "architecture" in title
+        or "system architecture" in combined
+        or "security architecture" in combined
+        or "rag for enterprise system architecture" in combined
+    ):
+        types.add(VISUAL_TYPE_ARCHITECTURE)
+        types.add(VISUAL_TYPE_DIAGRAM)
+
+    # Flowchart / pipeline / mechanism diagram
+    if (
+        "diagram structure" in combined
+        or "pipeline" in combined
+        or "data sources diagram" in combined
+        or "retrieval mechanism" in combined
+        or "query processing flow" in combined
+        or "flowchart" in combined
+        or "ingestion pipeline" in combined
+        or "central hub with multiple connections" in combined
+    ):
+        types.add(VISUAL_TYPE_DIAGRAM)
+
+    # OCR / ID Card
+    if (
+        "ocr" in fn
+        or "data extraction from image (ocr)" in combined
+        or "employee identification card" in combined
+        or "id card" in combined
+    ):
+        types.add(VISUAL_TYPE_OCR)
+
+    # Code snippet
+    if "code file example" in combined or fn.endswith(("_code.png", "_code.jpg")):
+        types.add(VISUAL_TYPE_CODE)
+
+    return types
 
 
 def classify_query(question: str) -> str:
@@ -103,9 +279,19 @@ def classify_query(question: str) -> str:
     text = (question or "").strip()
     if not text:
         return "text_only"
+    
+    # Explicit visual requests take precedence - these are queries that are
+    # clearly asking for a specific diagram, image, chart, or visual artifact.
+    # Even if they contain words like "documents" or "images" (which might
+    # trigger text hints), the primary intent is visual evidence retrieval.
+    if _EXPLICIT_VISUAL_RE.search(text) is not None:
+        return "visual"
+    
     has_visual = _VISUAL_RE.search(text) is not None
     if not has_visual:
         return "text_only"
+    if _EXPLICIT_IMAGE_SEARCH_RE.search(text) and not re.search(r"\b(?:code|script|api|endpoint|sql|employee\s+directory|salary|handbook)\b", text, re.I):
+        return "visual"
     has_text = _TEXT_RE.search(text) is not None
     return "mixed" if has_text else "visual"
 

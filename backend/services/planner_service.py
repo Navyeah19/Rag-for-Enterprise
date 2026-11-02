@@ -123,6 +123,22 @@ def _heuristic_plan(question: str, session_id: str | None = None) -> dict[str, A
                 "query": question,
                 "purpose": "Exact-join related entities (directory, roles, departments) using stable keys",
             })
+        # A question can require an authoritative incident-log lookup and
+        # narrative security procedures at the same time. The structured route
+        # is useful for incident IDs/statuses, but cannot supply the policy,
+        # escalation, and employee-reporting instructions. Add a separate
+        # hybrid pass so these passages reach the same grounded answer context.
+        if (
+            re.search(r"\b(?:security|incident|breach)\b", question, re.I)
+            and re.search(r"\b(?:polic\w*|procedur\w*|escalat\w*|responsibilit\w*|immediate\s+actions?)\b", question, re.I)
+        ):
+            tools.append("hybrid_retrieval")
+            steps.append({
+                "step": len(steps) + 1,
+                "tool": "hybrid_retrieval",
+                "query": "Security incident response policy, incident log, escalation procedure, and employee reporting responsibilities",
+                "purpose": "Retrieve policy and procedure evidence alongside structured incident records",
+            })
         if is_visual:
             tools.append("visual_evidence")
             steps.append({
@@ -157,7 +173,9 @@ def _heuristic_plan(question: str, session_id: str | None = None) -> dict[str, A
     return {
         "tools": list(dict.fromkeys(tools)),
         "steps": steps,
-        "search_queries": [question],
+        "search_queries": list(dict.fromkeys(
+            step.get("query") or question for step in steps
+        )) or [question],
         "needs_follow_up": len(steps) > 1,
         "reasoning": f"Heuristic multi-step plan with {len(steps)} step(s) based on query requirements.",
     }

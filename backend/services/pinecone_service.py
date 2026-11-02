@@ -216,9 +216,11 @@ def delete_by_filter(namespace: str | None, metadata_filter: dict) -> int:
     """
     try:
         result = index.delete(filter=metadata_filter or None, namespace=namespace)
-    except Exception:
-        # Some Pinecone backends return None or raise on empty deletes; treat
-        # a missing vector set as a successful no-op.
+    except Exception as exc:
+        logger.warning(
+            "pinecone_delete_by_filter_failed",
+            extra={"error": str(exc)[:300], "namespace": namespace, "filter": metadata_filter},
+        )
         return 0
     if isinstance(result, dict):
         return int(result.get("deleted", 0))

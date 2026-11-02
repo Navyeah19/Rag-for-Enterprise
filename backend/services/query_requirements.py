@@ -112,8 +112,72 @@ def analyze_query(query: str) -> QueryRequirements:
                 visual=(is_visual_route and key == "floor_plan"),
             )
 
+    # Incident-response questions span several evidence classes. A single
+    # general query tends to return incident-log rows while missing the policy,
+    # escalation procedure, and employee reporting responsibilities. Run
+    # focused, additive searches for each class; none of these queries changes
+    # what counts as grounded evidence.
+    incident_response_process = (
+        (
+            re.search(r"\b(?:incident\s+response|incident\s+handling)\b", lowered)
+            and re.search(
+                r"\b(?:process|procedure|policy|escalat\w*|responsibilit\w*|report\w*|respond\w*|handle\w*)\b",
+                lowered,
+            )
+        )
+        or (
+            re.search(r"\b(?:security|breach)\b", lowered)
+            and re.search(r"\b(?:incident|incidents|incident\s+log)\b", lowered)
+            and re.search(r"\b(?:polic\w*|procedur\w*|escalat\w*|responsibilit\w*)\b", lowered)
+        )
+    )
+    if incident_response_process:
+        # In a process/policy question, a generic directory lookup is not
+        # evidence of employee reporting duties; the focused responsibility
+        # search below should own that question.
+        if "employees" in seen:
+            requirements = [item for item in requirements if item.key != "employees"]
+            seen.discard("employees")
+        add("security_policy", "security incident response policy escalation procedure")
+        add("incident_records", "incident log severity status assigned team resolution")
+        add(
+            "employee_responsibilities",
+            "employee responsibilities reporting suspected security incidents; IT Service Desk incident security escalation priority handoff communication procedure",
+        )
+
+    # Staffing contingencies need more than an allocation table. Preserve the
+    # allocation lookup, and add focused searches for recorded qualifications /
+    # availability and project actions / due dates. If those records do not
+    # exist, downstream answer safeguards must say so rather than nominate a
+    # replacement from a title or allocation percentage alone.
+    staffing_contingency = re.search(
+        r"\b(?:unavailable|availability|replace(?:ment)?|substitute|backup|coverage)\b",
+        lowered,
+    )
+    if staffing_contingency:
+        # The allocation and capability searches carry the employee dimension;
+        # the generic employee alias mostly retrieves handbook noise here.
+        if "employees" in seen:
+            requirements = [item for item in requirements if item.key != "employees"]
+            seen.discard("employees")
+        add(
+            "staffing_scenario_evidence",
+            "employee engineering skills qualifications availability workload project sprint meeting minutes action owner milestone due date status",
+        )
+
     if is_visual_route:
-        add("floor_plan", "floor plan", visual=True)
+        from backend.services.query_routing import detect_requested_visual_types
+        v_types = detect_requested_visual_types(query)
+        if "floor_plan" in v_types or (
+            not v_types and any(kw in lowered for kw in ("floor", "room", "office map", "layout", "where is", "located", "hq map"))
+        ):
+            add("floor_plan", "floor plan", visual=True)
+        elif "architecture_diagram" in v_types:
+            add("architecture_diagram", "architecture diagram", visual=True)
+        elif v_types & {"chart", "graph", "dashboard", "report"}:
+            add("chart_dashboard", "charts and dashboards", visual=True)
+        else:
+            add("visual_evidence", "visual evidence", visual=True)
 
     if not requirements:
         requirements.append(RetrievalRequirement(key="general", text=query))
