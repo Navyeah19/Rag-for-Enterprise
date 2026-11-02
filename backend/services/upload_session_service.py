@@ -20,12 +20,25 @@ SUPPORTED_UPLOADS = {".pdf", ".csv", ".xlsx"}
 _session_chunks: dict[str, list[dict]] = {}
 
 
+def _get_upload_dir(user_id: str | None = None) -> Path:
+    if user_id:
+        user_dir = UPLOAD_FOLDER / str(user_id)
+        user_dir.mkdir(parents=True, exist_ok=True)
+        return user_dir
+    return UPLOAD_FOLDER
+
+
 def _collection_id(session_id: str) -> str:
     return f"{settings.upload_namespace_prefix}{session_id}"
 
 
-def _uploaded_files() -> list[Path]:
-    return [file for file in UPLOAD_FOLDER.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
+def _uploaded_files(user_id: str | None = None) -> list[Path]:
+    target_dir = _get_upload_dir(user_id)
+    files = [file for file in target_dir.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
+    if not files and user_id and target_dir != UPLOAD_FOLDER:
+        # Fallback to shared root folder if user folder is empty (preserves legacy uploads)
+        files = [file for file in UPLOAD_FOLDER.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
+    return files
 
 
 def _load_uploaded_pdf(file: Path) -> list[Document]:
@@ -64,19 +77,20 @@ def _load_uploaded_file(file: Path) -> list[Document]:
     return []
 
 
-def list_uploaded_files() -> list[dict]:
+def list_uploaded_files(user_id: str | None = None) -> list[dict]:
     return sorted(
         [
             {"filename": file.name, "size": file.stat().st_size, "uploaded_at": file.stat().st_mtime}
-            for file in _uploaded_files()
+            for file in _uploaded_files(user_id=user_id)
         ],
         key=lambda item: item["filename"],
     )
 
 
-def index_uploads(session_id: str) -> dict:
+def index_uploads(session_id: str, user_id: str | None = None) -> dict:
     documents = []
-    for file in _uploaded_files():
+    files = _uploaded_files(user_id=user_id)
+    for file in files:
         try:
             documents.extend(_load_uploaded_file(file))
         except Exception as exc:
@@ -94,7 +108,7 @@ def index_uploads(session_id: str) -> dict:
     hybrid_search_service.index_chunks(collection_id, chunks)
     return {
         "session_id": session_id,
-        "files_indexed": len(_uploaded_files()),
+        "files_indexed": len(files),
         "chunks_indexed": len(chunks),
     }
 
@@ -123,8 +137,11 @@ def chat_with_uploads(session_id: str, question: str, top_k: int = 5) -> dict:
     }
 
 
-def delete_upload(filename: str, session_id: str | None = None) -> bool:
-    file_path = UPLOAD_FOLDER / filename
+def delete_upload(filename: str, session_id: str | None = None, user_id: str | None = None) -> bool:
+    target_dir = _get_upload_dir(user_id)
+    file_path = target_dir / filename
+    if not file_path.exists():
+        file_path = UPLOAD_FOLDER / filename
     if not file_path.exists():
         return False
     file_path.unlink()
@@ -134,9 +151,9 @@ def delete_upload(filename: str, session_id: str | None = None) -> bool:
     return True
 
 
-def clear_uploads(session_id: str | None = None) -> dict:
+def clear_uploads(session_id: str | None = None, user_id: str | None = None) -> dict:
     removed = 0
-    for file in _uploaded_files():
+    for file in _uploaded_files(user_id=user_id):
         file.unlink()
         removed += 1
     if session_id:
@@ -147,5 +164,5 @@ def clear_uploads(session_id: str | None = None) -> dict:
     return {"files_removed": removed, "session_cleared": session_id is not None}
 
 
-def get_storage_used() -> int:
-    return sum(file.stat().st_size for file in _uploaded_files())
+def get_storage_used(user_id: str | None = None) -> int:
+    return sum(file.stat().st_size for file in _uploaded_files(user_id=user_id))

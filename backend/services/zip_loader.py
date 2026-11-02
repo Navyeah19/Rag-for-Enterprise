@@ -94,8 +94,8 @@ def _is_archive_binary(path: Path) -> bool:
 
 _TEXT_LIKE_SUFFIXES = {ext.lower() for ext in CODE_EXTENSIONS} | {
     ".html", ".htm", ".css", ".scss", ".less", ".json", ".jsonl", ".yaml", ".yml",
-    ".xml", ".md", ".rst", ".txt", ".csv", ".toml", ".example", ".config",
-    ".conf", ".cfg", ".ini", ".properties", ".gradle",
+    ".xml", ".md", ".markdown", ".rst", ".txt", ".log", ".csv", ".tsv", ".toml",
+    ".rtf", ".example", ".config", ".conf", ".cfg", ".ini", ".properties", ".gradle",
 }
 
 

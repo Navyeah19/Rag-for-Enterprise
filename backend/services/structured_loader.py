@@ -122,17 +122,17 @@ def _schema_document(
     return Document(page_content=schema_text, metadata=metadata)
 
 
-def load_csv(file: Path) -> list[Document]:
-    """Load a CSV file as row + schema documents."""
+def load_delimited(file: Path, delimiter: str = ",") -> list[Document]:
+    """Load a delimited text table (CSV/TSV) as row + schema documents."""
     import csv
 
     documents: list[Document] = []
     filename = file.name
-    sheet = file.stem  # CSV has a single implicit "sheet"
+    sheet = file.stem  # A delimited file has a single implicit "sheet"
     title = _table_title(filename, sheet)
 
     with file.open(encoding="utf-8-sig", errors="replace", newline="") as handle:
-        reader = csv.DictReader(handle)
+        reader = csv.DictReader(handle, delimiter=delimiter)
         if not reader.fieldnames:
             return documents
         headers = _clean_headers(reader.fieldnames)
@@ -147,6 +147,39 @@ def load_csv(file: Path) -> list[Document]:
                 )
             )
     return documents
+
+
+def load_csv(file: Path) -> list[Document]:
+    """Load a CSV file as row + schema documents."""
+    return load_delimited(file, ",")
+
+
+def load_tsv(file: Path) -> list[Document]:
+    """Load a tab-separated file as row + schema documents."""
+    return load_delimited(file, "\t")
+
+
+def load_parquet(file: Path) -> list[Document]:
+    """Load a Parquet table as row + schema documents when a reader is available."""
+    try:
+        import pandas as pd
+        frame = pd.read_parquet(file)
+    except ImportError as exc:  # pragma: no cover - depends on optional engine
+        raise ValueError("Parquet support requires the 'pyarrow' package to be installed.") from exc
+    except Exception as exc:
+        raise ValueError(f"Parquet file could not be read: {exc}") from exc
+
+    filename = file.name
+    sheet = file.stem
+    title = _table_title(filename, sheet)
+    headers = _clean_headers(list(frame.columns))
+    if not any(headers):
+        return []
+    documents: list[Document] = [_schema_document(filename, sheet, headers, title)]
+    for row_number, row in enumerate(frame.itertuples(index=False, name=None), start=2):
+        documents.append(_row_document(filename, sheet, headers, tuple(row), row_number, title))
+    return documents
+
 
 
 def load_xlsx(file: Path) -> list[Document]:
@@ -187,6 +220,10 @@ def load_structured_table(file: Path) -> list[Document]:
     suffix = file.suffix.lower()
     if suffix == ".csv":
         return load_csv(file)
+    if suffix == ".tsv":
+        return load_tsv(file)
     if suffix == ".xlsx":
         return load_xlsx(file)
+    if suffix == ".parquet":
+        return load_parquet(file)
     raise ValueError(f"Unsupported structured file type: {suffix}")

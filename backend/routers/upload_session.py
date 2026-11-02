@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from pathlib import Path
@@ -28,20 +28,22 @@ class UploadChatRequest(BaseModel):
 
 @router.get("/upload/files")
 def get_upload_files(user: dict = Depends(get_current_user)):
-    files = list_uploaded_files()
+    user_id = str(user.get("id") or user.get("user_id") or "")
+    files = list_uploaded_files(user_id=user_id)
     return {
         "files": files,
         "total_files": len(files),
-        "storage_used": get_storage_used(),
+        "storage_used": get_storage_used(user_id=user_id),
     }
 
 
 @router.post("/upload/index")
 def index_upload_session(request: SessionRequest, user: dict = Depends(get_current_user)):
-    if not list_uploaded_files():
+    user_id = str(user.get("id") or user.get("user_id") or "")
+    if not list_uploaded_files(user_id=user_id):
         raise HTTPException(status_code=400, detail="No supported files found in uploads folder")
 
-    result = index_uploads(request.session_id)
+    result = index_uploads(request.session_id, user_id=user_id)
     return {
         "message": "Uploaded documents indexed successfully",
         **result,
@@ -57,11 +59,13 @@ def upload_chat(request: UploadChatRequest, user: dict = Depends(get_current_use
 def serve_upload_pdf(filename: str, user: dict = Depends(get_current_user)):
     """Serve an uploaded PDF for the evidence viewer.
 
-    Resolves the filename against the uploads directory. Works for any PDF a
-    user uploads â€” no hardcoding.
+    Resolves the filename against the user's uploads directory or shared fallback.
     """
     safe_name = Path(filename).name
-    candidate = UPLOAD_FOLDER / safe_name
+    user_id = str(user.get("id") or user.get("user_id") or "")
+    candidate = (UPLOAD_FOLDER / user_id / safe_name) if user_id else (UPLOAD_FOLDER / safe_name)
+    if not candidate.exists():
+        candidate = UPLOAD_FOLDER / safe_name
     if not candidate.exists() or candidate.suffix.lower() != ".pdf":
         raise HTTPException(status_code=404, detail="PDF not found")
     return FileResponse(candidate, media_type="application/pdf", filename=safe_name)
@@ -69,14 +73,16 @@ def serve_upload_pdf(filename: str, user: dict = Depends(get_current_user)):
 
 @router.delete("/upload/files/{filename}")
 def remove_upload_file(filename: str, session_id: str | None = None, user: dict = Depends(get_current_user)):
-    if not delete_upload(filename, session_id):
+    user_id = str(user.get("id") or user.get("user_id") or "")
+    if not delete_upload(filename, session_id, user_id=user_id):
         raise HTTPException(status_code=404, detail="File not found")
     return {"message": f"{filename} removed successfully"}
 
 
 @router.delete("/upload/clear")
 def clear_upload_session(session_id: str | None = None, user: dict = Depends(get_current_user)):
-    result = clear_uploads(session_id)
+    user_id = str(user.get("id") or user.get("user_id") or "")
+    result = clear_uploads(session_id, user_id=user_id)
     return {
         "message": "Uploads cleared successfully",
         **result,

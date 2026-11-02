@@ -78,6 +78,7 @@ LANGUAGE_BY_EXTENSION = {
     # Data & Configuration
     ".json": "json",
     ".jsonl": "jsonl",
+    ".ipynb": "jupyter",
     ".yaml": "yaml",
     ".yml": "yaml",
     ".toml": "toml",
@@ -97,8 +98,11 @@ SPECIAL_FILE_LANGUAGES = {
     "dockerfile": "dockerfile",
     ".dockerfile": "dockerfile",
     "makefile": "makefile",
+    "cmakelists.txt": "cmake",
     "requirements.txt": "requirements",
     ".env.example": "dotenv-example",
+    "go.mod": "go",
+    "go.sum": "go",
 }
 SPECIAL_FILE_NAMES = set(SPECIAL_FILE_LANGUAGES)
 CODE_EXTENSIONS = {ext for ext, lang in LANGUAGE_BY_EXTENSION.items() if lang not in {"markdown", "text"}}

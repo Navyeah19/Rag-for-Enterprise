@@ -12,7 +12,7 @@ from pathlib import Path
 
 from langchain_core.documents import Document
 
-MARKDOWN_EXTENSIONS = {".md"}
+MARKDOWN_EXTENSIONS = {".md", ".markdown"}
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _CODE_FENCE_RE = re.compile(r"^```|^~~~")
