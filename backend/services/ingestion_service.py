@@ -23,6 +23,7 @@ from backend.services.code_loader import is_code_path
 from backend.services.image_loader import IMAGE_EXTENSIONS, load_image
 from backend.services.markdown_loader import MARKDOWN_EXTENSIONS, load_markdown
 from backend.services.ppt_loader import PPTX_EXTENSIONS, load_pptx
+from backend.services.rtf_loader import RTF_EXTENSIONS, load_rtf
 from backend.services.structured_loader import load_structured_table
 
 logger = logging.getLogger(__name__)
@@ -38,13 +39,14 @@ SOURCE_CATEGORIES = {
     "text": "Documents",
 }
 
-TEXT_EXTENSIONS = {".txt", ".rst"}
-DOCUMENT_EXTENSIONS = {".pdf", ".docx"}
+TEXT_EXTENSIONS = {".txt", ".rst", ".log"}
+STRUCTURED_EXTENSIONS = {".csv", ".tsv", ".xlsx", ".parquet"}
+DOCUMENT_EXTENSIONS = {".pdf", ".docx"} | RTF_EXTENSIONS
 
 # Full supported set: documents, data, presentations, markdown, text, code, images.
 SUPPORTED_EXTENSIONS = (
     DOCUMENT_EXTENSIONS
-    | {".csv", ".xlsx"}
+    | STRUCTURED_EXTENSIONS
     | PPTX_EXTENSIONS
     | MARKDOWN_EXTENSIONS
     | TEXT_EXTENSIONS
@@ -67,7 +69,7 @@ def detect_source_type(ext: str) -> str:
         return "image"
     if ext in PPTX_EXTENSIONS:
         return "presentation"
-    if ext in {".csv", ".xlsx"}:
+    if ext in STRUCTURED_EXTENSIONS:
         return "data"
     if ext in DOCUMENT_EXTENSIONS:
         return "document"
@@ -333,15 +335,17 @@ def _load_documents(
         return docs
 
     if suffix == ".docx":
-        from langchain_community.document_loaders import Docx2txtLoader
+        from backend.services.docx_loader import load_docx_documents
 
-        docs = Docx2txtLoader(str(file)).load()
-        docs = [_merge_metadata(doc, {"content_type": "document", "source_type": "document", "file_extension": ".docx"}) for doc in docs]
+        docs = load_docx_documents(file)
         return docs + _docx_embedded_image_documents(file)
 
-    if suffix in {".csv", ".xlsx"}:
+    if suffix in STRUCTURED_EXTENSIONS:
         docs = load_structured_table(file)
         return [_merge_metadata(doc, {"source_type": "data", "file_extension": suffix}) for doc in docs]
+
+    if suffix in RTF_EXTENSIONS:
+        return load_rtf(file)
 
     if suffix in PPTX_EXTENSIONS:
         return load_pptx(file)
