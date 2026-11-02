@@ -8,21 +8,24 @@ documents, permissions, or systems.
 
 Every impact is traceable to the chunk that supports it and is classified as:
 
-* ``confirmed``    — retrieved evidence names the affected item AND links it to
-  the change content.
+* ``confirmed``    — a scenario-named item is supported by relevant evidence
+  in the same sentence or by a matching source title and relevant body content.
 * ``inferred``     — retrieved evidence names the affected item but does not
   connect it to the change content.
 * ``hypothetical`` — no evidence was retrieved for the affected item; the entry
   exists only because the scenario mentions it.
+* ``unresolved``   — evidence is missing, ambiguous, or conflicting.
 
 Risk scoring is a documented deterministic heuristic, not a probability model:
 
     contribution(i) = SEVERITY[impact_type]
                       * STATUS_WEIGHT[status]
                       * CONFIDENCE_WEIGHT[confidence]
-    conflict_penalty  = CONFLICT_PENALTY * conflicting_impacts
-    assumption_bonus  = ASSUMPTION_BONUS * min(unresolved_assumptions, MAX)
-    risk_score        = sum(contributions) + conflict_penalty + assumption_bonus
+    operational_risk_score = sum(contributions for unique confirmed or inferred
+                                 business-entity relationships)
+
+Evidence uncertainty is reported separately and never counted as operational
+damage. Retrieved source documents are excluded from the business impact score.
 
 The formula and every weight are echoed in each response so scores stay
 explainable. Scores rank relative risk; they are not calibrated probabilities
@@ -68,7 +71,10 @@ DEFAULT_SEVERITY = 2.0
 STATUS_WEIGHT: dict[str, float] = {
     "confirmed": 1.0,
     "inferred": 0.6,
-    "hypothetical": 0.25,
+    # Hypothetical and unresolved findings describe uncertainty, not confirmed
+    # operational damage. They are surfaced in evidence_confidence instead.
+    "hypothetical": 0.0,
+    "unresolved": 0.0,
 }
 
 CONFIDENCE_WEIGHT: dict[str, float] = {
@@ -105,17 +111,17 @@ def risk_level_for_score(score: float) -> str:
 
 RISK_FORMULA = (
     "contribution(i) = SEVERITY[impact_type] * STATUS_WEIGHT[status] * "
-    "CONFIDENCE_WEIGHT[confidence]; risk_score = sum(contributions) + "
-    f"{CONFLICT_PENALTY} * conflicting_impacts + {ASSUMPTION_BONUS} * "
-    f"min(unresolved_assumptions, {MAX_ASSUMPTION_BONUS_COUNT}) + "
-    f"{SCOPE_BONUS} if broad scope stated else 0; "
+    "CONFIDENCE_WEIGHT[confidence]; operational_risk_score = sum(contributions) "
+    "for unique business impacts classified confirmed or inferred. Conflicts, "
+    "hypotheticals, unresolved evidence, assumptions, and broad scope are "
+    "reported as evidence uncertainty and do not add operational damage; "
     "levels: <2 low, <5 moderate, <9 high, >=9 critical. "
     "Deterministic ranking heuristic — not a calibrated probability."
 )
 
 # ── Extraction constants ────────────────────────────────────────────────────
 
-MAX_QUERIES = 5
+MAX_QUERIES = 6
 MAX_ENTITIES = 12
 MAX_CHANGES = 10
 MAX_ACTIONS = 12
@@ -164,6 +170,7 @@ _PROPER_STOPWORDS = frozenset(
         "All", "Any", "Some", "Both", "Each", "Every", "No", "Not", "Do",
         "Does", "Did", "Will", "Shall", "May", "Can", "Must", "Has", "Have",
         "Had", "Is", "Are", "Was", "Were", "Be", "Been", "Being", "A", "An",
+        "Which", "Who", "Whom", "Where", "Why", "How",
     }
 )
 
@@ -188,7 +195,7 @@ _OWNER_FIELD_RE = re.compile(
 
 _CODE_ENTITY_RE = re.compile(r"\b[A-Z]{2,6}-?\d{1,6}[A-Za-z]?\b")
 _PROPER_PHRASE_RE = re.compile(
-    r"\b(?:[A-Z][A-Za-z0-9&/.]*)(?:[\s-]+(?:of|the|and|for|&|de)?[\s-]*[A-Z][A-Za-z0-9&/.]*)*\b"
+    r"\b(?:[A-Z][A-Za-z0-9&/]*)(?:[\s-]+(?:of|the|and|for|&|de)?[\s-]*[A-Z][A-Za-z0-9&/]*)*\b"
 )
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?;])\s+|\n+")
 _WORD_RE = re.compile(r"[A-Za-z0-9]+")
@@ -277,16 +284,22 @@ def _heuristic_entities(text: str) -> list[str]:
     seen: set[str] = set()
 
     def _add(candidate: str) -> None:
-        candidate = re.sub(r"\s+", " ", candidate).strip(" .,:;-*")
-        # Sentence openings and connectors ride along with greedy phrase
-        # matches ("Assume the Cyber Security"); strip leading stopword tokens
-        # so the phrase is the entity itself.
+        candidate = re.sub(r"\s+", " ", candidate).strip(" .,:;-*?")
+        # Sentence openings, change verbs, and connectors ride along with greedy phrase
+        # matches ("Terminate the CNT001", "Assume the Cyber Security"); strip leading
+        # stopword/verb tokens so the phrase is the entity itself.
         tokens = candidate.split()
-        while len(tokens) > 1 and (
-            tokens[0].lower() in {"of", "the", "and", "for", "&", "de"}
+        while tokens and (
+            tokens[0].lower() in {"of", "the", "and", "for", "&", "de", "a", "an"}
             or tokens[0] in _PROPER_STOPWORDS
+            or tokens[0].lower() in _CHANGE_VERBS
         ):
             tokens = tokens[1:]
+        while tokens and (
+            tokens[-1].lower() in {"which", "what", "who", "where", "when", "how", "why", "and", "or", "the", "of"}
+            or tokens[-1] in _PROPER_STOPWORDS
+        ):
+            tokens = tokens[:-1]
         candidate = " ".join(tokens)
         if not candidate or len(candidate) < 2:
             return
@@ -303,6 +316,7 @@ def _heuristic_entities(text: str) -> list[str]:
         contained = [
             existing for existing in entities
             if re.search(rf"\b{re.escape(existing.lower())}\b", key)
+            and not _CODE_ENTITY_RE.fullmatch(existing)
         ]
         if contained:
             for existing in contained:
@@ -311,22 +325,23 @@ def _heuristic_entities(text: str) -> list[str]:
         seen.add(key)
         entities.append(candidate)
 
-    for match in _CODE_ENTITY_RE.findall(text or ""):
-        _add(match)
-    for match in _PROPER_PHRASE_RE.findall(text or ""):
-        tokens = match.split()
-        if len(tokens) == 1:
-            # Single capitalized tokens are handled by the mid-sentence scan
-            # below so sentence openings do not become entities.
-            continue
-        if all(token in _PROPER_STOPWORDS for token in tokens):
-            continue
-        _add(match)
-    # Mid-sentence single proper tokens: preceded by a lowercase word/comma.
-    for match in re.finditer(r"(?<=[a-z,;])\s+([A-Z][a-z]{2,})\b", text or ""):
-        token = match.group(1)
-        if token not in _PROPER_STOPWORDS:
-            _add(token)
+    for sentence in _sentences(text):
+        for match in _CODE_ENTITY_RE.findall(sentence):
+            _add(match)
+        for match in _PROPER_PHRASE_RE.findall(sentence):
+            tokens = match.split()
+            if len(tokens) == 1:
+                # Single capitalized tokens are handled by the mid-sentence scan
+                # below so sentence openings do not become entities.
+                continue
+            if all(token in _PROPER_STOPWORDS for token in tokens):
+                continue
+            _add(match)
+        # Mid-sentence single proper tokens: preceded by a lowercase word/comma.
+        for match in re.finditer(r"(?<=[a-z,;])\s+([A-Z][a-z]{2,})\b", sentence):
+            token = match.group(1)
+            if token not in _PROPER_STOPWORDS:
+                _add(token)
     return entities[:MAX_ENTITIES]
 
 
@@ -450,6 +465,13 @@ def _build_queries(scenario: str, elements: ChangeElements) -> list[str]:
     for query in elements.search_queries:
         if query and query not in queries:
             queries.append(_clip(query, 256))
+    # A second retrieval angle for staffing/resource decisions probes source
+    # records beyond the named entities; it still goes through the same hybrid
+    # retriever and does not select a person or assert that capacity exists.
+    if _PERSON_CHANGE_RE.search(scenario) and _PERSON_ACTION_RE.search(scenario):
+        resource_query = "employee allocation role skills project requirements milestones deadlines backup availability"
+        if resource_query.lower() not in {query.lower() for query in queries}:
+            queries.insert(1 if queries else 0, resource_query)
     # Heuristic fallback: when extraction produced no extra queries (no
     # entities, the change restates the scenario), retrieval runs on one
     # query only and the evidence pool narrows enough to miss related
@@ -541,7 +563,9 @@ def _citation_for(chunk: RetrievedChunk) -> dict:
         "id": chunk.id,
         "documentName": detail["documentName"],
         "filename": detail["filename"],
-        "path": detail["path"],
+        # The CIA preview route accepts the registry filename, not a client
+        # supplied disk path. Keep internal storage paths out of this API.
+        "path": _source_basename(detail["filename"]),
         "location": detail["location"],
         "pageNumber": detail["pageNumber"],
         "source_type": detail["source_type"],
@@ -550,13 +574,34 @@ def _citation_for(chunk: RetrievedChunk) -> dict:
 
 
 def _owner_from_evidence(chunk: RetrievedChunk) -> tuple[str | None, str | None]:
-    for line in (chunk.text or "").splitlines():
-        match = _OWNER_FIELD_RE.match(line)
-        if match:
-            value = match.group(2).strip().strip(".")
-            if value:
-                field_name = match.group(1).strip().title()
-                return value, f"{field_name} field in {chunk.filename}"
+    field_names = r"assigned team|owner role|responsible team|owner|reporting manager|manager|department|team"
+    next_field = r"employee\s*id|project\s*(?:id|name)|role|allocation|status|email"
+    match = re.search(
+        rf"\b({field_names})\s*[:\-]\s*(.+?)(?=\s+(?:{next_field})\s*[:=]|\s*\n|$)",
+        chunk.text or "",
+        re.IGNORECASE,
+    )
+    if match:
+        value = match.group(2).strip().strip(".")
+        if value:
+            field_name = match.group(1).strip().title()
+            return value, f"{field_name} field in {chunk.filename}"
+    return None, None
+
+
+def _team_from_evidence(chunk: RetrievedChunk) -> tuple[str | None, str | None]:
+    """Return only an explicitly assigned organizational team from a person row.
+
+    A person's name or manager field must not become an action owner, while a
+    clearly labeled team association can still be surfaced with its source.
+    """
+    match = re.search(
+        r"\bassigned team\s*[:\-]\s*(.+?)(?=\s+(?:employee\s*id|project\s*(?:id|name)|role|allocation|status|email)\s*[:=]|\s*\n|$)",
+        chunk.text or "",
+        re.IGNORECASE,
+    )
+    if match and match.group(1).strip():
+        return match.group(1).strip().strip("."), f"Assigned Team field in {chunk.filename}"
     return None, None
 
 
@@ -575,16 +620,28 @@ def _impact_entry(
     chunk: RetrievedChunk | None,
     link_terms: set[str],
     conflict_sources: set[str],
+    evidence_text: str | None = None,
+    text_override: str | None = None,
+    item_kind: str = "business_entity",
+    related_to: str | None = None,
 ) -> dict:
+    if evidence_text is not None:
+        evidence = _clip(evidence_text)
+    elif chunk is not None:
+        evidence = _evidence_snippet(chunk, link_terms, text_override=text_override)
+    else:
+        evidence = None
     entry = {
         "id": impact_id,
         "affected_item": affected_item,
+        "item_kind": item_kind,
+        "related_to": related_to,
         "impact_type": impact_type,
         "status": status,
         "confidence": confidence,
         "confidence_reason": confidence_reason,
         "reason": reason,
-        "evidence": _evidence_snippet(chunk, link_terms) if chunk is not None else None,
+        "evidence": evidence,
         "chunk_id": chunk.id if chunk is not None else None,
         "citation": _citation_for(chunk) if chunk is not None else None,
         "matched_change_terms": sorted(link_terms)[:8],
@@ -623,15 +680,52 @@ def _max_sentence_links(chunk: RetrievedChunk, link_terms: set[str]) -> int:
     return best
 
 
+def _entity_change_directly_supported(
+    chunk: RetrievedChunk,
+    entity: str,
+    scenario_lower: str,
+    change_terms: set[str],
+) -> bool:
+    """Require the scenario-named entity and change-specific evidence together.
+
+    This prevents generic co-occurrence (for example, a policy row that merely
+    mentions the word "days") from upgrading an entity to confirmed. A matching
+    document title can identify the subject while a relevant body sentence
+    supplies the documented value or requirement.
+    """
+    entity_pattern = re.compile(re.escape(entity.lower()), re.IGNORECASE)
+    if not entity_pattern.search(scenario_lower):
+        return False
+    entity_terms = _content_terms([entity])
+    change_specific_terms = change_terms - entity_terms
+    if not change_specific_terms:
+        return False
+    sentences = _sentences(chunk.text or "")
+    if any(
+        entity_pattern.search(sentence)
+        and bool(change_specific_terms & _content_terms([sentence]))
+        for sentence in sentences
+    ):
+        return True
+    metadata = chunk.metadata or {}
+    title = str(metadata.get("document_title") or metadata.get("title") or chunk.document_title or "")
+    return bool(
+        title
+        and entity_pattern.search(title)
+        and any(change_specific_terms & _content_terms([sentence]) for sentence in sentences)
+    )
+
+
 # Name lines tolerate OCR/markdown/JSON wrapping ("**Name:** Ananya Rao",
 # '"name": "Navya Sharma",') as well as plain "Employee Name: Diya Nair".
 _PERSON_NAME_LINE_RE = re.compile(
-    r"^\s*[*_>\"'\-\s]*(?:employee\s+name|full\s+name|name)[*_>\"'\s]*:"
-    r"\s*[*_\"'\s]*(.+?)\s*$",
+    r"(?:^|\s)[*_>\"'\-]*(?:employee\s+name|full\s+name|name)[*_>\"'\s]*:"
+    r"\s*[*_\"'\s]*(.+?)(?=\s+(?:employee\s*id|official\s*email|email|department|"
+    r"reporting\s*manager|manager|role|assigned\s*team)\s*[:=]|\s*\n|$)",
     re.IGNORECASE | re.MULTILINE,
 )
 _PERSON_FIELD_RE = re.compile(
-    r"^\s*[*_>\"'\-\s]*(?:employee\s*id|official\s*email|email|department"
+    r"(?:^|\s)[*_>\"'\-]*(?:employee\s*id|official\s*email|email|department"
     r"|reporting\s*manager|manager|role|assigned\s*team)[*_>\"'\s]*:",
     re.IGNORECASE | re.MULTILINE,
 )
@@ -648,6 +742,27 @@ def _is_person_record(chunk: RetrievedChunk) -> bool:
     return bool(_PERSON_NAME_LINE_RE.search(text) and _PERSON_FIELD_RE.search(text))
 
 
+def _is_incident_record(chunk: RetrievedChunk) -> bool:
+    """A structured row from an incident log or incident tracking system.
+
+    Such a record is evidence of a historical incident — never evidence that
+    a hypothetical scenario describes that same incident unless the scenario
+    explicitly names the incident ID."""
+    text = chunk.text or ""
+    metadata = chunk.metadata or {}
+    # Check for incident ID field and typical incident fields
+    has_incident_id = bool(re.search(r"Incident ID:\s*INC\d", text, re.IGNORECASE))
+    has_incident_fields = any(
+        marker in text.lower()
+        for marker in ("incident id:", "type:", "severity:", "status:", "date:")
+    )
+    # Check filename or document title for incident keywords
+    filename = (chunk.filename or "").lower()
+    title = str(metadata.get("document_title") or "").lower()
+    is_incident_doc = "incident" in filename or "incident" in title
+    return has_incident_id or (has_incident_fields and is_incident_doc)
+
+
 def _person_names_in_evidence(chunks: list[RetrievedChunk]) -> set[str]:
     names: set[str] = set()
     for chunk in chunks:
@@ -658,6 +773,40 @@ def _person_names_in_evidence(chunks: list[RetrievedChunk]) -> set[str]:
     return names
 
 
+_PERSON_FILTER_FIELD_RE = re.compile(
+    r"(?:employee\s*name|full\s*name|\bname|employee\s*id|\bid|official\s*email|email|reporting\s*manager|manager)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _filter_person_text(text: str, allowed_names: set[str], allowed_ids: set[str]) -> str:
+    """Filter out person-identifying lines (names, IDs, emails, managers) from
+    person records when the scenario does not explicitly name that person."""
+    lines = (text or "").splitlines()
+    filtered_lines = []
+    for line in lines:
+        if " - " in line:
+            parts = line.split(" - ")
+            kept_parts = []
+            for part in parts:
+                if _PERSON_FILTER_FIELD_RE.search(part):
+                    part_lower = part.lower()
+                    if any(name in part_lower for name in allowed_names) or any(id_ in part_lower for id_ in allowed_ids):
+                        kept_parts.append(part)
+                else:
+                    kept_parts.append(part)
+            if kept_parts:
+                filtered_lines.append(" - ".join(kept_parts))
+        else:
+            if _PERSON_FILTER_FIELD_RE.search(line):
+                line_lower = line.lower()
+                if any(name in line_lower for name in allowed_names) or any(id_ in line_lower for id_ in allowed_ids):
+                    filtered_lines.append(line)
+            else:
+                filtered_lines.append(line)
+    return "\n".join(filtered_lines)
+
+
 _PERSON_CHANGE_RE = re.compile(
     r"\b(?:employee|staff\s*member|worker|person|individual|contractor)\b",
     re.IGNORECASE,
@@ -666,6 +815,101 @@ _PERSON_ACTION_RE = re.compile(
     r"\b(?:transfer|reassign|terminat|promot|demot|offboard|onboard|resign|relocat)\w*",
     re.IGNORECASE,
 )
+_RESOURCE_SCENARIO_RE = re.compile(
+    r"\b(?:employee|staff|resource|allocation|reassign|transfer|workload|capacity)\w*\b",
+    re.IGNORECASE,
+)
+_EMPLOYEE_ID_RE = re.compile(r"\bEMP[- ]?\d{2,8}\b", re.IGNORECASE)
+_ALLOCATION_FIELD_RE = re.compile(
+    r"\b(?:allocation(?:\s+percentage)?|allocated)\s*[:=]\s*(\d{1,3}(?:\.\d+)?)\s*%?",
+    re.IGNORECASE,
+)
+_STATUS_FIELD_RE = re.compile(r"^\s*(?:assignment\s+)?status\s*[:=]\s*([^\r\n]+)", re.IGNORECASE | re.MULTILINE)
+_INCIDENT_ID_RE = re.compile(r"\bINC\d{1,6}\b", re.IGNORECASE)
+_HISTORICAL_MARKERS = re.compile(
+    r"\b(?:historical|previous|past|earlier|former|old|prior|existing|recorded|logged|resolved)\b",
+    re.IGNORECASE,
+)
+
+
+def _resource_conflict_analysis(scenario: str, chunks: list[RetrievedChunk]) -> dict:
+    """Assess only allocation facts explicitly tied to a scenario-named person.
+
+    Missing identity or incomplete status is reported as unable to determine;
+    unused percentage is never interpreted as available capacity.
+    """
+    if not _RESOURCE_SCENARIO_RE.search(scenario or ""):
+        return {"status": "NOT APPLICABLE", "records": [], "missing_information": []}
+
+    scenario_lower = (scenario or "").lower()
+    mentioned_ids = {value.lower().replace(" ", "-") for value in _EMPLOYEE_ID_RE.findall(scenario or "")}
+    targeted_records = []
+    for chunk in chunks:
+        if not _is_person_record(chunk):
+            continue
+        text = chunk.text or ""
+        id_match = re.search(r"\bEmployee\s*ID\s*:\s*(EMP[- ]?\d{2,8})\b", text, re.IGNORECASE)
+        name_match = _PERSON_NAME_LINE_RE.search(text)
+        record_id = id_match.group(1).lower().replace(" ", "-") if id_match else None
+        name = name_match.group(1).strip() if name_match else None
+        # Directory names are eligible only when the user explicitly named them.
+        explicitly_named = bool(
+            (record_id and record_id in mentioned_ids)
+            or (name and name.lower() in scenario_lower)
+        )
+        if not explicitly_named:
+            continue
+        allocation_match = _ALLOCATION_FIELD_RE.search(text)
+        status_match = _STATUS_FIELD_RE.search(text)
+        record_status = status_match.group(1).strip() if status_match else None
+        active = bool(record_status and re.search(r"\bactive\b", record_status, re.IGNORECASE))
+        project_match = re.search(r"^\s*(?:project(?:\s+name)?|assigned\s+project)\s*[:=]\s*([^\r\n]+)", text, re.IGNORECASE | re.MULTILINE)
+        targeted_records.append({
+            "employee_id": record_id,
+            "employee_name": name,
+            "project": project_match.group(1).strip() if project_match else None,
+            "allocation_percent": float(allocation_match.group(1)) if allocation_match else None,
+            "record_status": record_status,
+            "active_status_verified": active,
+            "citation": _citation_for(chunk),
+            "evidence": _evidence_snippet(chunk, set()),
+        })
+
+    if not mentioned_ids and not targeted_records:
+        return {
+            "status": "UNABLE TO DETERMINE",
+            "records": [],
+            "missing_information": ["The employee subject has not been identified in the scenario."],
+            "explanation": "No employee is selected from unrelated directory or allocation rows.",
+        }
+    if not targeted_records:
+        return {
+            "status": "UNABLE TO DETERMINE",
+            "records": [],
+            "missing_information": ["A matching allocation record was not retrieved for the named employee."],
+            "explanation": "No capacity or conflict conclusion can be drawn without a matching record.",
+        }
+
+    verified_active = [record for record in targeted_records if record["active_status_verified"]]
+    with_allocation = [record for record in verified_active if record["allocation_percent"] is not None]
+    if with_allocation and any(record["allocation_percent"] > 0 for record in with_allocation):
+        status = "POTENTIAL CONFLICT"
+        explanation = (
+            "The retrieved record shows an active allocation. This is a potential conflict only; "
+            "retrieved rows may be incomplete, and the record does not prove reassignment is "
+            "impossible or that any unallocated percentage is available."
+        )
+        missing = []
+    else:
+        status = "UNABLE TO DETERMINE"
+        explanation = "The retrieved allocation evidence does not establish current active capacity."
+        missing = ["Current allocation percentage and verified active assignment status."]
+    return {
+        "status": status,
+        "records": targeted_records,
+        "missing_information": missing,
+        "explanation": explanation,
+    }
 
 # Relationship wording that introduces the object(s) of a documented dependency.
 # Candidates are only read from the span after such a phrase, so co-mentions in
@@ -743,14 +987,19 @@ def _is_running_header(sentence: str) -> bool:
     return bool(_RUNNING_HEADER_RE.search(sentence or ""))
 
 
-def _evidence_snippet(chunk: RetrievedChunk, link_terms: set[str]) -> str:
+def _evidence_snippet(
+    chunk: RetrievedChunk,
+    link_terms: set[str],
+    text_override: str | None = None,
+) -> str:
     """The sentences of the chunk that carry the change's own terms, so the
     cited evidence shows the documented content (the retention control, the
     dependency sentence) rather than the document header. When the matching
     text is longer than the snippet budget, the window is the one containing
     the most distinct change terms so a header word ("Plan") cannot pull the
     clip away from the operative sentence."""
-    text = re.sub(r"\s+", " ", (chunk.text or "")).strip()
+    raw_text = text_override if text_override is not None else (chunk.text or "")
+    text = re.sub(r"\s+", " ", raw_text).strip()
     if not text:
         return ""
     sentences = _sentences(text)
@@ -806,13 +1055,18 @@ def _confidence_for(status: str, link_count: int, chunk: RetrievedChunk | None) 
         if chunk is not None and is_record_engine_chunk(chunk):
             return "medium", "structured record names the item without linking it to the change"
         return "low", "evidence names the item but never connects it to the change content"
-    return "low", "no evidence retrieved; impact derived from the scenario text only"
+    if status == "unresolved":
+        return "low", "evidence is missing, ambiguous, or contradictory"
+    if status == "hypothetical":
+        return "low", "possible consequence only; source evidence does not establish it"
+    return "low", "evidence is missing, ambiguous, or contradictory"
 
 
 def build_impact_map(
     elements: ChangeElements,
     chunks: list[RetrievedChunk],
     conflicts: list | None = None,
+    scenario: str = "",
 ) -> tuple[list[dict], list[dict]]:
     """Derive the traceable impact map from extracted elements and evidence.
 
@@ -841,16 +1095,37 @@ def build_impact_map(
         for conflict in conflicts
     ]
 
+    scenario_text = scenario or " ".join(elements.changes)
+    scenario_lower = scenario_text.lower()
+    evidence_names = _person_names_in_evidence(chunks)
+    allowed_names = {name for name in evidence_names if name in scenario_lower}
+    for entity in elements.entities:
+        if entity.lower() in evidence_names:
+            allowed_names.add(entity.lower())
+    allowed_ids = {token.lower() for token in _CODE_ENTITY_RE.findall(scenario_text)}
+    for entity in elements.entities:
+        for token in _CODE_ENTITY_RE.findall(entity):
+            allowed_ids.add(token.lower())
+
     impacts: list[dict] = []
-    seen_items: set[tuple[str, str]] = set()
+    seen_items: dict[tuple[str, str, str], dict] = {}
     counter = 0
 
     def _register(entry: dict) -> None:
         nonlocal counter
-        key = (entry["affected_item"].lower(), entry["impact_type"])
-        if key in seen_items:
+        key = (entry["affected_item"].lower(), entry["impact_type"], entry.get("item_kind", "business_entity"))
+        existing = seen_items.get(key)
+        if existing is not None:
+            # If any duplicate source is contradictory, preserve that uncertainty
+            # rather than letting whichever chunk happened to rank first win.
+            if entry.get("conflict"):
+                existing["status"] = "unresolved"
+                existing["confidence"] = "low"
+                existing["confidence_reason"] = "conflicting source records need reconciliation"
+                existing["conflict"] = True
+                existing["reason"] = "conflicting retrieved evidence prevents a supported conclusion"
             return
-        seen_items.add(key)
+        seen_items[key] = entry
         counter += 1
         entry["id"] = f"IMP-{counter:03d}"
         impacts.append(entry)
@@ -880,14 +1155,14 @@ def build_impact_map(
                 ]
                 matched_by = "tokens"
         if not matches:
-            confidence, confidence_reason = _confidence_for("hypothetical", 0, None)
+            confidence, confidence_reason = _confidence_for("unresolved", 0, None)
             _register(
                 _impact_entry(
                     "", entity, _classify_impact_type(entity, entity),
-                    "hypothetical",
+                    "unresolved",
                     confidence,
                     confidence_reason,
-                    "mentioned in the scenario; no retrieved evidence names it",
+                    "mentioned in the scenario, but no retrieved evidence verifies the entity or its relationship",
                     None,
                     set(),
                     set(),
@@ -903,10 +1178,22 @@ def build_impact_map(
             ),
         )
         linked = links.get(best.id, set())
-        status = "confirmed" if linked else "inferred"
+        explicitly_named = bool(re.search(rf"\b{re.escape(entity.lower())}\b", scenario_lower))
+        direct_support = _entity_change_directly_supported(
+            best, entity, scenario_lower, change_terms
+        )
+        # Lexical overlap can support discovery, but confirmation requires the
+        # explicit scenario entity plus change-specific evidence in a matching
+        # sentence or a matching document title and relevant body evidence.
+        status = "confirmed" if linked and direct_support else "inferred"
         confidence, confidence_reason = _confidence_for(status, len(linked), best)
         person_record = _is_person_record(best)
+        incident_record = _is_incident_record(best)
+        text_override = None
+        is_explicit_incident_ref = _INCIDENT_ID_RE.search(scenario_lower) and entity.lower() in scenario_lower
+
         if person_record:
+            text_override = _filter_person_text(best.text or "", allowed_names, allowed_ids)
             # A directory row proves the org entry exists — never that the
             # person in the row is the subject of this scenario.
             reason = (
@@ -920,16 +1207,44 @@ def build_impact_map(
                     "evidence is a person record; it supports the organizational "
                     "entry, not an affected individual",
                 )
-        elif linked:
+        elif incident_record and not is_explicit_incident_ref:
+            # Historical incident record, but scenario doesn't explicitly reference it
+            # Label it as historical to prevent conflation with hypothetical scenario
+            text_override = None  # Don't filter incident record text
+            reason = (
+                f"evidence names {entity} in a historical incident record "
+                f"({'token' if matched_by == 'tokens' else 'phrase'} match); this is a "
+                "historical incident and is not the hypothetical scenario described"
+            )
+            # Downgrade status to inferred since it's not directly linked to the hypothetical change
+            if status == "confirmed":
+                status = "inferred"
+                confidence, confidence_reason = (
+                    "low",
+                    "evidence is a historical incident record; it provides context "
+                    "but is not the hypothetical scenario",
+                )
+        elif linked and direct_support:
             reason = (
                 f"evidence links {entity} to the change via: {', '.join(sorted(linked)[:5])}"
             )
+        elif linked and not explicitly_named:
+            reason = (
+                f"evidence shares change terms with {entity}, but the entity was not explicitly "
+                "named in the scenario; treat the relationship as inferred"
+            )
         else:
             reason = f"evidence names {entity} but does not connect it to the change content"
+        if _source_basename(best.filename or "") in conflict_sources:
+            status = "unresolved"
+            confidence = "low"
+            confidence_reason = "the supporting source participates in a detected evidence conflict"
+            reason = "conflicting evidence prevents confirming this relationship until the sources are reconciled"
         _register(
             _impact_entry(
                 "", entity, _classify_chunk(best), status, confidence,
                 confidence_reason, reason, best, linked, conflict_sources,
+                text_override=text_override,
             )
         )
         registered_keys.add(entity.lower())
@@ -948,7 +1263,7 @@ def build_impact_map(
                 re.compile(rf"\b{re.escape(token)}\b", re.IGNORECASE)
                 for token in _CODE_ENTITY_RE.findall(entity)
             ]
-            related: list[tuple[str, RetrievedChunk]] = []
+            related: list[tuple[str, RetrievedChunk, str]] = []
             discovery_chunks = [
                 chunk for chunk in chunks
                 if any(pattern.search(chunk.text or "") for pattern in discovery_patterns)
@@ -956,14 +1271,18 @@ def build_impact_map(
             for evidence_chunk in discovery_chunks:
                 if _is_person_record(evidence_chunk):
                     continue
+                if _is_incident_record(evidence_chunk):
+                    # Skip historical incident records for dependency discovery
+                    # to prevent them from spawning related items in hypothetical scenarios
+                    continue
                 for sentence in _sentences(evidence_chunk.text or ""):
                     if not any(pattern.search(sentence) for pattern in discovery_patterns):
                         continue
                     for item in _related_items_in_sentence(sentence, entity):
                         if item.lower() not in registered_keys:
-                            related.append((item, evidence_chunk))
+                            related.append((item, evidence_chunk, sentence))
                             registered_keys.add(item.lower())
-            for item, evidence_chunk in related[:4]:
+            for item, evidence_chunk, rel_sentence in related[:4]:
                 item_confidence, item_reason_text = _confidence_for("inferred", 0, evidence_chunk)
                 _register(
                     _impact_entry(
@@ -973,14 +1292,14 @@ def build_impact_map(
                         f"{evidence_chunk.filename}; the relationship indicates where to "
                         "investigate and is not proof of operational dependence",
                         evidence_chunk, set(), conflict_sources,
+                        evidence_text=rel_sentence,
+                        related_to=entity,
                     )
                 )
 
-    # Dependent documents: sources whose text carries the change content itself.
-    # Sharing two terms is not enough when they live in unrelated sentences
-    # ("backup approver" in one policy line, leave "days" in another) — at
-    # least two shared terms must co-occur in a single sentence for the
-    # document to count as evidence about this change.
+    # Supporting documents remain represented as sources, not affected
+    # business entities. The caller separates these entries before scoring and
+    # presenting the business impact map.
     docs_with_change: dict[str, RetrievedChunk] = {}
     for chunk in chunks:
         linked = links.get(chunk.id) or set()
@@ -992,12 +1311,21 @@ def build_impact_map(
             docs_with_change[chunk.filename or "Unknown"] = chunk
     for filename, chunk in docs_with_change.items():
         linked = links.get(chunk.id, set())
-        confidence, confidence_reason = _confidence_for("confirmed", len(linked), chunk)
+        source_conflicted = _source_basename(chunk.filename or "") in conflict_sources
+        source_status = "unresolved" if source_conflicted else "confirmed"
+        confidence, confidence_reason = _confidence_for(source_status, len(linked), chunk)
+        text_override = None
+        if _is_person_record(chunk):
+            text_override = _filter_person_text(chunk.text or "", allowed_names, allowed_ids)
+        # Note: incident records are NOT filtered here because they may contain
+        # relevant incident response procedures and policies that apply to hypothetical scenarios
         _register(
             _impact_entry(
-                "", filename, _classify_chunk(chunk), "confirmed", confidence, confidence_reason,
+                "", filename, _classify_chunk(chunk), source_status, confidence, confidence_reason,
                 f"document content intersects the change via: {', '.join(sorted(linked)[:5])}",
                 chunk, linked, conflict_sources,
+                text_override=text_override,
+                item_kind="evidence_source",
             )
         )
 
@@ -1015,15 +1343,27 @@ def score_risk(
 ) -> dict:
     contributions = []
     total = 0.0
-    conflicting_impacts = 0
+    uncertainty_items: list[str] = []
+    seen_relationships: set[tuple[str, str, str]] = set()
     for impact in impacts:
+        if impact.get("item_kind", "business_entity") == "evidence_source":
+            continue
+        relationship_key = (
+            str(impact.get("affected_item", "")).strip().lower(),
+            str(impact.get("impact_type", "document")).strip().lower(),
+            str(impact.get("related_to", "")).strip().lower(),
+        )
+        if relationship_key in seen_relationships:
+            continue
+        seen_relationships.add(relationship_key)
+        if impact.get("status") not in {"confirmed", "inferred"}:
+            if impact.get("affected_item"):
+                uncertainty_items.append(impact["affected_item"])
+            continue
         severity = SEVERITY.get(impact["impact_type"], DEFAULT_SEVERITY)
-        status_weight = STATUS_WEIGHT.get(impact["status"], 0.25)
+        status_weight = STATUS_WEIGHT.get(impact["status"], 0.0)
         confidence_weight = CONFIDENCE_WEIGHT.get(impact["confidence"], 0.5)
         contribution = round(severity * status_weight * confidence_weight, 4)
-        if impact.get("conflict"):
-            contribution += CONFLICT_PENALTY
-            conflicting_impacts += 1
         total += contribution
         contributions.append(
             {
@@ -1032,39 +1372,71 @@ def score_risk(
                 "severity": severity,
                 "status_weight": status_weight,
                 "confidence_weight": confidence_weight,
-                "conflict_penalty": CONFLICT_PENALTY if impact.get("conflict") else 0.0,
+                "status": impact["status"],
+                "citation": impact.get("citation"),
+                "evidence": impact.get("evidence"),
+                "conflict_penalty": 0.0,
                 "contribution": round(contribution, 4),
             }
         )
-    capped_assumptions = min(len(assumptions), MAX_ASSUMPTION_BONUS_COUNT)
-    assumption_bonus = round(ASSUMPTION_BONUS * capped_assumptions, 4)
-    # A scenario that states a broad scope ("all departments") is intrinsically
-    # riskier than the same change scoped to one project, even when the corpus
-    # cannot enumerate every affected item.
-    scope_bonus = SCOPE_BONUS if _BROAD_SCOPE_RE.search(scenario_text or "") else 0.0
-    risk_score = round(total + assumption_bonus + scope_bonus, 4)
+    # Assumptions and broad scope are disclosed separately; neither is evidence
+    # of operational damage and therefore neither increases this score.
+    assumption_bonus = 0.0
+    scope_bonus = 0.0
+    risk_score = round(total, 4)
+    if conflicts:
+        evidence_confidence = "conflicting"
+    elif uncertainty_items or assumptions:
+        evidence_confidence = "partial" if total else "limited"
+    elif contributions:
+        evidence_confidence = "strong"
+    else:
+        evidence_confidence = "insufficient"
+    status_counts = {status: 0 for status in ("confirmed", "inferred", "hypothetical", "unresolved")}
+    counted_relationships: set[tuple[str, str, str]] = set()
+    for impact in impacts:
+        if impact.get("item_kind", "business_entity") == "evidence_source":
+            continue
+        status = impact.get("status")
+        key = (
+            str(impact.get("affected_item", "")).strip().lower(),
+            str(impact.get("impact_type", "document")).strip().lower(),
+            str(impact.get("related_to", "")).strip().lower(),
+        )
+        if status in status_counts and key not in counted_relationships:
+            status_counts[status] += 1
+            counted_relationships.add(key)
     return {
         "score": risk_score,
+        "operational_risk_score": risk_score,
         "level": risk_level_for_score(risk_score),
         "formula": RISK_FORMULA,
         "weights": {
             "severity": SEVERITY,
             "status": STATUS_WEIGHT,
             "confidence": CONFIDENCE_WEIGHT,
-            "conflict_penalty": CONFLICT_PENALTY,
-            "assumption_bonus": ASSUMPTION_BONUS,
-            "max_assumption_bonus_count": MAX_ASSUMPTION_BONUS_COUNT,
-            "scope_bonus": SCOPE_BONUS,
+            "conflict_penalty": 0.0,
+            "assumption_bonus": 0.0,
+            "max_assumption_bonus_count": 0,
+            "scope_bonus": 0.0,
         },
         "contributions": contributions,
-        "conflict_penalty_total": round(CONFLICT_PENALTY * conflicting_impacts, 4),
+        "status_counts": status_counts,
+        "conflict_penalty_total": 0.0,
         "assumption_bonus": assumption_bonus,
         "scope_bonus": scope_bonus,
         "conflicts_detected": len(conflicts),
+        "evidence_confidence": evidence_confidence,
+        "evidence_uncertainty": {
+            "unresolved_or_hypothetical_items": list(dict.fromkeys(uncertainty_items)),
+            "unresolved_assumption_count": len(assumptions),
+            "conflict_count": len(conflicts),
+            "note": "Evidence uncertainty is reported separately and does not increase operational risk.",
+        },
         "note": (
-            "Deterministic heuristic over retrieved evidence; scores rank relative "
-            "risk between scenarios and are not calibrated probabilities or outcome "
-            "predictions."
+            "Deterministic heuristic over unique, evidence-supported business impacts. "
+            "Scores rank relative operational risk; missing evidence and assumptions "
+            "are reported separately and are not calibrated probabilities or outcome predictions."
         ),
     }
 
@@ -1089,7 +1461,7 @@ def build_actions(
                 "id": f"ACT-{len(actions) + 1:03d}",
                 "action": action,
                 "rationale": rationale,
-                "owner": owner or "Unassigned",
+                "owner": owner or "Owner not identified",
                 "owner_evidence": owner_evidence,
                 "impact_ids": impact_ids,
                 "kind": kind,
@@ -1108,8 +1480,34 @@ def build_actions(
         # A person record describes the person in it; it must never supply the
         # owner for an action (that would present a directory individual as
         # responsible for the change).
-        if chunk is not None and not _is_person_record(chunk):
-            owner, owner_evidence = _owner_from_evidence(chunk)
+        if chunk is not None:
+            owner, owner_evidence = (
+                _team_from_evidence(chunk) if _is_person_record(chunk)
+                else _owner_from_evidence(chunk)
+            )
+        # Entity evidence and explicit responsibility fields may live in
+        # different retrieved records (for example, a project charter and its
+        # roster). Reuse a named owner only when the record itself explicitly
+        # names the impacted entity; never infer an owner from a title alone.
+        if owner is None:
+            entity_terms = [
+                term for term in _WORD_RE.findall(impact.get("affected_item", "").lower())
+                if len(term) >= 4 and term not in _STOPWORD_TERMS
+            ]
+            for candidate in chunks:
+                candidate_text = (candidate.text or "").lower()
+                names_entity = bool(
+                    impact.get("affected_item", "").lower() in candidate_text
+                    or (entity_terms and all(term in _chunk_terms(candidate) for term in entity_terms))
+                )
+                if not names_entity:
+                    continue
+                owner, owner_evidence = (
+                    _team_from_evidence(candidate) if _is_person_record(candidate)
+                    else _owner_from_evidence(candidate)
+                )
+                if owner:
+                    break
         if impact["status"] == "confirmed":
             _add(
                 f"Review and align '{impact['affected_item']}' with the proposed change",
@@ -1127,6 +1525,15 @@ def build_actions(
                 owner_evidence,
                 [impact["id"]],
                 "verification",
+            )
+        elif impact["status"] == "unresolved":
+            _add(
+                f"Resolve the evidence gap for '{impact['affected_item']}'",
+                f"The retrieved evidence is missing, ambiguous, or conflicting: {impact['reason']}",
+                None,
+                None,
+                [impact["id"]],
+                "evidence_gap",
             )
         else:
             _add(
@@ -1177,6 +1584,8 @@ def _limitations(
     situation: str,
     retrieval_error: str | None,
     queries: list[str],
+    chunks: list[RetrievedChunk] | None = None,
+    scenario: str = "",
     person_subject_unknown: bool = False,
 ) -> list[str]:
     limitations = [
@@ -1192,17 +1601,36 @@ def _limitations(
             "are evidence of organizational structure only, and no individual "
             "is claimed to be affected unless a source establishes it."
         )
+
+    # Check if historical incident records were retrieved for a hypothetical scenario
+    scenario_lower = (scenario or "").lower()
+    is_hypothetical_incident = (
+        any(word in scenario_lower for word in ("incident", "breach", "security", "unauthorized"))
+        and not _INCIDENT_ID_RE.search(scenario_lower)
+    )
+    if is_hypothetical_incident and chunks:
+        has_historical_incidents = any(
+            _is_incident_record(chunk) for chunk in chunks
+        )
+        if has_historical_incidents:
+            limitations.append(
+                "Historical incident records were retrieved as context; these are "
+                "not the hypothetical scenario described and should not be conflated "
+                "with it."
+            )
     hypothetical = [impact["affected_item"] for impact in impacts if impact["status"] == "hypothetical"]
-    if hypothetical:
+    unresolved = [impact["affected_item"] for impact in impacts if impact["status"] == "unresolved"]
+    if hypothetical or unresolved:
+        missing_items = hypothetical + unresolved
         limitations.append(
-            "No evidence was retrieved for: " + ", ".join(hypothetical[:8])
-            + ("; these impacts are hypothetical only" if len(hypothetical) > 1 else "")
+            "Evidence does not establish: " + ", ".join(missing_items[:8])
+            + ("; these are unresolved possibilities, not confirmed impacts" if len(missing_items) > 1 else "; this is not a confirmed impact")
             + "."
         )
     if situation == "missing":
         limitations.append(
-            "No supporting evidence was retrieved for this scenario at all; every "
-            "conclusion is hypothetical until evidence exists."
+            "No supporting evidence was retrieved for this scenario; business "
+            "impact and feasibility remain undetermined."
         )
     if retrieval_error:
         limitations.append(f"Retrieval failed and ran with no evidence: {retrieval_error}")
@@ -1230,6 +1658,124 @@ def _limitations(
         + "); relevant documents outside retrieval range may exist."
     )
     return limitations
+
+
+def _decision_assessment(
+    impacts: list[dict],
+    conflicts: list[dict],
+    assumptions: list[str],
+    situation: str,
+) -> dict:
+    """Summarize evidence readiness without inferring business feasibility.
+
+    Readiness is based on impact evidence labels and detected conflicts, not
+    retrieval similarity or an arbitrary confidence percentage. Even a strong
+    result is only support for authorized human review.
+    """
+    confirmed = [item for item in impacts if item.get("status") == "confirmed"]
+    inferred = [item for item in impacts if item.get("status") == "inferred"]
+    hypothetical = [item for item in impacts if item.get("status") == "hypothetical"]
+    unresolved = [item for item in impacts if item.get("status") == "unresolved"]
+    gaps = [
+        {"item": item.get("affected_item"), "status": item.get("status"),
+         "reason": item.get("reason"), "citation": item.get("citation")}
+        for item in (inferred + hypothetical + unresolved)
+    ]
+
+    if conflicts:
+        sufficiency = "conflicting"
+        outcome = "conflicting_evidence"
+        recommendation = (
+            "Reconcile the conflicting sources before selecting an option; the "
+            "current evidence does not support resolving the disagreement."
+        )
+    elif situation == "missing" or not confirmed:
+        sufficiency = "insufficient"
+        outcome = "insufficient_evidence"
+        recommendation = (
+            "Defer a substantive decision until relevant evidence is available "
+            "and the listed evidence gaps are checked."
+        )
+    elif inferred or hypothetical or unresolved or assumptions:
+        sufficiency = "partial"
+        outcome = "requires_verification"
+        recommendation = (
+            "Treat this analysis as provisional. Verify the inferred or "
+            "hypothetical impacts and scenario assumptions before choosing an option."
+        )
+    else:
+        sufficiency = "strong"
+        outcome = "supported_for_review"
+        recommendation = (
+            "The retrieved evidence supports the listed impacts for authorized "
+            "human review; it does not by itself establish feasibility or approval."
+        )
+
+    return {
+        "evidence_sufficiency": sufficiency,
+        "outcome": outcome,
+        "recommendation": recommendation,
+        "recommendation_code": (
+            "INSUFFICIENT EVIDENCE" if situation == "missing" or not confirmed
+            else "DEFER PENDING VALIDATION" if conflicts or inferred or hypothetical or unresolved or assumptions
+            else "PROCEED WITH MITIGATION"
+        ),
+        "verified_findings": [
+            {"item": item.get("affected_item"), "reason": item.get("reason"),
+             "evidence": item.get("evidence"), "citation": item.get("citation")}
+            for item in confirmed
+        ],
+        "evidence_gaps": gaps,
+        "scenario_assumptions_to_validate": [_clip(value, 240) for value in assumptions],
+        "conflicts": [
+            {"topic": conflict.get("topic"), "sources": conflict.get("sources", [])}
+            for conflict in conflicts
+        ],
+        "human_review_required": True,
+        "feasibility_established": False,
+    }
+
+
+def _impact_visuals(scenario: str, impacts: list[dict]) -> tuple[dict, dict]:
+    """Create graph and tree views from the exact same verified impact records."""
+    root_id = "change:proposed"
+    nodes = [{"id": root_id, "label": _clip(scenario, 100), "kind": "proposed_change", "status": "scenario"}]
+    edges = []
+    by_name = {item["affected_item"].lower(): item for item in impacts}
+    for item in impacts:
+        nodes.append({
+            "id": item["id"],
+            "label": item["affected_item"],
+            "kind": item.get("impact_type", "document"),
+            "status": item.get("status", "unresolved"),
+            "related_to": item.get("related_to"),
+            "reason": item.get("reason"),
+            "evidence": item.get("evidence"),
+            "citation": item.get("citation"),
+        })
+        parent = by_name.get((item.get("related_to") or "").lower())
+        edges.append({
+            "id": f"EDGE-{item['id']}",
+            "source": parent["id"] if parent else root_id,
+            "target": item["id"],
+            "status": item.get("status", "unresolved"),
+            "relationship": "documented_dependency" if parent else "scenario_target",
+            "citation": item.get("citation"),
+            "explanation": item.get("reason"),
+        })
+
+    direct = [item for item in impacts if not item.get("related_to")]
+    secondary = [item for item in impacts if item.get("related_to")]
+    tree = {
+        "root": {"id": root_id, "label": _clip(scenario, 100)},
+        "direct_impacts": direct,
+        "secondary_impacts": secondary,
+        "potential_downstream_impacts": [
+            item for item in impacts if item.get("status") in {"hypothetical", "unresolved"}
+        ],
+        "note": "Each branch is drawn from the impact map; no additional relationship is inferred for display.",
+    }
+    return {"nodes": nodes, "edges": edges}, tree
 
 
 def analyze_change_impact(
@@ -1281,19 +1827,22 @@ def analyze_change_impact(
         situation = "missing"
     else:
         situation = evidence_situation(relevant_chunks, conflicts)
-    impacts, conflict_topics = build_impact_map(elements, chunks, conflicts=conflicts)
+    impacts, conflict_topics = build_impact_map(elements, chunks, conflicts=conflicts, scenario=scenario)
+    business_impacts = [impact for impact in impacts if impact.get("item_kind") != "evidence_source"]
+    evidence_sources = [impact for impact in impacts if impact.get("item_kind") == "evidence_source"]
+    resource_conflicts = _resource_conflict_analysis(scenario, chunks)
     risk = score_risk(impacts, conflict_topics, elements.assumptions, scenario_text=scenario)
     contribution_by_item = {
         entry["impact_id"]: entry["contribution"] for entry in risk["contributions"]
     }
-    actions = build_actions(impacts, conflict_topics, elements.assumptions, contribution_by_item, chunks)
+    actions = build_actions(business_impacts, conflict_topics, elements.assumptions, contribution_by_item, chunks)
 
     # Attach the assumptions each impact actually relies on: hypothetical
     # impacts inherit them all (no evidence settles anything), evidence-backed
     # impacts inherit only assumptions sharing terms with their evidence.
     assumption_terms = _content_terms(elements.assumptions)
-    for impact in impacts:
-        if impact["status"] == "hypothetical":
+    for impact in business_impacts:
+        if impact["status"] in {"hypothetical", "unresolved"}:
             impact["unresolved_assumptions"] = [
                 _clip(assumption, 160) for assumption in elements.assumptions
             ][:3]
@@ -1309,14 +1858,39 @@ def analyze_change_impact(
 
     person_names = _person_names_in_evidence(chunks)
     limitations = _limitations(
-        elements, impacts, conflict_topics, situation, retrieval_error, executed_queries,
+        elements, business_impacts, conflict_topics, situation, retrieval_error, executed_queries,
+        chunks=chunks,
+        scenario=scenario,
         person_subject_unknown=(
             bool(_PERSON_CHANGE_RE.search(scenario) and _PERSON_ACTION_RE.search(scenario))
             and not any(entity.lower() in person_names for entity in elements.entities)
         ),
     )
+    decision_assessment = _decision_assessment(
+        business_impacts, conflict_topics, elements.assumptions, situation
+    )
+    if resource_conflicts.get("status") in {"POTENTIAL CONFLICT", "UNABLE TO DETERMINE"}:
+        if risk["evidence_confidence"] == "strong":
+            risk["evidence_confidence"] = "partial" if resource_conflicts.get("records") else "limited"
+        if decision_assessment["recommendation_code"] == "PROCEED WITH MITIGATION":
+            decision_assessment["recommendation_code"] = "DEFER PENDING VALIDATION"
+        if decision_assessment["evidence_sufficiency"] == "strong":
+            decision_assessment["evidence_sufficiency"] = "partial"
+            decision_assessment["outcome"] = "requires_verification"
+        decision_assessment["recommendation"] += " Resource capacity must also be verified from complete allocation records."
+        for missing in resource_conflicts.get("missing_information", []):
+            decision_assessment["evidence_gaps"].append({
+                "item": "resource capacity",
+                "status": "unresolved",
+                "reason": missing,
+                "citation": None,
+            })
 
-    citation_details = [detail_from_chunk(chunk) for chunk in chunks]
+    citation_details = []
+    for chunk in chunks:
+        detail = detail_from_chunk(chunk)
+        detail["path"] = _source_basename(str(detail.get("filename") or ""))
+        citation_details.append(detail)
     elapsed_ms = (time.perf_counter() - started) * 1000.0
 
     impact_table = [
@@ -1331,8 +1905,9 @@ def analyze_change_impact(
             "confidence": impact["confidence"],
             "unresolved_assumptions": impact["unresolved_assumptions"],
         }
-        for impact in impacts
+        for impact in business_impacts
     ]
+    dependency_graph, impact_propagation_tree = _impact_visuals(scenario, business_impacts)
 
     return {
         "analysis_id": f"CIA-{uuid.uuid4().hex[:10]}",
@@ -1362,9 +1937,19 @@ def analyze_change_impact(
             ],
         },
         "impact_map": impacts,
+        "business_impacts": business_impacts,
+        "evidence_sources": evidence_sources,
         "impact_table": impact_table,
+        "resource_conflicts": resource_conflicts,
+        "missing_information": list(dict.fromkeys(
+            resource_conflicts.get("missing_information", [])
+            + [gap["reason"] for gap in decision_assessment.get("evidence_gaps", []) if gap.get("reason")]
+        )),
+        "dependency_graph": dependency_graph,
+        "impact_propagation_tree": impact_propagation_tree,
         "risk_assessment": risk,
         "action_checklist": actions,
+        "decision_assessment": decision_assessment,
         "limitations": limitations,
         "citations": citation_details,
         "governance": {
@@ -1389,18 +1974,24 @@ def analyze_change_impact(
 
 
 def _scenario_summary(analysis: dict) -> dict:
-    impacts = analysis["impact_map"]
+    impacts = analysis.get("business_impacts", analysis["impact_map"])
     return {
         "risk_score": analysis["risk_assessment"]["score"],
         "risk_level": analysis["risk_assessment"]["level"],
         "impact_count": len(impacts),
         "status_counts": {
             status: sum(1 for impact in impacts if impact["status"] == status)
-            for status in ("confirmed", "inferred", "hypothetical")
+            for status in ("confirmed", "inferred", "hypothetical", "unresolved")
         },
         "top_items": [impact["affected_item"] for impact in impacts[:5]],
         "affected_items": {impact["affected_item"].lower() for impact in impacts},
         "limitations_count": len(analysis["limitations"]),
+        "evidence_sufficiency": analysis.get("decision_assessment", {}).get(
+            "evidence_sufficiency", "unavailable"
+        ),
+        "decision_outcome": analysis.get("decision_assessment", {}).get(
+            "outcome", "unavailable"
+        ),
     }
 
 
