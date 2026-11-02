@@ -450,6 +450,13 @@ def is_cacheable(
     if classify_query(question) != "text_only":
         return False
 
+    # An image action produces something per request — a new asset, an annotated
+    # copy, a query-time look at the picture. A cached text answer cannot show
+    # that work, so image intents always take the live path.
+    from backend.services.image_intent import classify_image_intent, involves_image_work
+    if involves_image_work(classify_image_intent(question)):
+        return False
+
     # A semantic answer cache cannot validate row predicates or scoped source
     # filters without re-running retrieval. Keep structured queries and
     # metadata-scoped requests on the authoritative retrieval path.
