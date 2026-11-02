@@ -10,50 +10,65 @@ import re
 from typing import Any
 
 # Canonical mappings from reliable regex triggers to indexed filename metadata
-_DOCUMENT_FILTER_PATTERNS: list[tuple[re.Pattern, str]] = [
+_DOCUMENT_FILTER_PATTERNS: list[tuple[re.Pattern, tuple[str, ...]]] = [
     (
         re.compile(r"\b(leave\s*policy|global\s*leave|vacation\s*policy|time[- ]off\s*policy|annual\s*leave\s*policy|maternity\s*leave|paternity\s*leave)\b", re.IGNORECASE),
-        "leave__policy.pdf",
+        ("02_Global_Leave_Time_Off_Policy_Revised.pdf", "leave__policy.pdf"),
     ),
     (
         re.compile(r"\b(hr\s*handbook|employee\s*handbook|staff\s*handbook)\b", re.IGNORECASE),
-        "hr handbook.pdf",
+        ("01_HR_Employee_Handbook_Revised.pdf", "hr handbook.pdf"),
     ),
     (
         re.compile(r"\b(security\s*policy|infosec\s*policy|password\s*policy|access\s*control\s*policy)\b", re.IGNORECASE),
-        "security policy.pdf",
+        ("03_IT_Information_Security_Policy_Revised.pdf", "security policy.pdf"),
     ),
     (
-        re.compile(r"\b(incident\s*log|security\s*incident|breach\s*log|incident_log)\b", re.IGNORECASE),
-        "incident_log.csv",
+        # A security-incident response question needs policy/procedure evidence
+        # as well as incident records. Only an explicit request for a log should
+        # pin the retrieval to this one source.
+        re.compile(r"\b(incident\s*log|breach\s*log|incident_log)\b", re.IGNORECASE),
+        ("incident_log.csv",),
     ),
     (
         re.compile(r"\b(floor\s*plan|office\s*layout|seating\s*chart|floor_plan)\b", re.IGNORECASE),
-        "floor_plan.png",
+        ("floor_plan.png",),
     ),
     (
         re.compile(r"\b(employee\s*directory|staff\s*directory|directory\.xlsx)\b", re.IGNORECASE),
-        "Employee_Directory.xlsx",
+        ("Employee_Directory.xlsx",),
     ),
     (
         re.compile(r"\b(project\s*portfolio|portfolio\s*presentation|portfolio\s*slides|portfolio\.pptx)\b", re.IGNORECASE),
-        "Project Portfolio.pptx",
+        ("Project Portfolio.pptx",),
     ),
     (
         re.compile(r"\b(project\s*allocation|project_allocation|staffing\s*allocation)\b", re.IGNORECASE),
-        "project_allocation.xlsx",
+        ("project_allocation.xlsx",),
     ),
     (
         re.compile(r"\b(sprint\s*meeting\s*minutes|meeting\s*minutes|sprint_meeting_minutes)\b", re.IGNORECASE),
-        "Sprint_Meeting_Minutes.md",
+        ("05_Sprint_Meeting_Minutes_Revised.md", "Sprint_Meeting_Minutes.md"),
     ),
     (
         re.compile(r"\b(software\s*requirements\s*specification|\bsrs\b|requirements\s*spec)\b", re.IGNORECASE),
-        "knowledge_base\\Software Requirements Specification.docx",
+        ("04_Software_Requirements_Specification_Revised.pdf", "Software Requirements Specification.docx", "knowledge_base\\Software Requirements Specification.docx"),
     ),
     (
         re.compile(r"\b(vendor\s*contract|supplier\s*agreement|vendor_contract)\b", re.IGNORECASE),
-        "knowledge_base\\vendor_contract.docx",
+        ("06_Vendor_Contract_Service_Register_Revised.docx", "vendor_contract.docx", "knowledge_base\\vendor_contract.docx"),
+    ),
+    (
+        re.compile(r"\b(asset\s*lifecycle|it\s*asset)\b", re.IGNORECASE),
+        ("01_IT_Asset_Lifecycle_Standard_Revised.pdf", "01_it_asset_lifecycle_standard.pdf"),
+    ),
+    (
+        re.compile(r"\b(service\s*desk|operations\s*runbook|runbook)\b", re.IGNORECASE),
+        ("03_IT_Service_Desk_Operations_Runbook_Revised.pdf", "03_it_service_desk_operations_runbook.pdf"),
+    ),
+    (
+        re.compile(r"\b(backup\s*and\s*recovery|backup\s*recovery)\b", re.IGNORECASE),
+        ("04_Backup_Recovery_Operations_Plan_Revised.pdf", "04_backup_and_recovery_operations_plan.pdf"),
     ),
 ]
 
@@ -121,31 +136,46 @@ def extract_metadata_filter(query: str) -> dict[str, Any] | None:
             return None
         return {"filename": next(iter(entity_matched_files))}
 
-    matched_filenames: set[str] = set()
+    matched_file_sets: list[tuple[str, ...]] = []
 
-    for pattern, filename in _DOCUMENT_FILTER_PATTERNS:
+    for pattern, files in _DOCUMENT_FILTER_PATTERNS:
         if pattern.search(query):
-            matched_filenames.add(filename)
+            matched_file_sets.append(files)
 
-    # If multiple distinct documents are referenced (e.g. cross-document comparison),
-    # do not apply a single-document filter.
-    if len(matched_filenames) != 1:
+    # A named source may be one input to a staffing/coverage scenario rather
+    # than the only source that can answer it. Keep the query unfiltered when it
+    # also asks for availability, qualifications, schedule, or a substitute.
+    # The normal retrieval and grounding safeguards still decide what evidence
+    # can support the answer.
+    if matched_file_sets and re.search(
+        r"\b(?:unavailable|availability|replace(?:ment)?|substitute|backup|coverage|"
+        r"skill(?:s)?|qualification(?:s)?|deadline(?:s)?|milestone(?:s)?|due\s+date(?:s)?)\b",
+        query,
+        re.IGNORECASE,
+    ):
         return None
 
-    target_filename = next(iter(matched_filenames))
+    # If multiple distinct document categories are referenced (e.g. cross-document comparison),
+    # do not apply a single-document filter.
+    if len(matched_file_sets) != 1:
+        return None
+
+    target_files = matched_file_sets[0]
 
     # Check for directive patterns or explicit filename mention
     has_directive = any(
         re.search(f"{directive_prefix}", query, re.IGNORECASE)
         for directive_prefix in _DIRECTIVE_PATTERNS
     )
-    is_exact_file_mention = (
-        target_filename.lower() in query.lower()
-        or target_filename.split("\\")[-1].lower() in query.lower()
+    is_exact_file_mention = any(
+        target_f.lower() in query.lower() or target_f.split("\\")[-1].lower() in query.lower()
+        for target_f in target_files
     )
 
     # Apply filter if directive present, exact file mentioned, or concise title match
     if has_directive or is_exact_file_mention or len(query.split()) <= 8:
-        return {"filename": target_filename}
+        if len(target_files) == 1:
+            return {"filename": target_files[0]}
+        return {"filename": {"$in": list(target_files)}}
 
     return None
