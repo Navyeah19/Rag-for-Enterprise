@@ -61,6 +61,7 @@ from backend.config import settings
 CLAIM_SUPPORT_THRESHOLD = 0.5
 CHUNK_RELEVANCE_THRESHOLD = 0.25
 SHORT_QUESTION_TOKEN_LIMIT = 3
+EVALUATION_METHODOLOGY_VERSION = "deterministic-token-coverage-v1"
 
 _STOPWORDS = frozenset(
     {
