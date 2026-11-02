@@ -9,12 +9,15 @@ must never be embedded or indexed.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
+from functools import lru_cache
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,6 +32,7 @@ from backend.models.evaluation import (
     has_usable_ground_truth_value,
 )
 from backend.services.evaluation_metrics import (
+    EVALUATION_METHODOLOGY_VERSION,
     aggregate_metric_results,
     compute_evaluation_metrics,
 )
@@ -39,8 +43,12 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 EVALUATION_DIR = PROJECT_ROOT / "Evaluation"
+PDF_DATASET_FILENAME = "Querya_New_Dataset_300_Test_Questions.pdf"
+# Kept for custom JSON fixtures and the derived audit mirror; production defaults to the PDF.
 DATASET_FILENAME = "evaluation_dataset.json"
-DEFAULT_DATASET_PATH = EVALUATION_DIR / DATASET_FILENAME
+DEFAULT_DATASET_PATH = EVALUATION_DIR / PDF_DATASET_FILENAME
+GROUND_TRUTH_REFERENCE_FILENAME = "verified_reference_answers_300.json"
+DEFAULT_GROUND_TRUTH_REFERENCE_PATH = EVALUATION_DIR / "ground_truth" / GROUND_TRUTH_REFERENCE_FILENAME
 DEFAULT_RESULTS_DIR = EVALUATION_DIR / "evaluation_results"
 BENCHMARK_RESULTS_SUBDIR = "benchmark"
 LIVE_RESULTS_SUBDIR = "live"
@@ -339,9 +347,23 @@ def build_metric_results(
 
 
 def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[BenchmarkQuestion]:
+    """Load the canonical question bank from its PDF, or a supplied JSON fixture.
+
+    The PDF is the runtime source of truth. JSON paths remain supported only for
+    isolated tests and import tooling; production endpoints use the default PDF.
+    """
     path = Path(dataset_path) if dataset_path is not None else DEFAULT_DATASET_PATH
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    raw_questions = payload if isinstance(payload, list) else payload.get("questions", [])
+    if path.suffix.casefold() == ".pdf":
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"Evaluation question PDF was not found: {path.resolve()}"
+            )
+        raw_questions = _extract_pdf_benchmark_questions(path)
+        if path.resolve() == DEFAULT_DATASET_PATH.resolve():
+            raw_questions = _attach_verified_ground_truth(raw_questions)
+    else:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        raw_questions = payload if isinstance(payload, list) else payload.get("questions", [])
     questions: list[BenchmarkQuestion] = []
     for item in raw_questions:
         questions.append(
@@ -353,8 +375,256 @@ def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[Ben
                 expected_sources=list(item.get("expected_sources") or []),
                 difficulty=str(item.get("difficulty") or "medium"),
                 ground_truth_status=item.get("ground_truth_status"),
+                source_reference=item.get("source_reference"),
             )
         )
+    ids = [question.id for question in questions]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Evaluation dataset contains duplicate question IDs.")
+    return questions
+
+
+def _attach_verified_ground_truth(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Join the question-only PDF with its separately checksummed reference key."""
+    reference_path = DEFAULT_GROUND_TRUTH_REFERENCE_PATH
+    ground_truth_pdf = EVALUATION_DIR / "Querya_Ground_Truth_Answers_300.pdf"
+    if not reference_path.is_file():
+        raise FileNotFoundError(
+            f"Verified evaluation references were not found: {reference_path.resolve()}"
+        )
+    if not ground_truth_pdf.is_file():
+        raise FileNotFoundError(
+            f"Ground-truth source PDF was not found: {ground_truth_pdf.resolve()}"
+        )
+
+    payload = json.loads(reference_path.read_text(encoding="utf-8"))
+    metadata = payload.get("metadata") or {}
+    actual_reference_pdf_hash = hashlib.sha256(ground_truth_pdf.read_bytes()).hexdigest()
+    actual_question_pdf_hash = hashlib.sha256(DEFAULT_DATASET_PATH.read_bytes()).hexdigest()
+    if metadata.get("ground_truth_pdf_sha256") != actual_reference_pdf_hash:
+        raise ValueError("Ground-truth PDF checksum differs from the validated reference dataset.")
+    if metadata.get("question_pdf_sha256") != actual_question_pdf_hash:
+        raise ValueError("Question PDF checksum differs from the validated reference dataset.")
+    pdf_references = _extract_pdf_ground_truth_references(
+        str(ground_truth_pdf.resolve()), actual_reference_pdf_hash
+    )
+
+    references = payload.get("questions")
+    if not isinstance(references, list):
+        raise ValueError("Validated ground-truth dataset must contain a questions list.")
+    reference_ids = [str(item.get("id", "")) for item in references]
+    question_ids = [str(item.get("id", "")) for item in questions]
+    expected_ids = [f"Q{number:03d}" for number in range(1, 301)]
+    if reference_ids != expected_ids or len(set(reference_ids)) != len(reference_ids):
+        raise ValueError("Ground-truth references must contain unique IDs Q001 through Q300 in order.")
+    if question_ids != expected_ids:
+        raise ValueError("Question bank must contain Q001 through Q300 before references are joined.")
+
+    by_id = {item["id"]: item for item in references}
+    for question in questions:
+        reference = by_id[question["id"]]
+        if reference.get("question") != question.get("question"):
+            raise ValueError(f"Question text mismatch between PDFs for {question['id']}.")
+        if reference.get("category") != question.get("category"):
+            raise ValueError(f"Question category mismatch between PDFs for {question['id']}.")
+        pdf_reference = pdf_references[question["id"]]
+        if reference.get("ground_truth") != pdf_reference["ground_truth"]:
+            raise ValueError(f"Ground-truth answer differs from the source PDF for {question['id']}.")
+        if reference.get("source_reference") != pdf_reference["source_reference"]:
+            raise ValueError(f"Ground-truth source reference differs from the source PDF for {question['id']}.")
+        if not str(pdf_reference["ground_truth"]).strip():
+            raise ValueError(f"Ground-truth answer is empty for {question['id']}.")
+        if not str(pdf_reference["source_reference"]).strip():
+            raise ValueError(f"Ground-truth source reference is empty for {question['id']}.")
+        if not isinstance(reference.get("expected_sources"), list) or not reference["expected_sources"]:
+            raise ValueError(f"Expected-source mapping is missing for {question['id']}.")
+        question.update({
+            "ground_truth": pdf_reference["ground_truth"],
+            "source_reference": pdf_reference["source_reference"],
+            "expected_sources": reference["expected_sources"],
+            "ground_truth_status": reference.get("ground_truth_status"),
+        })
+    return questions
+
+
+@lru_cache(maxsize=2)
+def _extract_pdf_ground_truth_references(
+    path_string: str, expected_sha256: str
+) -> dict[str, dict[str, str]]:
+    """Extract the 300 answers and source references directly from the answer PDF."""
+    path = Path(path_string)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected_sha256:
+        raise ValueError("Ground-truth PDF changed while its references were being loaded.")
+    try:
+        from pypdf import PdfReader
+    except ModuleNotFoundError as exc:  # pragma: no cover - dependency is part of app runtime
+        if exc.name != "pypdf":
+            raise
+        raise RuntimeError(
+            "The backend Python environment is missing pypdf, required to load verified evaluation references."
+        ) from exc
+
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
+    answer_labels = list(re.finditer(r"Ground-truth answer:", text))
+    source_labels = list(re.finditer(r"Source reference:", text))
+    if len(answer_labels) != 300 or len(source_labels) != 300:
+        raise ValueError(
+            "Ground-truth PDF must contain exactly 300 answers and 300 source references; "
+            f"found {len(answer_labels)} answers and {len(source_labels)} references."
+        )
+
+    def normalize(value: str) -> str:
+        return re.sub(r"\s+", " ", value or "").strip()
+
+    references: dict[str, dict[str, str]] = {}
+    for index, (answer_label, source_label) in enumerate(zip(answer_labels, source_labels)):
+        question_id = f"Q{index + 1:03d}"
+        next_answer = answer_labels[index + 1].start() if index + 1 < len(answer_labels) else len(text)
+        if source_label.start() < answer_label.end() or source_label.start() >= next_answer:
+            raise ValueError(f"Ambiguous answer/source-reference order in the PDF near {question_id}.")
+        answer = normalize(text[answer_label.end():source_label.start()])
+        source_reference = text[source_label.end():next_answer]
+        source_reference = re.sub(
+            r"QUERYA TECHNOLOGIES\s*\|\s*RAG (?:EVALUATION QUESTION BANK|BENCHMARK GROUND-TRUTH ANSWER KEY)\s*Page\s*\d+",
+            " ",
+            source_reference,
+        )
+        source_reference = re.sub(r"\bPage\s+\d+\b", " ", source_reference)
+        source_reference = re.split(r"\bQ\d{3}\.\s*", source_reference, maxsplit=1)[0]
+        source_reference = re.split(
+            r"\s+[A-O]\.\s+(?:HR Handbook|Leave and Time-Off|Security Policy|Structured Employee|"
+            r"Structured Project|Incident Log|Incident Analysis|Project Portfolio|Software Requirements|"
+            r"Cross-Document|Floor Map|Change Impact)",
+            source_reference,
+            maxsplit=1,
+        )[0]
+        source_reference = re.split(
+            r"Benchmark Interpretation and Scoring Notes|End of answer key", source_reference
+        )[0]
+        source_reference = normalize(source_reference)
+        if not answer or not source_reference:
+            raise ValueError(f"Missing answer or source reference for {question_id} in the PDF.")
+        references[question_id] = {
+            "ground_truth": answer,
+            "source_reference": source_reference,
+        }
+    return references
+
+
+def _extract_pdf_benchmark_questions(path: Path) -> list[dict[str, Any]]:
+    """Extract the question text and category labels from the canonical PDF."""
+    try:
+        from pypdf import PdfReader
+    except ModuleNotFoundError as exc:  # pragma: no cover - dependency is part of app runtime
+        if exc.name != "pypdf":
+            raise
+        raise RuntimeError(
+            "The backend Python environment is missing pypdf. Install the backend "
+            "requirements into the interpreter used to start the API."
+        ) from exc
+    except ImportError as exc:  # pragma: no cover - dependency is part of app runtime
+        raise RuntimeError(
+            f"pypdf could not be imported by the backend Python environment: {exc}"
+        ) from exc
+
+    reader = PdfReader(str(path))
+    if not reader.pages:
+        raise ValueError(f"Evaluation question PDF is empty: {path}")
+    pages = [page.extract_text() or "" for page in reader.pages]
+
+    distribution_line = re.compile(
+        r"^\s*([A-O])\.\s+(.+?)\s+[^\w\s]?\s*20 questions\s*$"
+    )
+    categories: dict[str, str] = {}
+    for line in pages[0].splitlines():
+        match = distribution_line.match(line)
+        if match:
+            categories[match.group(1)] = match.group(2).strip()
+    if len(categories) != 15:
+        raise ValueError(
+            f"Expected 15 categories in the PDF distribution page; found {len(categories)}."
+        )
+
+    def normalize(value: str) -> str:
+        return re.sub(r"\s+", " ", value or "").strip()
+
+    category_by_letter = {letter: normalize(name) for letter, name in categories.items()}
+    question_marker = re.compile(r"(?m)^\s*Q(\d{3})\.\s*")
+    heading_marker = re.compile(r"(?m)^\s*([A-O])\.\s+([^\n]+?)\s*$")
+    questions: list[dict[str, Any]] = []
+    current_category: str | None = None
+
+    for page_number, page_text in enumerate(pages[1:], start=2):
+        question_matches = list(question_marker.finditer(page_text))
+        heading_matches = []
+        for match in heading_marker.finditer(page_text):
+            letter, title = match.group(1), normalize(match.group(2))
+            if letter in category_by_letter and title == category_by_letter[letter]:
+                heading_matches.append((match.start(), letter))
+
+        events: list[tuple[int, str, Any]] = [
+            (position, "category", letter) for position, letter in heading_matches
+        ]
+        events.extend((match.start(), "question", match) for match in question_matches)
+        events.sort(key=lambda event: event[0])
+        active_category = current_category
+        ordered_questions = [event[2] for event in events if event[1] == "question"]
+
+        for event_index, (position, event_type, value) in enumerate(events):
+            if event_type == "category":
+                active_category = category_by_letter[value]
+                continue
+
+            marker = value
+            question_id = f"Q{marker.group(1)}"
+            next_question_position = next(
+                (candidate.start() for candidate in ordered_questions
+                 if candidate.start() > marker.start()),
+                len(page_text),
+            )
+            next_heading_position = next(
+                (heading_position for heading_position, _ in heading_matches
+                 if heading_position > marker.end()),
+                len(page_text),
+            )
+            end = min(next_question_position, next_heading_position)
+            question_text = page_text[marker.end():end]
+            question_text = re.sub(
+                r"(?m)^\s*QUERYA TECHNOLOGIES\s*\|\s*RAG EVALUATION QUESTION BANK.*$",
+                " ", question_text,
+            )
+            question_text = re.sub(r"(?m)^\s*END OF QUESTION SET.*$", " ", question_text)
+            question_text = normalize(question_text)
+            if not active_category:
+                raise ValueError(f"Question {question_id} has no PDF category on page {page_number}.")
+            if not question_text:
+                raise ValueError(f"Question {question_id} has no extractable text on page {page_number}.")
+            questions.append({
+                "id": question_id,
+                "category": active_category,
+                "question": question_text,
+                "ground_truth": None,
+                "expected_sources": [],
+                "difficulty": "medium",
+            })
+
+        if heading_matches:
+            current_category = category_by_letter[heading_matches[-1][1]]
+        elif events:
+            current_category = active_category
+
+    expected_ids = [f"Q{number:03d}" for number in range(1, 301)]
+    actual_ids = [item["id"] for item in questions]
+    if actual_ids != expected_ids:
+        raise ValueError(
+            "The evaluation PDF must contain exactly Q001 through Q300 in order; "
+            f"found {len(actual_ids)} IDs."
+        )
+    counts: dict[str, int] = {}
+    for item in questions:
+        counts[item["category"]] = counts.get(item["category"], 0) + 1
+    if len(counts) != 15 or any(count != 20 for count in counts.values()):
+        raise ValueError(f"Expected 15 PDF categories with 20 questions each; found {counts}.")
     return questions
 
 
@@ -396,6 +666,30 @@ class EvaluationService:
                 return item
         raise KeyError(f"Unknown benchmark question id: {question_id}")
 
+    def benchmark_provenance(self) -> dict[str, Any]:
+        """Return a stable dataset fingerprint and non-secret model settings."""
+        dataset_sha256 = hashlib.sha256(self.dataset_path.read_bytes()).hexdigest()
+        provenance = {
+            "dataset_sha256": dataset_sha256,
+            "model_configuration": {
+                "llm_provider": settings.llm_provider,
+                "generation_model": settings.generation_model,
+                "embedding_provider": settings.embedding_provider,
+                "embedding_model": settings.embedding_model,
+                "reranker_model": settings.reranker_model,
+                "reranking_enabled": settings.reranking_enabled,
+            },
+            "evaluation_methodology_version": EVALUATION_METHODOLOGY_VERSION,
+        }
+        if self.dataset_path.resolve() == DEFAULT_DATASET_PATH.resolve():
+            reference_path = DEFAULT_GROUND_TRUTH_REFERENCE_PATH
+            ground_truth_pdf = EVALUATION_DIR / "Querya_Ground_Truth_Answers_300.pdf"
+            provenance.update({
+                "reference_dataset_sha256": hashlib.sha256(reference_path.read_bytes()).hexdigest(),
+                "ground_truth_pdf_sha256": hashlib.sha256(ground_truth_pdf.read_bytes()).hexdigest(),
+            })
+        return provenance
+
     def is_benchmark_query(self, query: str) -> bool:
         needle = query.strip()
         return any(item.question.strip() == needle for item in self.load_benchmark_questions())
@@ -430,11 +724,74 @@ class EvaluationService:
                 logger.warning("evaluation_run_manifest_unreadable", extra={"path": str(path)})
         return sorted(manifests, key=lambda item: item.get("updated_at") or item.get("started_at") or "", reverse=True)
 
+    def _benchmark_record_paths(self, run_id: str | None = None) -> list[Path]:
+        if not self.benchmark_dir.exists():
+            return []
+
+        # A run manifest is the index for its own records. Reading every record
+        # file for each dashboard request makes the 300-row metrics endpoint
+        # increasingly slow as benchmark history grows. Keep the old scan for
+        # unindexed/legacy runs and for incomplete manifests whose files are
+        # missing, so historical records remain discoverable.
+        record_paths: list[Path] | None = None
+        if run_id:
+            manifest_path = self.runs_dir / f"{run_id}.json"
+            try:
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                record_ids = {
+                    state.get("record_id")
+                    for state in (manifest.get("questions") or {}).values()
+                    if isinstance(state, dict) and isinstance(state.get("record_id"), str)
+                }
+                if record_ids and all(Path(record_id).name == record_id for record_id in record_ids):
+                    indexed_paths = [self.benchmark_dir / f"{record_id}.json" for record_id in record_ids]
+                    if all(path.is_file() for path in indexed_paths):
+                        record_paths = indexed_paths
+            except (OSError, json.JSONDecodeError, AttributeError):
+                pass
+
+        return record_paths if record_paths is not None else sorted(self.benchmark_dir.glob("*.json"))
+
+    def list_benchmark_metric_records(self, run_id: str | None = None, deduplicate: bool = True) -> list[dict[str, Any]]:
+        """Load only the persisted fields needed for dashboard aggregates."""
+        records: list[dict[str, Any]] = []
+        for path in self._benchmark_record_paths(run_id):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                if run_id is not None and data.get("benchmark_run_id") != run_id:
+                    continue
+                records.append({
+                    "record_id": data.get("record_id"),
+                    "question_id": data.get("question_id"),
+                    "category": data.get("category"),
+                    "status": data.get("status"),
+                    "metrics": data.get("metrics") or [],
+                    "latency_ms": data.get("latency_ms"),
+                    "started_at": data.get("started_at") or data.get("timestamp"),
+                    "completed_at": data.get("completed_at"),
+                })
+            except (OSError, json.JSONDecodeError):
+                continue
+
+        if deduplicate and run_id is not None:
+            by_qid: dict[str, dict[str, Any]] = {}
+
+            def _rank(record: dict[str, Any]):
+                return (
+                    1 if record.get("status") == "completed" else 0,
+                    record.get("completed_at") or record.get("started_at") or "",
+                )
+
+            for record in sorted(records, key=_rank):
+                by_qid[record.get("question_id") or record.get("record_id", "")] = record
+            records = list(by_qid.values())
+
+        return sorted(records, key=lambda record: record.get("started_at") or "", reverse=True)
+
     def list_benchmark_records(self, run_id: str | None = None, deduplicate: bool = True) -> list[BenchmarkEvaluationRecord]:
         records: list[BenchmarkEvaluationRecord] = []
-        if not self.benchmark_dir.exists():
-            return records
-        for path in sorted(self.benchmark_dir.glob("*.json")):
+        paths = self._benchmark_record_paths(run_id)
+        for path in paths:
             try:
                 rec = BenchmarkEvaluationRecord.model_validate_json(path.read_text(encoding="utf-8"))
                 if run_id is None or rec.benchmark_run_id == run_id:
@@ -510,11 +867,13 @@ class EvaluationService:
             difficulty=item.difficulty,
             expected_sources=list(item.expected_sources),
             ground_truth=item.ground_truth,
+            source_reference=item.source_reference,
             cache_status=artifacts["cache_status"],
             benchmark_run_id=benchmark_run_id,
             started_at=started_at,
             completed_at=_utc_timestamp(),
             timings=timings,
+            **self.benchmark_provenance(),
         )
         if persist:
             persist_started = time.perf_counter()

@@ -86,22 +86,60 @@ def test_benchmark_and_live_evaluations_are_stored_separately(tmp_path):
     assert live.record_id not in bench_ids
 
 
-def test_benchmark_questions_load_from_evaluation_dataset_json():
+def test_benchmark_questions_load_from_canonical_pdf():
     questions = load_benchmark_questions()
-    assert questions, "evaluation_dataset.json should contain benchmark questions"
+    assert len(questions) == 300
+    assert len({item.id for item in questions}) == 300
+    assert [item.id for item in questions] == [f"Q{i:03}" for i in range(1, 301)]
+    assert len({item.category for item in questions}) == 15
+    assert set(__import__("collections").Counter(item.category for item in questions).values()) == {20}
     sample = questions[0]
     assert sample.id
     assert sample.category
     assert sample.question
-    assert sample.ground_truth is not None
+    assert sample.ground_truth
+    assert sample.source_reference
+    assert sample.ground_truth_status == "machine_generated_unreviewed"
     assert isinstance(sample.expected_sources, list)
+    assert sample.expected_sources
     assert sample.difficulty
+    assert all(question.ground_truth and question.source_reference for question in questions)
+    assert all(question.expected_sources for question in questions)
+    assert questions[-1].id == "Q300"
 
     dataset_path = EVALUATION_DIR / DATASET_FILENAME
     payload = json.loads(dataset_path.read_text(encoding="utf-8"))
     assert payload["metadata"]["total_questions"] == len(questions)
     assert questions[0].question == payload["questions"][0]["question"]
-    assert "Who is employee EMP001?" in {item.question for item in questions}
+    assert questions[0].id == "Q001" and questions[-1].id == "Q300"
+
+
+def test_verified_pdf_reference_scores_context_and_never_reaches_rag(tmp_path):
+    service = EvaluationService(results_dir=tmp_path / "evaluation_results")
+    question = service.get_benchmark_question("Q001")
+    received = []
+
+    def answer_fn(query):
+        received.append(query)
+        return {
+            "answer": "A concise answer.",
+            "retrieved_contexts": [question.ground_truth],
+            "citations": question.expected_sources,
+            "latency_ms": 25.0,
+        }
+
+    record = service.evaluate_benchmark_question(question, answer_fn, persist=False)
+    context_recall = next(metric for metric in record.metrics if metric.metric_name == "context_recall")
+
+    assert received == [question.question]
+    assert record.source_reference == question.source_reference
+    assert record.ground_truth == question.ground_truth
+    assert record.expected_sources == question.expected_sources
+    assert context_recall.status == "computed"
+    assert context_recall.score == 1.0
+    assert record.ground_truth_pdf_sha256
+    assert record.reference_dataset_sha256
+    assert record.evaluation_methodology_version == "deterministic-token-coverage-v1"
 
 
 def test_ground_truth_is_never_passed_into_rag_answering_function(tmp_path):
@@ -212,7 +250,7 @@ def test_missing_ground_truth_marks_reference_metrics_na(tmp_path):
 
 def test_evaluation_files_are_never_indexed_into_pinecone_or_bm25():
     dataset = EVALUATION_DIR / DATASET_FILENAME
-    questions_pdf = EVALUATION_DIR / "Test_Questions.pdf"
+    questions_pdf = EVALUATION_DIR / "Querya_New_Dataset_300_Test_Questions.pdf"
     results_dir = EVALUATION_DIR / "evaluation_results"
 
     assert EVALUATION_DIR.exists()
@@ -243,12 +281,12 @@ def test_evaluation_files_are_never_indexed_into_pinecone_or_bm25():
 
     for path in _all_files():
         assert not is_evaluation_artifact(path)
-        assert path.name != "Test_Questions.pdf"
+        assert path.name != "Querya_New_Dataset_300_Test_Questions.pdf"
         assert path.name != DATASET_FILENAME
 
     for path in kb_service._scan_filesystem():
         assert not is_evaluation_artifact(path)
-        assert path.name != "Test_Questions.pdf"
+        assert path.name != "Querya_New_Dataset_300_Test_Questions.pdf"
 
     eval_source = inspect.getsource(EvaluationService)
     assert "upload_chunks" not in eval_source
