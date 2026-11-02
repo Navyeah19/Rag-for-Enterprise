@@ -9,7 +9,7 @@ from openpyxl import load_workbook
 from backend.services.cache_service import BM25CorpusCache
 from backend.services.chat_service import extract_authoritative_table
 from backend.services.hybrid_search import HybridSearchService
-from backend.services.retrieval_models import RetrievalResult
+from backend.services.retrieval_models import RetrievalResult, RetrievedChunk
 from knowledge_base_paths import knowledge_base_file
 
 
@@ -781,3 +781,91 @@ def test_a_join_brings_only_the_sources_that_hold_the_asked_field():
     assert any(_cell(record, "Department") for record in records), table
     for unrelated in ("Incident ID", "Severity", "Assigned Team", "Incident Date"):
         assert unrelated not in table, table
+
+
+def test_list_wording_without_schema_binding_leaves_document_results_intact(tmp_path):
+    cache = BM25CorpusCache(str(tmp_path / "bm25.json"))
+    policy = (
+        "HR must confirm the approved policy version and effective date before "
+        "implementation. Leave values in this policy require HR confirmation "
+        "before they take effect."
+    )
+    cache.replace_collection(
+        "enterprise",
+        [
+            {
+                "id": "policy:p1",
+                "text": policy,
+                "filename": "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+                "path": "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+                "metadata": {"doc_type": "pdf_text", "source_type": "document", "page": 1},
+            },
+            {
+                "id": "directory:schema",
+                "text": "Employee directory records",
+                "filename": "employee_directory.csv",
+                "path": "employee_directory.csv",
+                "metadata": {
+                    "doc_type": "table_schema",
+                    "structured_id": "directory",
+                    "headers": ["Employee ID", "Department", "Designation"],
+                    "source_type": "data",
+                },
+            },
+            {
+                "id": "directory:row:2",
+                "text": "Employee ID: EMP001\nDepartment: Engineering\nDesignation: HR Director",
+                "filename": "employee_directory.csv",
+                "path": "employee_directory.csv",
+                "metadata": {
+                    "doc_type": "table_row",
+                    "structured_id": "directory",
+                    "headers": ["Employee ID", "Department", "Designation"],
+                    "row": 2,
+                    "source_type": "data",
+                },
+            },
+        ],
+    )
+    service = HybridSearchService(cache)
+    policy_chunk = RetrievedChunk(
+        id="policy:p1",
+        text=policy,
+        filename="02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        path="02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        metadata={"doc_type": "pdf_text", "source_type": "document"},
+    )
+    result = RetrievalResult(
+        chunks=[policy_chunk], context="policy context", citations=[], citation_details=[]
+    )
+    returned = service._complete_structured_retrieval(
+        "Which leave-policy values require HR confirmation before official implementation?",
+        result,
+        "enterprise",
+        None,
+    )
+    assert returned is result
+    assert returned.context == "policy context"
+    assert "AUTHORITATIVE TABLE" not in returned.context
+    assert "STRUCTURED FILTER NOT APPLIED" not in returned.context
+
+
+def test_bound_structured_lists_still_render_their_table():
+    incidents = _service().retrieve(
+        "List all high-severity incidents.",
+        collection_id="enterprise",
+        use_semantic=False,
+    )
+    incident_table = extract_authoritative_table(incidents.context)
+    assert incident_table is not None, incidents.context
+    assert "Severity" in incident_table
+    assert "High" in incident_table
+
+    allocations = _service().retrieve(
+        "Which employees have an allocation below 100 percent?",
+        collection_id="enterprise",
+        use_semantic=False,
+    )
+    allocation_table = extract_authoritative_table(allocations.context)
+    assert allocation_table is not None, allocations.context
+    assert "Allocation (%)" in allocation_table
