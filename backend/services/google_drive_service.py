@@ -22,8 +22,32 @@ GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 DRIVE_API = "https://www.googleapis.com/drive/v3"
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 GOOGLE_FOLDER_MIME = "application/vnd.google-apps.folder"
+GOOGLE_EXPORTS = {
+    "application/vnd.google-apps.document": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".docx",
+    ),
+    "application/vnd.google-apps.presentation": (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".pptx",
+    ),
+    "application/vnd.google-apps.spreadsheet": (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".xlsx",
+    ),
+    "application/vnd.google-apps.drawing": ("image/png", ".png"),
+}
 MAX_DRIVE_ITEMS = 5000
 MAX_DRIVE_FILE_BYTES = 32 * 1024 * 1024
+
+
+def _missing_oauth_variables() -> list[str]:
+    """Names of required OAuth settings that are absent or blank. Never the values."""
+    return [
+        name
+        for name in ("GOOGLE_DRIVE_CLIENT_ID", "GOOGLE_DRIVE_CLIENT_SECRET")
+        if not os.getenv(name, "").strip()
+    ]
 
 
 def _oauth_config() -> tuple[str, str, str]:
@@ -33,8 +57,9 @@ def _oauth_config() -> tuple[str, str, str]:
         "GOOGLE_DRIVE_REDIRECT_URI",
         "http://127.0.0.1:8000/connectors/google-drive/oauth/callback",
     ).strip()
-    if not client_id or not client_secret:
-        raise RuntimeError("Google Drive OAuth is not configured. Set GOOGLE_DRIVE_CLIENT_ID and GOOGLE_DRIVE_CLIENT_SECRET.")
+    missing = _missing_oauth_variables()
+    if missing:
+        raise RuntimeError("Google Drive OAuth is not configured. Set " + " and ".join(missing) + ".")
     return client_id, client_secret, redirect_uri
 
 
@@ -69,7 +94,7 @@ def oauth_start(user_id: str, workspace: str) -> str:
         "response_type": "code",
         "scope": DRIVE_SCOPE,
         "access_type": "offline",
-        "prompt": "consent",
+        "prompt": "consent select_account",
         "include_granted_scopes": "true",
         "state": state,
     })
@@ -127,6 +152,22 @@ def is_connected(user_id: str, workspace: str) -> bool:
     return storage.get_google_drive_credentials(user_id, workspace) is not None
 
 
+def get_connection_status(user_id: str, workspace: str) -> dict:
+    # Presence-only diagnostic so the UI can tell "server not configured" apart from
+    # "this user has not connected yet". Booleans only; values never leave the backend.
+    oauth_configured = not _missing_oauth_variables()
+    ciphertext = storage.get_google_drive_credentials(user_id, workspace)
+    if not ciphertext:
+        return {"connected": False, "status": "not_connected", "oauth_configured": oauth_configured}
+    try:
+        _load_token(user_id, workspace)
+        return {"connected": True, "status": "connected", "oauth_configured": oauth_configured}
+    except ValueError as exc:
+        return {"connected": False, "status": "expired", "oauth_configured": oauth_configured, "message": str(exc)}
+    except Exception as exc:
+        return {"connected": False, "status": "error", "oauth_configured": oauth_configured, "message": str(exc)}
+
+
 def _request_json(user_id: str, workspace: str, url: str, params: dict | None = None) -> dict:
     token = _load_token(user_id, workspace)
     response = httpx.get(url, params=params, headers={"Authorization": f"Bearer {token['access_token']}"}, timeout=30)
@@ -161,11 +202,10 @@ def _download_one(user_id: str, workspace: str, file: dict, destination: Path) -
     token = _load_token(user_id, workspace)
     mime = file.get("mimeType", "")
     if mime.startswith("application/vnd.google-apps."):
-        export_mime = "text/csv" if mime.endswith("spreadsheet") else "text/plain"
+        export_mime, suffix = GOOGLE_EXPORTS.get(mime, ("text/plain", ".txt"))
         url = f"{DRIVE_API}/files/{file['id']}/export"
         params = {"mimeType": export_mime}
-        if export_mime == "text/csv":
-            destination = destination.with_suffix(".csv")
+        destination = destination.with_suffix(suffix)
     else:
         url = f"{DRIVE_API}/files/{file['id']}"
         params = {"alt": "media", "supportsAllDrives": "true"}

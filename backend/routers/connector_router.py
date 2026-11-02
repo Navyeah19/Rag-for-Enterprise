@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
@@ -35,6 +38,11 @@ class GoogleDriveImportRequest(BaseModel):
     selected_items: list[dict] = Field(min_length=1, max_length=5000)
 
 
+class GoogleDriveConversationImportRequest(BaseModel):
+    conversation_id: str = Field(min_length=1, max_length=120)
+    selected_items: list[dict] = Field(min_length=1, max_length=5000)
+
+
 def _require_workspace_access(user: dict, workspace: str) -> None:
     if not storage.get_workspace(workspace):
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -42,16 +50,27 @@ def _require_workspace_access(user: dict, workspace: str) -> None:
         raise HTTPException(status_code=403, detail="Not a member of this workspace")
 
 
+def _require_upload_conversation_access(user: dict, conversation_id: str) -> dict:
+    conversation = storage.get_conversation(conversation_id)
+    if not conversation:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if conversation.get("workspace") != "upload":
+        raise HTTPException(status_code=400, detail="Google Drive imports are only supported in Upload File conversations.")
+    if user.get("role") not in ("admin", "manager") and conversation.get("user_id") != user.get("id"):
+        raise HTTPException(status_code=403, detail="No access to this conversation")
+    return conversation
+
+
 @router.get("/google-drive/oauth/start")
 def google_drive_oauth_start(
     workspace: str = Query(default="enterprise"),
-    manager: dict = Depends(require_rank("manager")),
+    user: dict = Depends(get_current_user),
 ):
-    _require_workspace_access(manager, workspace)
+    _require_workspace_access(user, workspace)
     from backend.services.google_drive_service import oauth_start
 
     try:
-        return {"authorization_url": oauth_start(manager["id"], workspace)}
+        return {"authorization_url": oauth_start(user["id"], workspace)}
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -78,16 +97,16 @@ async def google_drive_oauth_callback(code: str = "", state: str = "", error: st
     return HTMLResponse(
         "<!doctype html><html><head><meta charset='utf-8'><title>Google Drive</title></head>"
         f"<body style='font:16px sans-serif;background:#0b1420;color:#d9e8f4;padding:32px'><p>{safe_message}</p>"
-        f"<script>if(window.opener){{window.opener.postMessage({encoded}, '*');window.close();}}</script></body></html>"
+        f"<script>if(window.opener){{window.opener.postMessage({encoded}, window.location.origin);window.close();}}</script></body></html>"
     )
 
 
 @router.get("/google-drive/connection")
 def google_drive_connection(workspace: str = Query(default="enterprise"), user: dict = Depends(get_current_user)):
     _require_workspace_access(user, workspace)
-    from backend.services.google_drive_service import is_connected
+    from backend.services.google_drive_service import get_connection_status
 
-    return {"connected": is_connected(user["id"], workspace), "workspace": workspace}
+    return {"workspace": workspace, **get_connection_status(user["id"], workspace)}
 
 
 @router.get("/google-drive/files")
@@ -103,9 +122,84 @@ def google_drive_files(
     try:
         return list_files(user["id"], workspace, parent_id, page_token)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Google Drive request failed: {exc}") from exc
+
+
+@router.post("/google-drive/import-to-conversation")
+def google_drive_import_to_conversation(
+    request: GoogleDriveConversationImportRequest,
+    user: dict = Depends(get_current_user),
+):
+    _require_workspace_access(user, "upload")
+    _require_upload_conversation_access(user, request.conversation_id)
+    from backend.services.google_drive_service import download_selected, get_connection_status
+    from backend.services.upload_workspace_service import upload_file
+
+    status = get_connection_status(user["id"], "upload")
+    if not status.get("connected"):
+        raise HTTPException(
+            status_code=400,
+            detail=status.get("message") or "Connect Google Drive in Upload File mode before importing files.",
+        )
+
+    imported: list[dict] = []
+    failed: list[dict] = []
+    with TemporaryDirectory(prefix="querya-drive-import-") as tmpdir:
+        downloaded, download_failures = download_selected(
+            user["id"],
+            "upload",
+            request.selected_items,
+            Path(tmpdir),
+        )
+        failed.extend(download_failures)
+        for file_path in downloaded:
+            try:
+                result = upload_file(
+                    request.conversation_id,
+                    file_path.name,
+                    file_path.read_bytes(),
+                )
+                file_info = result.get("file") or {}
+                if result.get("status") == "indexed":
+                    if file_info.get("id"):
+                        storage.merge_file_metadata(
+                            file_info["id"],
+                            {
+                                "source": "google_drive",
+                                "workspace": "upload",
+                                "google_drive": {
+                                    "imported_via": "google_drive",
+                                    "original_name": file_path.name,
+                                },
+                            },
+                        )
+                    imported.append(
+                        {
+                            "filename": file_path.name,
+                            "size": file_path.stat().st_size,
+                            "chunks_indexed": result.get("chunks_indexed", 0),
+                            "message": result.get("message", "Imported successfully."),
+                        }
+                    )
+                else:
+                    failed.append(
+                        {
+                            "file_name": file_path.name,
+                            "error": result.get("message", "Import failed."),
+                        }
+                    )
+            except Exception as exc:
+                failed.append({"file_name": file_path.name, "error": str(exc)})
+
+    return {
+        "conversation_id": request.conversation_id,
+        "imported_count": len(imported),
+        "failed_count": len(failed),
+        "imported_files": imported,
+        "failed_files": failed,
+    }
 
 
 @router.post("/google-drive/import")
@@ -132,9 +226,9 @@ def google_drive_import(request: GoogleDriveImportRequest, manager: dict = Depen
 
 
 @router.delete("/google-drive/connection")
-def google_drive_disconnect(workspace: str = Query(default="enterprise"), manager: dict = Depends(require_rank("manager"))):
-    _require_workspace_access(manager, workspace)
-    removed = storage.delete_google_drive_credentials(manager["id"], workspace)
+def google_drive_disconnect(workspace: str = Query(default="enterprise"), user: dict = Depends(get_current_user)):
+    _require_workspace_access(user, workspace)
+    removed = storage.delete_google_drive_credentials(user["id"], workspace)
     return {"disconnected": removed, "workspace": workspace}
 
 

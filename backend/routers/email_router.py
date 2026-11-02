@@ -120,11 +120,11 @@ def generate_draft(request: DraftEmailRequest, user: dict = Depends(get_current_
 
 
 @router.post("/send")
-def send_plain_email(request: SendEmailRequest, user: dict = Depends(get_current_user)):
+def send_plain_email(request: SendEmailRequest, user: dict = Depends(require_rank("employee"))):
     """
     Explicitly send an email via Gmail SMTP (port 587 STARTTLS / App Password).
     
-    Only triggered when the user explicitly clicks 'Send Email'.
+    Only triggered when an authorized user explicitly clicks 'Send Email'.
     """
     try:
         if request.is_html:
@@ -151,7 +151,7 @@ def send_plain_email(request: SendEmailRequest, user: dict = Depends(get_current
 
 
 @router.post("/send-html")
-def send_html(request: SendHtmlEmailRequest, user: dict = Depends(get_current_user)):
+def send_html(request: SendHtmlEmailRequest, user: dict = Depends(require_rank("employee"))):
     try:
         result = send_html_email(
             to=request.to,
@@ -169,7 +169,7 @@ def send_html(request: SendHtmlEmailRequest, user: dict = Depends(get_current_us
 
 
 @router.post("/send-citations")
-def send_citations(request: SendWithCitationsRequest, user: dict = Depends(get_current_user)):
+def send_citations(request: SendWithCitationsRequest, user: dict = Depends(require_rank("employee"))):
     try:
         result = send_email_with_citations(
             to=request.to,
@@ -187,7 +187,7 @@ def send_citations(request: SendWithCitationsRequest, user: dict = Depends(get_c
 
 
 @router.post("/send-conversation")
-def send_conversation(request: SendConversationRequest, user: dict = Depends(get_current_user)):
+def send_conversation(request: SendConversationRequest, user: dict = Depends(require_rank("employee"))):
     try:
         conversation = [entry.model_dump() for entry in request.conversation]
         result = send_conversation_export(
@@ -205,7 +205,7 @@ def send_conversation(request: SendConversationRequest, user: dict = Depends(get
 
 
 @router.post("/agent-send")
-def agent_send_email(request: AgentEmailRequest, user: dict = Depends(get_current_user)):
+def agent_send_email(request: AgentEmailRequest, user: dict = Depends(require_rank("employee"))):
     """
     AI-detected email command -> tool call -> email_service.
     """
@@ -230,7 +230,7 @@ def agent_send_email(request: AgentEmailRequest, user: dict = Depends(get_curren
 @router.get("/log")
 def list_email_log(
     limit: int = 100,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(require_rank("admin")),
 ):
     """Retrieve logged email transactions."""
     return {"emails": storage.list_email_log(limit=limit)}
