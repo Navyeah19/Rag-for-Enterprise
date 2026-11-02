@@ -17,7 +17,11 @@ import logging
 import httpx
 
 from backend.config import settings
-from backend.services.providers.base import ProviderError, ProviderErrorCode
+from backend.services.providers.base import (
+    ProviderError,
+    ProviderErrorCode,
+    record_output_budget_exhausted,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -92,6 +96,10 @@ class OllamaLLMProvider:
             ) from exc
 
         text = (data.get("response") or "").strip()
+        # ``done_reason`` is Ollama's own statement about why decoding ended.
+        # "length" means generation stopped at ``num_predict``, not at a
+        # finished answer, so the caller must not treat the text as complete.
+        record_output_budget_exhausted(str(data.get("done_reason") or "").casefold() == "length")
         if not text:
             raise ProviderError(
                 f"Ollama model '{settings.generation_model}' returned an empty response.",

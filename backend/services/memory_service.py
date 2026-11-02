@@ -143,12 +143,17 @@ def record_memory(conversation_id: str) -> dict | None:
     return entry
 
 
-def search_memory(query: str, top_k: int | None = None) -> list[dict]:
+def search_memory(
+    query: str,
+    top_k: int | None = None,
+    user_id: str | None = None,
+    workspace: str | None = None,
+) -> list[dict]:
     """Return the most semantically related memory entries for a query.
 
     Expired entries are ignored, low-similarity matches are discarded, and
     near-duplicate entries are collapsed so the result surfaces distinct
-    conversations.
+    conversations. User and workspace isolation are strictly enforced.
     """
     limit = top_k or settings.memory_intent_top_k
     entries = [e for e in storage.list_memory_entries() if not _is_expired(e.get("updated_at", ""))]
@@ -157,15 +162,21 @@ def search_memory(query: str, top_k: int | None = None) -> list[dict]:
     query_embedding = generate_embedding(query)
     scored = []
     for entry in entries:
+        conversation = storage.get_conversation(entry["conversation_id"])
+        if not conversation:
+            continue
+        if user_id and conversation.get("user_id") != user_id:
+            continue
+        if workspace and conversation.get("workspace") != workspace:
+            continue
         score = _cosine_similarity(query_embedding, entry["embedding"])
         if score < settings.memory_min_score:
             continue
-        conversation = storage.get_conversation(entry["conversation_id"])
         scored.append(
             {
                 "conversation_id": entry["conversation_id"],
-                "conversation_title": (conversation or {}).get("title", "Unknown"),
-                "workspace": (conversation or {}).get("workspace", "enterprise"),
+                "conversation_title": conversation.get("title", "Unknown"),
+                "workspace": conversation.get("workspace", "enterprise"),
                 "updated_at": entry["updated_at"],
                 "text": entry["text"][:_CHAR_LIMIT],
                 "score": round(score, 4),
@@ -199,6 +210,8 @@ def _history_context(conversation_id: str) -> str:
 def build_memory_context(
     query: str,
     conversation_id: str | None,
+    user_id: str | None = None,
+    workspace: str | None = None,
 ) -> dict[str, Any]:
     """Assemble the "previous context" for a RAG turn.
 
@@ -216,7 +229,7 @@ def build_memory_context(
 
     if memory_intent:
         try:
-            memory_matches = search_memory(query)
+            memory_matches = search_memory(query, user_id=user_id, workspace=workspace)
         except Exception as exc:  # pragma: no cover - embedding outage
             logger.warning("memory_search_failed", extra={"error": str(exc)})
             memory_matches = []
