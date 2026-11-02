@@ -524,10 +524,19 @@ def record_evidence_missing(question, retrieval) -> bool:
     instead of generating, so unrelated documents can never stand in for
     records.
     """
-    from backend.services.structured_query_planner import is_record_query
+    from backend.services.structured_query_planner import (
+        is_record_query,
+        names_record_identifier,
+    )
     from backend.services.query_routing import classify_query
 
     if classify_query(question) == "visual" or not is_record_query(question):
+        return False
+    if not names_record_identifier(question):
+        # A set/count phrase alone ("how many", "which projects") does not make
+        # missing record rows decisive: policy prose, a portfolio slide or a
+        # specification page can hold the answer. Only a named record
+        # identifier makes generation from unrelated evidence unsafe.
         return False
     if "AUTHORITATIVE" in (getattr(retrieval, "context", "") or ""):
         return False
