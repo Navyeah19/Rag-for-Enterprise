@@ -869,3 +869,48 @@ def test_bound_structured_lists_still_render_their_table():
     allocation_table = extract_authoritative_table(allocations.context)
     assert allocation_table is not None, allocations.context
     assert "Allocation (%)" in allocation_table
+
+
+def test_unresolved_cue_with_empty_result_emits_no_filter_limitation(tmp_path):
+    cache = BM25CorpusCache(str(tmp_path / "bm25.json"))
+    cache.replace_collection(
+        "enterprise",
+        [
+            {
+                "id": "directory:schema",
+                "text": "Employee directory records",
+                "filename": "employee_directory.csv",
+                "path": "employee_directory.csv",
+                "metadata": {
+                    "doc_type": "table_schema",
+                    "structured_id": "directory",
+                    "headers": ["Employee ID", "Department", "Designation"],
+                    "source_type": "data",
+                },
+            },
+            {
+                "id": "directory:row:2",
+                "text": "Employee ID: EMP001\nDepartment: Engineering\nDesignation: HR Director",
+                "filename": "employee_directory.csv",
+                "path": "employee_directory.csv",
+                "metadata": {
+                    "doc_type": "table_row",
+                    "structured_id": "directory",
+                    "headers": ["Employee ID", "Department", "Designation"],
+                    "row": 2,
+                    "source_type": "data",
+                },
+            },
+        ],
+    )
+    service = HybridSearchService(cache)
+    empty = RetrievalResult(chunks=[], context="", citations=[], citation_details=[])
+    returned = service._complete_structured_retrieval(
+        "Which employee communications may need revision after a leave-policy change?",
+        empty,
+        "enterprise",
+        None,
+    )
+    assert returned is empty
+    assert returned.context == ""
+    assert returned.chunks == []
