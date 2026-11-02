@@ -1,0 +1,216 @@
+{
+ "seed": 20261102,
+ "method": "sha256(seed:question_id) ordering within each category",
+ "dev_size": 100,
+ "heldout_size": 200,
+ "per_category": {
+  "Change Impact, Contradictions, Missing Evidence and Reasoning": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q286",
+    "Q291",
+    "Q285",
+    "Q283",
+    "Q297",
+    "Q295",
+    "Q281"
+   ]
+  },
+  "Cross-Document Employee, Project and Reporting": {
+   "total": 20,
+   "dev": 6,
+   "heldout": 14,
+   "dev_ids": [
+    "Q205",
+    "Q201",
+    "Q220",
+    "Q209",
+    "Q212",
+    "Q210"
+   ]
+  },
+  "Cross-Document Leave, Staffing and Project Delivery": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q243",
+    "Q254",
+    "Q255",
+    "Q260",
+    "Q242",
+    "Q256",
+    "Q247"
+   ]
+  },
+  "Cross-Document Security, Incident and Vendor": {
+   "total": 20,
+   "dev": 6,
+   "heldout": 14,
+   "dev_ids": [
+    "Q239",
+    "Q231",
+    "Q234",
+    "Q240",
+    "Q227",
+    "Q221"
+   ]
+  },
+  "Floor Map, Rooms and Facilities": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q271",
+    "Q264",
+    "Q277",
+    "Q265",
+    "Q266",
+    "Q261",
+    "Q273"
+   ]
+  },
+  "HR Handbook and Employee Records": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q005",
+    "Q003",
+    "Q019",
+    "Q008",
+    "Q016",
+    "Q015",
+    "Q002"
+   ]
+  },
+  "Incident Analysis and Security Scenarios": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q125",
+    "Q124",
+    "Q136",
+    "Q134",
+    "Q127",
+    "Q129",
+    "Q132"
+   ]
+  },
+  "Incident Log: Direct and Structured Queries": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q113",
+    "Q114",
+    "Q119",
+    "Q101",
+    "Q104",
+    "Q110",
+    "Q115"
+   ]
+  },
+  "Leave and Time-Off Policy": {
+   "total": 20,
+   "dev": 6,
+   "heldout": 14,
+   "dev_ids": [
+    "Q034",
+    "Q040",
+    "Q022",
+    "Q033",
+    "Q029",
+    "Q031"
+   ]
+  },
+  "Project Portfolio and Financial Metrics": {
+   "total": 20,
+   "dev": 6,
+   "heldout": 14,
+   "dev_ids": [
+    "Q156",
+    "Q158",
+    "Q142",
+    "Q157",
+    "Q152",
+    "Q159"
+   ]
+  },
+  "Project Portfolio, Leadership and Technology": {
+   "total": 20,
+   "dev": 6,
+   "heldout": 14,
+   "dev_ids": [
+    "Q167",
+    "Q164",
+    "Q178",
+    "Q165",
+    "Q177",
+    "Q173"
+   ]
+  },
+  "Security Policy and Access Control": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q060",
+    "Q050",
+    "Q053",
+    "Q045",
+    "Q048",
+    "Q052",
+    "Q051"
+   ]
+  },
+  "Software Requirements Specification": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q188",
+    "Q181",
+    "Q189",
+    "Q183",
+    "Q190",
+    "Q200",
+    "Q182"
+   ]
+  },
+  "Structured Employee Directory Queries": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q075",
+    "Q073",
+    "Q074",
+    "Q071",
+    "Q072",
+    "Q063",
+    "Q065"
+   ]
+  },
+  "Structured Project Allocation Queries": {
+   "total": 20,
+   "dev": 7,
+   "heldout": 13,
+   "dev_ids": [
+    "Q086",
+    "Q089",
+    "Q084",
+    "Q097",
+    "Q091",
+    "Q098",
+    "Q099"
+   ]
+  }
+ },
+ "dataset_sha256": "6fbd7fdae01a4c05fee4706a13a46fb276460831c8b452884da80d696cb39582",
+ "ground_truth_file": "Evaluation/ground_truth/ground_truth_300.json",
+ "ground_truth_sha256": "3f2123f5a34fb6c04784e80eab77b9604910e67d347e8714f72ab75485e4c8d8"
+}

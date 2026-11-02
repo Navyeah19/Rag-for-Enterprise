@@ -1,0 +1,3385 @@
+{
+  "metadata": {
+    "schema_version": 1,
+    "dataset": "Querya 300-question PDF ground-truth references",
+    "question_pdf": "Evaluation/Querya_New_Dataset_300_Test_Questions.pdf",
+    "question_pdf_sha256": "e562c9c1d0e02f309c41611bfb9f7ee9d1ea70285d2009b9207117b67c8e1c75",
+    "ground_truth_pdf": "Evaluation/Querya_Ground_Truth_Answers_300.pdf",
+    "ground_truth_pdf_sha256": "c36499a310008aaf58b971ab02f2f28fe99b9eb48c14845a8ec22d8c0f785241",
+    "source_mapping_run_id": "groundtruth300_20261102T081929Z_58bb788d",
+    "source_mapping_note": "Ground-truth answers and source references are extracted directly from the ground-truth PDF in document order. Expected source filenames are mapped from the detailed result artifact only after its per-question answer and source reference exactly match the PDF extraction and its question text matches the question PDF."
+  },
+  "questions": [
+    {
+      "id": "Q001",
+      "category": "HR Handbook and Employee Records",
+      "question": "What is the purpose and scope of the revised HR Employee Handbook?",
+      "ground_truth": "It is a general guide to Querya employment practices, workplace expectations, benefits and HR processes. It applies alongside dedicated policies and authoritative records; it does not itself approve employment-term changes.",
+      "source_reference": "HR Employee Handbook §1",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q002",
+      "category": "HR Handbook and Employee Records",
+      "question": "What is the document ID and version of the revised HR Employee Handbook?",
+      "ground_truth": "Document ID HR-HB-2026-R1; version 2.1 (working revision); owner Human Resources; annual review.",
+      "source_reference": "HR Employee Handbook document control",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q003",
+      "category": "HR Handbook and Employee Records",
+      "question": "Which source is authoritative for an employee's name, official email, department and designation?",
+      "ground_truth": "Employee_Directory.xlsx is authoritative for employee name, official email, department, designation, phone, office floor and joining date.",
+      "source_reference": "HR Employee Handbook §2",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q004",
+      "category": "HR Handbook and Employee Records",
+      "question": "Which source is authoritative for an employee's project role and allocation percentage?",
+      "ground_truth": "Employee_Project_Allocation.xlsx is authoritative for project ID/name, project role, allocation percentage, reporting manager, assignment dates and status.",
+      "source_reference": "HR Employee Handbook §2–3",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q005",
+      "category": "HR Handbook and Employee Records",
+      "question": "Why must employee records be joined using the exact Employee ID?",
+      "ground_truth": "Employee ID is the unique common key. Joining by similar names or nearby identifiers can merge different people or misattribute project, access or HR records.",
+      "source_reference": "HR Employee Handbook §2",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q006",
+      "category": "HR Handbook and Employee Records",
+      "question": "What details should be recorded when proposing an HR policy change?",
+      "ground_truth": "Record current wording/value, proposed wording/value, reason, effective date, owner, approval status and affected sources.",
+      "source_reference": "HR Employee Handbook §4",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q007",
+      "category": "HR Handbook and Employee Records",
+      "question": "What is the difference between a confirmed dependency, an inferred impact and an unresolved question?",
+      "ground_truth": "Confirmed dependency: directly supported by an explicit source/record. Inferred impact: plausible operational consequence based on documented relationships, requiring validation. Unresolved question: not established by available evidence.",
+      "source_reference": "HR Employee Handbook §4",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q008",
+      "category": "HR Handbook and Employee Records",
+      "question": "Does the handbook specify one universal daily start and finish time?",
+      "ground_truth": "No. Working hours depend on assigned schedule and team requirements; the handbook gives no universal daily start or finish time.",
+      "source_reference": "HR Employee Handbook §5",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q009",
+      "category": "HR Handbook and Employee Records",
+      "question": "How should an employee report an unexpected absence?",
+      "ground_truth": "Notify the reporting manager as soon as reasonably possible; prolonged absence may require HR supporting documentation under the leave process.",
+      "source_reference": "HR Employee Handbook §5",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q010",
+      "category": "HR Handbook and Employee Records",
+      "question": "What factors should be checked before changing working hours or remote-work arrangements?",
+      "ground_truth": "Check team coverage, support windows, security obligations, project milestones and applicable local employment requirements.",
+      "source_reference": "HR Employee Handbook §5",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q011",
+      "category": "HR Handbook and Employee Records",
+      "question": "Which document governs detailed leave entitlements?",
+      "ground_truth": "Global Leave & Time-Off Policy governs detailed leave entitlements and approval rules.",
+      "source_reference": "HR Employee Handbook §3, §6",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q012",
+      "category": "HR Handbook and Employee Records",
+      "question": "Which document governs information protection requirements?",
+      "ground_truth": "IT & Information Security Policy governs information protection requirements.",
+      "source_reference": "HR Employee Handbook §3, §9",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q013",
+      "category": "HR Handbook and Employee Records",
+      "question": "Where are employee equipment assignments maintained?",
+      "ground_truth": "IT_Asset_Register.xlsx.",
+      "source_reference": "HR Employee Handbook §3",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q014",
+      "category": "HR Handbook and Employee Records",
+      "question": "How do organizational reporting relationships differ from project reporting relationships?",
+      "ground_truth": "Organizational reporting is the employee's department/manager hierarchy; project reporting is specific to project assignment and is maintained separately in Employee_Project_Allocation.xlsx. They need not be identical.",
+      "source_reference": "HR Employee Handbook §2–3, §7",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q015",
+      "category": "HR Handbook and Employee Records",
+      "question": "What development activities may be available to employees?",
+      "ground_truth": "Training programs, technical workshops, mentoring, internal learning sessions, project-based learning and leadership development.",
+      "source_reference": "HR Employee Handbook §7",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q016",
+      "category": "HR Handbook and Employee Records",
+      "question": "What conduct is expected regarding harassment, discrimination and professional communication?",
+      "ground_truth": "Treat colleagues respectfully, communicate professionally, avoid harassment and discrimination, protect company information, follow policies and report serious concerns through appropriate channels.",
+      "source_reference": "HR Employee Handbook §8",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q017",
+      "category": "HR Handbook and Employee Records",
+      "question": "What information must not be copied into a general handbook?",
+      "ground_truth": "Do not copy individual salary, leave balance, medical details or other restricted employee information into a general handbook.",
+      "source_reference": "HR Employee Handbook §4, §8",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q018",
+      "category": "HR Handbook and Employee Records",
+      "question": "What may be affected when an employee changes department, designation or manager?",
+      "ground_truth": "Potentially access, reporting, leave coordination, equipment assignment, project responsibilities and communications; verify each against relevant records.",
+      "source_reference": "HR Employee Handbook §2, §7",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q019",
+      "category": "HR Handbook and Employee Records",
+      "question": "What are the possible stages of the employee exit process?",
+      "ground_truth": "Possible stages include resignation submission, notice period, knowledge transfer, asset return, access removal, final documentation and exit interview.",
+      "source_reference": "HR Employee Handbook §18",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q020",
+      "category": "HR Handbook and Employee Records",
+      "question": "Does the handbook specify a service-level deadline for removing an employee's account?",
+      "ground_truth": "No universal service-level deadline is specified in the handbook. Access removal is referenced as part of exit; timing must be confirmed in the applicable offboarding procedure.",
+      "source_reference": "HR Employee Handbook §18",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q021",
+      "category": "Leave and Time-Off Policy",
+      "question": "What is the Querya-specific annual/earned leave entitlement per calendar year?",
+      "ground_truth": "24 paid annual/earned leave days per calendar year in the Querya-specific source baseline.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q022",
+      "category": "Leave and Time-Off Policy",
+      "question": "What is the Querya-specific sick leave entitlement per calendar year?",
+      "ground_truth": "12 paid sick leave days per calendar year in the Querya-specific source baseline.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q023",
+      "category": "Leave and Time-Off Policy",
+      "question": "What is the maximum casual leave entitlement per year?",
+      "ground_truth": "Up to 8 casual leave days per year.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q024",
+      "category": "Leave and Time-Off Policy",
+      "question": "How many personal leave days are listed in the Querya baseline?",
+      "ground_truth": "5 paid personal leave days per year.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q025",
+      "category": "Leave and Time-Off Policy",
+      "question": "What is the maximum bereavement leave listed for the death of an immediate family member?",
+      "ground_truth": "Up to 5 paid bereavement leave days after the death of an immediate family member.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q026",
+      "category": "Leave and Time-Off Policy",
+      "question": "How many annual leave days may be carried forward?",
+      "ground_truth": "Up to 12 unused annual leave days may be carried into the following calendar year.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q027",
+      "category": "Leave and Time-Off Policy",
+      "question": "Do unused sick leave days carry forward?",
+      "ground_truth": "No. Unused sick leave does not carry forward.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q028",
+      "category": "Leave and Time-Off Policy",
+      "question": "Do unused casual leave days carry forward?",
+      "ground_truth": "No. Unused casual leave does not carry forward.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q029",
+      "category": "Leave and Time-Off Policy",
+      "question": "What happens to annual leave above the permitted carry-forward limit?",
+      "ground_truth": "A balance above the 12-day permitted carry-forward limit expires unless an applicable exception is approved.",
+      "source_reference": "Global Leave & Time-Off Policy §5",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q030",
+      "category": "Leave and Time-Off Policy",
+      "question": "What is the documented sequence for submitting and approving a leave request?",
+      "ground_truth": "Employee submits request → reporting manager reviews → manager approves or rejects → HR or the leave system updates the leave balance.",
+      "source_reference": "Global Leave & Time-Off Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q031",
+      "category": "Leave and Time-Off Policy",
+      "question": "Who reviews a leave request before approving or rejecting it?",
+      "ground_truth": "The reporting manager reviews the request and approves or rejects it. The source does not state a universal delegation rule.",
+      "source_reference": "Global Leave & Time-Off Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q032",
+      "category": "Leave and Time-Off Policy",
+      "question": "Who or what updates the employee's leave balance after a decision?",
+      "ground_truth": "HR or the designated leave-management system updates the balance after the manager's decision.",
+      "source_reference": "Global Leave & Time-Off Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q033",
+      "category": "Leave and Time-Off Policy",
+      "question": "Does the policy specify a universal approval turnaround time?",
+      "ground_truth": "No. The policy does not specify a universal approval turnaround time.",
+      "source_reference": "Global Leave & Time-Off Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q034",
+      "category": "Leave and Time-Off Policy",
+      "question": "Does the source define a universal minimum booking increment for annual leave?",
+      "ground_truth": "No. A universal minimum booking increment is not specified.",
+      "source_reference": "Global Leave & Time-Off Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q035",
+      "category": "Leave and Time-Off Policy",
+      "question": "What does the policy say about leave eligibility during probation?",
+      "ground_truth": "Probationary employees may have different eligibility under their employment terms and company policy; the source does not establish one universal probation rule. HR must confirm the applicable terms.",
+      "source_reference": "Global Leave & Time-Off Policy §7",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q036",
+      "category": "Leave and Time-Off Policy",
+      "question": "How should an employee handle an unexpected absence?",
+      "ground_truth": "Notify the reporting manager as soon as reasonably possible. HR may request supporting documentation for prolonged absence; record the case through the appropriate HR process.",
+      "source_reference": "Global Leave & Time-Off Policy §8",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q037",
+      "category": "Leave and Time-Off Policy",
+      "question": "What should an employee do when an extended absence is required?",
+      "ground_truth": "Contact HR. Additional documentation and approval may be required depending on the nature and duration of the absence.",
+      "source_reference": "Global Leave & Time-Off Policy §8",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q038",
+      "category": "Leave and Time-Off Policy",
+      "question": "How should public holidays be treated in relation to employee leave balances?",
+      "ground_truth": "Company public holidays are maintained separately from employee leave balances. Treatment of a public holiday during annual leave follows the applicable holiday calendar.",
+      "source_reference": "Global Leave & Time-Off Policy §7",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q039",
+      "category": "Leave and Time-Off Policy",
+      "question": "What should employees do before making non-emergency commitments based on planned leave?",
+      "ground_truth": "Wait for approval before making non-emergency travel or personal commitments based on planned leave.",
+      "source_reference": "Global Leave & Time-Off Policy §9–10",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q040",
+      "category": "Leave and Time-Off Policy",
+      "question": "Which leave-policy values require HR confirmation before official implementation?",
+      "ground_truth": "HR must confirm the authoritative approved policy version, effective date and Querya entitlement values because the supplied working revision contains conflicting appended Enterprise Corp provisions.",
+      "source_reference": "Global Leave & Time-Off Policy §2–3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q041",
+      "category": "Security Policy and Access Control",
+      "question": "Who is within the scope of the IT & Information Security Policy?",
+      "ground_truth": "Employees, contractors, interns and authorized users who access company systems or information.",
+      "source_reference": "IT & Information Security Policy §1",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q042",
+      "category": "Security Policy and Access Control",
+      "question": "What are the core security principles stated in the policy?",
+      "ground_truth": "Confidentiality, integrity, availability, least-privilege access, secure authentication, responsible data handling and incident reporting.",
+      "source_reference": "IT & Information Security Policy §2",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q043",
+      "category": "Security Policy and Access Control",
+      "question": "What account and password sharing behaviours are prohibited?",
+      "ground_truth": "Accounts must be individually assigned. Sharing accounts, passwords or authenticated sessions, accessing another user's account, and creating unauthorized accounts are prohibited.",
+      "source_reference": "IT & Information Security Policy §2",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q044",
+      "category": "Security Policy and Access Control",
+      "question": "When should suspected credential compromise be reported?",
+      "ground_truth": "Immediately, when compromise is suspected.",
+      "source_reference": "IT & Information Security Policy §2",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q045",
+      "category": "Security Policy and Access Control",
+      "question": "When should multi-factor authentication be enabled?",
+      "ground_truth": "Enable MFA wherever supported, particularly for sensitive or administrative systems.",
+      "source_reference": "IT & Information Security Policy §2",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q046",
+      "category": "Security Policy and Access Control",
+      "question": "What should a user do with an authentication request they did not initiate?",
+      "ground_truth": "Do not approve an authentication request that the user did not initiate; report suspected credential compromise immediately through the designated security process.",
+      "source_reference": "IT & Information Security Policy §2",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q047",
+      "category": "Security Policy and Access Control",
+      "question": "How should access be granted according to least privilege?",
+      "ground_truth": "Grant only the information and system access required for the person's job responsibilities, department and project duties, subject to management authorization and security requirements.",
+      "source_reference": "IT & Information Security Policy §3",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q048",
+      "category": "Security Policy and Access Control",
+      "question": "When should an employee's access be reviewed?",
+      "ground_truth": "Periodically, and when department, designation, project, duties or employment status changes.",
+      "source_reference": "IT & Information Security Policy §3",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q049",
+      "category": "Security Policy and Access Control",
+      "question": "What information is classified as confidential?",
+      "ground_truth": "Confidential information may include employee, financial, project, internal-report and vendor information.",
+      "source_reference": "IT & Information Security Policy §4",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q050",
+      "category": "Security Policy and Access Control",
+      "question": "What types of information may be classified as restricted?",
+      "ground_truth": "Restricted information may include credentials, security configurations, sensitive personal information, security incidents and certain source-code or infrastructure information.",
+      "source_reference": "IT & Information Security Policy §4",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q051",
+      "category": "Security Policy and Access Control",
+      "question": "What controls are required for company-issued devices?",
+      "ground_truth": "Protect devices from unauthorized access; lock unattended devices, use approved security controls, install authorized software, keep operating systems updated and report loss/theft immediately.",
+      "source_reference": "IT & Information Security Policy §5",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q052",
+      "category": "Security Policy and Access Control",
+      "question": "What should an employee do after losing a company device?",
+      "ground_truth": "Report the lost or stolen device immediately through the designated process; use the IT Asset Register to identify asset ownership/allocation and follow security incident procedures.",
+      "source_reference": "IT & Information Security Policy §5",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q053",
+      "category": "Security Policy and Access Control",
+      "question": "What rules apply to source-code repositories?",
+      "ground_truth": "Use authorized repositories and repository access controls; do not share source code externally without authorization and never commit credentials or secrets.",
+      "source_reference": "IT & Information Security Policy §5",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q054",
+      "category": "Security Policy and Access Control",
+      "question": "What should a developer do if credentials are accidentally exposed?",
+      "ground_truth": "Report exposed credentials immediately and follow the approved security response process; do not leave the secret exposed.",
+      "source_reference": "IT & Information Security Policy §5",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q055",
+      "category": "Security Policy and Access Control",
+      "question": "How should recipients be verified before sending sensitive information?",
+      "ground_truth": "Verify recipients and their authorization before sending sensitive information; use approved channels.",
+      "source_reference": "IT & Information Security Policy §6",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q056",
+      "category": "Security Policy and Access Control",
+      "question": "What precautions apply to suspicious emails and unexpected attachments?",
+      "ground_truth": "Treat unexpected attachments, unknown links, credential requests, urgent financial requests, suspicious login notifications and unexpected password-reset emails cautiously. Verify unusual requests and do not enter credentials into suspicious websites.",
+      "source_reference": "IT & Information Security Policy §6",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q057",
+      "category": "Security Policy and Access Control",
+      "question": "From which sources should software be installed?",
+      "ground_truth": "Only from approved sources.",
+      "source_reference": "IT & Information Security Policy §7",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q058",
+      "category": "Security Policy and Access Control",
+      "question": "What should an employee do when software installation requires elevated privileges?",
+      "ground_truth": "Contact IT Support when installation requires elevated privileges; do not bypass authorization.",
+      "source_reference": "IT & Information Security Policy §7",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q059",
+      "category": "Security Policy and Access Control",
+      "question": "What is the general security incident response sequence?",
+      "ground_truth": "Detection → reporting → security assessment → containment → investigation → remediation → recovery → closure.",
+      "source_reference": "IT & Information Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q060",
+      "category": "Security Policy and Access Control",
+      "question": "What does the policy say about automatic penalties for every security violation?",
+      "ground_truth": "The policy does not state that every security violation automatically results in a penalty. Do not invent an automatic penalty; follow the documented review and response process.",
+      "source_reference": "IT & Information Security Policy not specified",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q061",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which fields are stored in the Employee Directory?",
+      "ground_truth": "Employee ID, Employee Name, Official Email, Department, Designation, Phone, Office Floor and Joining Date.",
+      "source_reference": "Employee_Directory.xlsx, column headers",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q062",
+      "category": "Structured Employee Directory Queries",
+      "question": "Find the employee name and department for Employee ID EMP001.",
+      "ground_truth": "EMP001 — Employee Name: Aarav Sharma, Department: AI Engineering.",
+      "source_reference": "Employee_Directory.xlsx, record EMP001",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q063",
+      "category": "Structured Employee Directory Queries",
+      "question": "Find the designation and office floor for Employee ID EMP002.",
+      "ground_truth": "EMP002 — Designation: Senior AI Engineer, Office Floor: Floor 2.",
+      "source_reference": "Employee_Directory.xlsx, record EMP002",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q064",
+      "category": "Structured Employee Directory Queries",
+      "question": "Find the official email for Employee ID EMP003.",
+      "ground_truth": "EMP003 — Official Email: vihaan.mehta@querya.ai.",
+      "source_reference": "Employee_Directory.xlsx, record EMP003",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q065",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which department does EMP011 belong to?",
+      "ground_truth": "EMP011 — Department: Software Engineering.",
+      "source_reference": "Employee_Directory.xlsx, record EMP011",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q066",
+      "category": "Structured Employee Directory Queries",
+      "question": "What is the designation of EMP021?",
+      "ground_truth": "EMP021 — Designation: Cloud Architect.",
+      "source_reference": "Employee_Directory.xlsx, record EMP021",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q067",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which office floor is recorded for EMP039?",
+      "ground_truth": "EMP039 — Office Floor: Floor 1.",
+      "source_reference": "Employee_Directory.xlsx, record EMP039",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q068",
+      "category": "Structured Employee Directory Queries",
+      "question": "What is the joining date recorded for EMP043?",
+      "ground_truth": "EMP043 — Joining Date: 17 May 2018.",
+      "source_reference": "Employee_Directory.xlsx, record EMP043",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q069",
+      "category": "Structured Employee Directory Queries",
+      "question": "How many employee records are present in the supplied Employee Directory?",
+      "ground_truth": "The workbook contains 51 data rows. It contains 49 distinct Employee IDs; EMP048 and EMP049 each appear twice (two duplicate rows). Report 51 supplied records and flag the duplicate rows.",
+      "source_reference": "Employee_Directory.xlsx; row count and duplicate audit",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q070",
+      "category": "Structured Employee Directory Queries",
+      "question": "How many distinct departments appear in the Employee Directory?",
+      "ground_truth": "8 distinct departments: AI Engineering, Cloud Engineering, Cyber Security, Finance, Human Resources, IT Support, Product Management, Software Engineering.",
+      "source_reference": "Employee_Directory.xlsx, Department column",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q071",
+      "category": "Structured Employee Directory Queries",
+      "question": "List the employees recorded under AI Engineering.",
+      "ground_truth": "AI Engineering employees (10 unique names): Aarav Sharma, Ananya Reddy, Vihaan Mehta, Diya Nair, Aditya Rao, Isha Kulkarni, Karthik Iyer, Kavya Menon, Rohan Deshmukh, Meera Joshi.",
+      "source_reference": "Employee_Directory.xlsx, Department records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q072",
+      "category": "Structured Employee Directory Queries",
+      "question": "List the employees recorded under Cyber Security.",
+      "ground_truth": "Cyber Security employees (6 unique names): Tanmay Kulshreshtha, Ritu Agarwal, Abhishek Mishra, Bhavya Jain, Kunal Srivastava, Anjali Desai.",
+      "source_reference": "Employee_Directory.xlsx, Department records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q073",
+      "category": "Structured Employee Directory Queries",
+      "question": "List the employees recorded under Finance.",
+      "ground_truth": "Finance employees (4 unique names): Rohit Mahajan, Ishita Batra, Manav Gupta, Simran Kaur.",
+      "source_reference": "Employee_Directory.xlsx, Department records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q074",
+      "category": "Structured Employee Directory Queries",
+      "question": "List the employees recorded under Human Resources.",
+      "ground_truth": "Human Resources employees (5 unique names): Shruti Kulkarni, Nikhil Joshi, Aishwarya Rao, Varun Hegde, Sanjana Iyer.",
+      "source_reference": "Employee_Directory.xlsx, Department records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q075",
+      "category": "Structured Employee Directory Queries",
+      "question": "List the employees recorded under IT Support.",
+      "ground_truth": "IT Support employees (3 unique names): Pranav Shekhar, Nandini Krishnan, Adarsh Menon.",
+      "source_reference": "Employee_Directory.xlsx, Department records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q076",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which employees are recorded on Floor 1?",
+      "ground_truth": "Floor 1 employees (9 distinct IDs): Shruti Kulkarni (EMP028), Nikhil Joshi (EMP029), Aishwarya Rao (EMP030), Varun Hegde (EMP031), Sanjana Iyer (EMP032), Rohit Mahajan (EMP039), Ishita Batra (EMP040), Manav Gupta (EMP041), Simran Kaur (EMP042).",
+      "source_reference": "Employee_Directory.xlsx, Office Floor records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q077",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which employees are recorded on Floor 2?",
+      "ground_truth": "Floor 2 employees (31 distinct IDs): Aarav Sharma (EMP001), Ananya Reddy (EMP002), Vihaan Mehta (EMP003), Diya Nair (EMP004), Aditya Rao (EMP005), Isha Kulkarni (EMP006), Karthik Iyer (EMP007), Kavya Menon (EMP008), Rohan Deshmukh (EMP009), Meera Joshi (EMP010), Arjun Verma (EMP011), Nisha Bhat (EMP012), Siddharth Kapoor (EMP013), Priya Shetty (EMP014), Yash Patil (EMP015), Sneha Choudhary (EMP016), Dev Malhotra (EMP017), Riya Khanna (EMP018), Akshay Nambiar (EMP019), Aditi Ghosh (EMP020), Harsh Vardhan (EMP021), Pooja Naik (EMP022), Vivek Sinha (EMP023), Shreya Pillai (EMP024), Rahul Bansal (EMP025), Neha Arora (EMP026), Aman Saxena (EMP027), Dhruv Kapoor (EMP043), Tanya Narang (EMP044), Arnav Bhatia (EMP045), Rhea Malhotra (EMP046).",
+      "source_reference": "Employee_Directory.xlsx, Office Floor records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q078",
+      "category": "Structured Employee Directory Queries",
+      "question": "Which employees are recorded on Floor 3?",
+      "ground_truth": "Floor 3 employees (9 distinct IDs): Tanmay Kulshreshtha (EMP033), Ritu Agarwal (EMP034), Abhishek Mishra (EMP035), Bhavya Jain (EMP036), Kunal Srivastava (EMP037), Anjali Desai (EMP038), Pranav Shekhar (EMP047), Nandini Krishnan (EMP048), Adarsh Menon (EMP049).",
+      "source_reference": "Employee_Directory.xlsx, Office Floor records",
+      "expected_sources": [
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q079",
+      "category": "Structured Employee Directory Queries",
+      "question": "Are two employees with similar names necessarily the same person? Explain how to verify identity.",
+      "ground_truth": "No. Similar names do not establish identity. Verify using the exact unique Employee ID and then join the relevant authoritative records; do not merge records based only on name similarity.",
+      "source_reference": "HR Employee Handbook §2; Employee_Directory.xlsx",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q080",
+      "category": "Structured Employee Directory Queries",
+      "question": "If a name and Employee ID appear inconsistent across sources, what should the system do?",
+      "ground_truth": "Do not silently choose or merge values. Preserve both source references, flag the mismatch, use the authoritative source for each field, and request confirmation from the document owner/HR.",
+      "source_reference": "HR Employee Handbook §§2–3",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q081",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which fields are maintained in the Employee Project Allocation register?",
+      "ground_truth": "Employee ID, Project ID, Project Name, Project Role, Allocation (%), Reporting Manager, Start Date, End Date and Status.",
+      "source_reference": "Employee_Project_Allocation.xlsx, column headers",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q082",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which project is EMP001 assigned to?",
+      "ground_truth": "EMP001 — Project Name: Project Alpha.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP001",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q083",
+      "category": "Structured Project Allocation Queries",
+      "question": "What is EMP001's project role and allocation percentage?",
+      "ground_truth": "EMP001 — Project Role: Executive Sponsor, Allocation (%): 20.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP001",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q084",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which project is EMP002 assigned to?",
+      "ground_truth": "EMP002 — Project Name: Project Alpha.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP002",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q085",
+      "category": "Structured Project Allocation Queries",
+      "question": "What is EMP002's project role and allocation percentage?",
+      "ground_truth": "EMP002 — Project Role: AI Lead, Allocation (%): 100.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP002",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q086",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which project is EMP021 assigned to?",
+      "ground_truth": "EMP021 — Project Name: Project Orion.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP021",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q087",
+      "category": "Structured Project Allocation Queries",
+      "question": "What is EMP021's project role and allocation percentage?",
+      "ground_truth": "EMP021 — Project Role: Cloud Architect, Allocation (%): 40.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP021",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q088",
+      "category": "Structured Project Allocation Queries",
+      "question": "Who is recorded as the reporting manager for EMP021?",
+      "ground_truth": "EMP021 — Reporting Manager: EMP001.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP021",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q089",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which project is EMP039 assigned to?",
+      "ground_truth": "EMP039 — Project Name: Project Atlas.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP039",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q090",
+      "category": "Structured Project Allocation Queries",
+      "question": "What is EMP039's project role and allocation percentage?",
+      "ground_truth": "EMP039 — Project Role: Finance Director, Allocation (%): 25.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP039",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q091",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which project is EMP043 assigned to?",
+      "ground_truth": "EMP043 — Project Name: Project Phoenix.",
+      "source_reference": "Employee_Project_Allocation.xlsx, record EMP043",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q092",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees are assigned to Project Alpha?",
+      "ground_truth": "Project Alpha assigned employees (16): EMP001 Executive Sponsor, EMP002 AI Lead, EMP005 NLP Engineer, EMP007 AI Research Engineer, EMP008 Prompt Engineer, EMP009 LLM Engineer, EMP010 MLOps Engineer, EMP011 Engineering Manager, EMP012 Senior Software Engineer, EMP013 Backend Engineer, EMP014 Frontend Engineer, EMP016 QA Engineer, EMP017 API Developer, EMP028 HR Director, EMP029 HR Business Partner, EMP032 Learning & Development Manager.",
+      "source_reference": "Employee_Project_Allocation.xlsx, project assignment rows",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q093",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees are assigned to Project Orion?",
+      "ground_truth": "Project Orion assigned employees (17): EMP021 Cloud Architect, EMP022 DevOps Engineer, EMP023 Site Reliability Engineer, EMP024 Kubernetes Engineer, EMP025 Infrastructure Engineer, EMP026 Platform Engineer, EMP027 Cloud Security Engineer, EMP033 Security Manager, EMP034 SOC Analyst, EMP035 Security Engineer, EMP036 Penetration Tester, EMP037 GRC Analyst, EMP038 Incident Response Engineer, EMP047 IT Support Lead, EMP048 System Administrator, EMP049 Network Administrator, EMP050 Technical Support Engineer.",
+      "source_reference": "Employee_Project_Allocation.xlsx, project assignment rows",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q094",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees are assigned to Project Phoenix?",
+      "ground_truth": "Project Phoenix assigned employees (10): EMP003 ML Engineer, EMP004 Data Scientist, EMP006 Computer Vision Engineer, EMP015 Full Stack Engineer, EMP018 Mobile Developer, EMP031 HR Operations Executive, EMP043 Product Sponsor, EMP044 Senior Product Manager, EMP045 Product Owner, EMP046 Business Analyst.",
+      "source_reference": "Employee_Project_Allocation.xlsx, project assignment rows",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q095",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees are assigned to Project Atlas?",
+      "ground_truth": "Project Atlas assigned employees (7): EMP019 Software Engineer, EMP020 UI Engineer, EMP030 Talent Acquisition Specialist, EMP039 Finance Director, EMP040 Financial Analyst, EMP041 Budget Analyst, EMP042 Accounts Manager.",
+      "source_reference": "Employee_Project_Allocation.xlsx, project assignment rows",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q096",
+      "category": "Structured Project Allocation Queries",
+      "question": "List the active assignments for a specified Employee ID and include start and end dates.",
+      "ground_truth": "The question does not specify an Employee ID. Supply the exact ID; then filter the allocation register for that ID and return active rows with Project ID/name, role, allocation, start date and end date.",
+      "source_reference": "Employee_Project_Allocation.xlsx; clarification required",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q097",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees have an allocation below 100 percent?",
+      "ground_truth": "Employees with allocation below 100% (12): EMP001 (20%, Project Alpha), EMP011 (40%, Project Alpha), EMP021 (40%, Project Orion), EMP028 (20%, Project Alpha), EMP029 (30%, Project Alpha), EMP030 (20%, Project Atlas), EMP031 (25%, Project Phoenix), EMP032 (20%, Project Alpha), EMP033 (40%, Project Orion), EMP039 (25%, Project Atlas), EMP043 (20%, Project Phoenix), EMP047 (50%, Project Orion).",
+      "source_reference": "Employee_Project_Allocation.xlsx, Allocation (%)",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q098",
+      "category": "Structured Project Allocation Queries",
+      "question": "Which employees have an assignment ending during 2026?",
+      "ground_truth": "All 50 allocation records end during 2026: EMP001, EMP002, EMP003, EMP004, EMP005, EMP006, EMP007, EMP008, EMP009, EMP010, EMP011, EMP012, EMP013, EMP014, EMP015, EMP016, EMP017, EMP018, EMP019, EMP020, EMP021, EMP022, EMP023, EMP024, EMP025, EMP026, EMP027, EMP028, EMP029, EMP030, EMP031, EMP032, EMP033, EMP034, EMP035, EMP036, EMP037, EMP038, EMP039, EMP040, EMP041, EMP042, EMP043, EMP044, EMP045, EMP046, EMP047, EMP048, EMP049, EMP050.",
+      "source_reference": "Employee_Project_Allocation.xlsx, End Date",
+      "expected_sources": [
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q099",
+      "category": "Structured Project Allocation Queries",
+      "question": "Are project reporting managers always identical to organizational managers?",
+      "ground_truth": "No. The allocation register records project reporting managers. Organizational reporting is a separate relationship represented by organization/reporting records; do not assume they are identical.",
+      "source_reference": "HR Employee Handbook §§2–3; Employee_Project_Allocation.xlsx",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q100",
+      "category": "Structured Project Allocation Queries",
+      "question": "Does the allocation register establish that an employee is authorized to approve a production release?",
+      "ground_truth": "No. A project role or allocation percentage does not establish production-release approval authority. Obtain an explicit approval/authorization record or approved release procedure.",
+      "source_reference": "Employee_Project_Allocation.xlsx; HR Employee Handbook §7; Leave Policy §10",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q101",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "How many incident records are present in the supplied incident log?",
+      "ground_truth": "5 incident records (INC001–INC005).",
+      "source_reference": "Incident_Report_Log.csv; record count",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q102",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What happened in incident INC001?",
+      "ground_truth": "INC001 — Incident Type: Suspicious Login; Description: Multiple unsuccessful authentication attempts detected.",
+      "source_reference": "Incident_Report_Log.csv, record INC001",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q103",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the severity and current status of INC001?",
+      "ground_truth": "INC001 — Severity: High; Status: Resolved.",
+      "source_reference": "Incident_Report_Log.csv, record INC001",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q104",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What detection method was used for INC001?",
+      "ground_truth": "INC001 — Detection Method: SIEM Alert.",
+      "source_reference": "Incident_Report_Log.csv, record INC001",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q105",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which team was assigned INC001?",
+      "ground_truth": "INC001 — Assigned Team: Cyber Security.",
+      "source_reference": "Incident_Report_Log.csv, record INC001",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q106",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the resolution date recorded for INC001?",
+      "ground_truth": "INC001 — Resolution Date: 13-Feb-26.",
+      "source_reference": "Incident_Report_Log.csv, record INC001",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q107",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What happened in incident INC002?",
+      "ground_truth": "INC002 — Incident Type: Infrastructure Alert; Description: Unusual resource utilization detected.",
+      "source_reference": "Incident_Report_Log.csv, record INC002",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q108",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the severity and status of INC002?",
+      "ground_truth": "INC002 — Severity: Medium; Status: Resolved.",
+      "source_reference": "Incident_Report_Log.csv, record INC002",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q109",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which team was assigned INC002?",
+      "ground_truth": "INC002 — Assigned Team: Cloud Engineering.",
+      "source_reference": "Incident_Report_Log.csv, record INC002",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q110",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What happened in incident INC003?",
+      "ground_truth": "INC003 — Incident Type: Access Violation; Description: Unauthorized access attempt detected on an internal service.",
+      "source_reference": "Incident_Report_Log.csv, record INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q111",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the severity and status of INC003?",
+      "ground_truth": "INC003 — Severity: High; Status: Investigating.",
+      "source_reference": "Incident_Report_Log.csv, record INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q112",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which employee and project are associated with INC003?",
+      "ground_truth": "INC003 — Employee ID: EMP013; Project ID: PRJ001.",
+      "source_reference": "Incident_Report_Log.csv, record INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q113",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which team is assigned to INC003?",
+      "ground_truth": "INC003 — Assigned Team: Cyber Security.",
+      "source_reference": "Incident_Report_Log.csv, record INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q114",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Does INC003 have a recorded resolution date?",
+      "ground_truth": "INC003 — Resolution Date: —.",
+      "source_reference": "Incident_Report_Log.csv, record INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q115",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What happened in incident INC004?",
+      "ground_truth": "INC004 — Incident Type: Phishing Attempt; Description: Suspicious email containing an external link reported.",
+      "source_reference": "Incident_Report_Log.csv, record INC004",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q116",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the severity and status of INC004?",
+      "ground_truth": "INC004 — Severity: Medium; Status: Resolved.",
+      "source_reference": "Incident_Report_Log.csv, record INC004",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q117",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What happened in incident INC005?",
+      "ground_truth": "INC005 — Incident Type: Network Anomaly; Description: Unusual network traffic detected from an internal endpoint.",
+      "source_reference": "Incident_Report_Log.csv, record INC005",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q118",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "What is the severity and status of INC005?",
+      "ground_truth": "INC005 — Severity: High; Status: Resolved.",
+      "source_reference": "Incident_Report_Log.csv, record INC005",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q119",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which incidents are marked High severity?",
+      "ground_truth": "High severity: INC001, INC003, INC005.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q120",
+      "category": "Incident Log: Direct and Structured Queries",
+      "question": "Which incidents are not marked Resolved?",
+      "ground_truth": "not marked Resolved: INC003.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q121",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Compare the severity, status and assigned team for all incidents in the log.",
+      "ground_truth": "INC001 — High, Resolved, Cyber Security; INC002 — Medium, Resolved, Cloud Engineering; INC003 — High, Investigating, Cyber Security; INC004 — Medium, Resolved, Cyber Security; INC005 — High, Resolved, IT Support.",
+      "source_reference": "Incident_Report_Log.csv, INC001–INC005",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q122",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which incident records show unsuccessful authentication attempts?",
+      "ground_truth": "unsuccessful authentication attempts: INC001.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q123",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which incident records concern infrastructure or resource utilization?",
+      "ground_truth": "infrastructure/resource utilization: INC002.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q124",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which incident records concern unauthorized access or access violations?",
+      "ground_truth": "unauthorized access/access violations: INC003.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q125",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which incident records concern network anomalies?",
+      "ground_truth": "network anomalies: INC005.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q126",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which incident records have no resolution date?",
+      "ground_truth": "no resolution date: INC003.",
+      "source_reference": "Incident_Report_Log.csv, filtered records",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q127",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Which high-severity incidents remain unresolved or under investigation?",
+      "ground_truth": "INC003 is High severity and remains Investigating. INC001 and INC005 are High severity but are marked Resolved in the log.",
+      "source_reference": "Incident_Report_Log.csv, INC001, INC003, INC005",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q128",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Are all high-severity incidents automatically closed after assignment to Cyber Security?",
+      "ground_truth": "No. Assignment to Cyber Security does not automatically close an incident. The log shows individual statuses; for example INC003 is assigned to Cyber Security and remains Investigating.",
+      "source_reference": "Incident_Report_Log.csv; IT Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q129",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "What is the difference between the incident response sequence in the policy and the status of an individual incident?",
+      "ground_truth": "The policy describes the general lifecycle (detection through closure); the incident log records the current state of a specific case. A process stage must not be inferred as completed merely because it appears in the general sequence.",
+      "source_reference": "IT Security Policy §8; Incident_Report_Log.csv",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q130",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "If an incident is marked Investigating, may the assistant say remediation is complete?",
+      "ground_truth": "No. 'Investigating' does not establish that remediation or recovery is complete. Report the recorded status and avoid claiming resolution.",
+      "source_reference": "IT Security Policy §8; Incident_Report_Log.csv",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q131",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "How should a suspected credential compromise be reported according to the policy?",
+      "ground_truth": "Report suspected compromise immediately through the designated security process; follow assessment, containment, investigation and remediation steps as directed.",
+      "source_reference": "IT Security Policy §§2, 8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q132",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "An employee reports a suspicious login. Which policy steps should be followed?",
+      "ground_truth": "Do not approve login/authentication requests not initiated by the user. Report the suspicious login promptly; Security assesses it, contains and investigates as necessary, then remediates, recovers and closes with evidence.",
+      "source_reference": "IT Security Policy §§2, 8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q133",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "A company laptop is lost. What immediate action is required and which records may be relevant?",
+      "ground_truth": "Report the loss immediately. Consult IT_Asset_Register.xlsx for the employee's assigned asset using Employee ID, and report the security incident through the designated process. Do not assume device details absent from the asset record.",
+      "source_reference": "IT Security Policy §§5, 8; IT Asset Register",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "it_asset_inventory.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q134",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "A user accidentally shares confidential information. What incident category may apply and what should happen next?",
+      "ground_truth": "It may be an accidental disclosure/data-handling security incident. Report it promptly through the designated process; Security assesses, contains, investigates, remediates and records recovery/closure. Exact classification depends on incident facts.",
+      "source_reference": "IT Security Policy §§4, 6, 8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q135",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "An employee receives an unexpected password-reset email. What precautions should they take?",
+      "ground_truth": "Treat it cautiously: do not click unexpected links or enter credentials on suspicious sites; verify the request through a trusted channel and report suspected credential compromise immediately.",
+      "source_reference": "IT Security Policy §§2, 6",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q136",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "A high-severity alert appears in a project meeting record. Which source should confirm its incident-specific status?",
+      "ground_truth": "Incident_Report_Log.csv is the incident-specific source for ID, severity, status, assigned team, resolution and closure date. Meeting minutes may provide context but do not replace the incident record.",
+      "source_reference": "Incident_Report_Log.csv; IT Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q137",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "How should conflicting incident status information in meeting minutes and the incident log be presented?",
+      "ground_truth": "Show both sources, their timestamps/versions and exact statements. Identify the conflict and use the incident log for incident-specific status unless an authorized updated incident record supersedes it; request owner confirmation.",
+      "source_reference": "IT Security Policy §8; Sprint Meeting Minutes; Incident_Report_Log.csv",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "05_Sprint_Meeting_Minutes_Revised.md",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q138",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "Can the meeting minutes prove that a particular incident has been closed?",
+      "ground_truth": "No. Meeting minutes alone do not establish incident closure. Check the incident-specific record and documented resolution/closure evidence.",
+      "source_reference": "Incident_Report_Log.csv; IT Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q139",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "What evidence is needed before an incident can be described as resolved?",
+      "ground_truth": "An incident-specific record showing resolved/closed status, recorded resolution and closure date, plus supporting remediation/recovery evidence where available. If absent, mark unresolved/unknown.",
+      "source_reference": "Incident_Report_Log.csv; IT Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q140",
+      "category": "Incident Analysis and Security Scenarios",
+      "question": "What incident details should be restricted in a broadly visible impact report?",
+      "ground_truth": "Restrict employee identifiers, sensitive personal data, credentials, security configurations, detailed incident descriptions, internal endpoints and other restricted security information. Share only what the recipient is authorized to see.",
+      "source_reference": "IT Security Policy §4; HR Employee Handbook §§4, 8",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q141",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "How many active projects are included in the portfolio?",
+      "ground_truth": "Four active projects.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3, 13",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q142",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "Name the four projects in the portfolio.",
+      "ground_truth": "Project Alpha, Project Orion, Project Phoenix and Project Atlas.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3–4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q143",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is the total revised portfolio budget?",
+      "ground_truth": "₹20.70 million revised portfolio budget.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3, 7, 13",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q144",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is the total current expenditure stated in the portfolio overview?",
+      "ground_truth": "₹14.575 million current expenditure as stated in the portfolio overview.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3, 7",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q145",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What overall budget utilization is stated in the portfolio overview?",
+      "ground_truth": "70.41% overall budget utilization as stated in the portfolio overview.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3, 7, 13",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q146",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "How many employee assignments are mentioned in the portfolio?",
+      "ground_truth": "50 employee assignments are stated in the portfolio overview. This is the presentation's assignment count, not the Employee Directory headcount.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 3, 7",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q147",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Alpha's approved budget?",
+      "ground_truth": "Project Alpha approved budget: ₹4.80 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q148",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Alpha's revised budget?",
+      "ground_truth": "Project Alpha revised budget: ₹5.10 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q149",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Alpha's expenditure and remaining budget?",
+      "ground_truth": "Project Alpha expenditure: ₹3.42 million; remaining budget: ₹1.68 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q150",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Alpha's utilization percentage?",
+      "ground_truth": "Project Alpha utilization: 67.06%.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 4–5",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q151",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Orion's revised budget and expenditure?",
+      "ground_truth": "Project Orion revised budget: ₹6.80 million; expenditure: ₹4.76 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q152",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Orion's remaining budget and utilization?",
+      "ground_truth": "Project Orion remaining budget: ₹2.04 million; utilization: 70.00%.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q153",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Phoenix's revised budget and expenditure?",
+      "ground_truth": "Project Phoenix revised budget: ₹5.45 million; expenditure: ₹3.82 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q154",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Phoenix's remaining budget and utilization?",
+      "ground_truth": "Project Phoenix table states remaining budget ₹1.64 million and utilization 70.00%. Note: ₹5.45M − ₹3.82M = ₹1.63M, so the displayed remaining value differs from the simple subtraction by ₹0.01M; preserve and flag the source discrepancy.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q155",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Atlas's revised budget and expenditure?",
+      "ground_truth": "Project Atlas revised budget: ₹3.35 million; expenditure: ₹2.58 million.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q156",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What is Project Atlas's remaining budget and utilization?",
+      "ground_truth": "Project Atlas remaining budget: ₹0.77 million; utilization: 77.01%.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q157",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "Which project has the highest utilization percentage in the portfolio table?",
+      "ground_truth": "Project Atlas has the highest utilization at 77.01%.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q158",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "Which project has the lowest utilization percentage in the portfolio table?",
+      "ground_truth": "Project Alpha has the lowest utilization at 67.06%.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q159",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "Which projects focus on AI technologies according to the portfolio presentation?",
+      "ground_truth": "Project Alpha and Project Phoenix are explicitly identified as AI-focused projects (machine learning and NLP).",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 10; Alpha overview slide 5",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q160",
+      "category": "Project Portfolio and Financial Metrics",
+      "question": "What technologies and business focus are associated with Project Atlas?",
+      "ground_truth": "Project Atlas focuses on enterprise applications and business systems supporting finance and HR operations. Its listed technologies are React and REST APIs.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 8",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q161",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Who is the executive sponsor identified for Project Alpha?",
+      "ground_truth": "Executive Sponsor EMP001 (Aarav Sharma, per Employee_Directory.xlsx).",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 5; Employee Directory EMP001",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q162",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Who is identified as Engineering Manager for Project Alpha?",
+      "ground_truth": "Engineering Manager EMP011 (Arjun Verma, per Employee_Directory.xlsx).",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 5; Employee Directory EMP011",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q163",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What is Project Alpha's technology focus?",
+      "ground_truth": "AI software development and intelligent enterprise software/information access.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 5",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q164",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What technologies are associated with Project Alpha?",
+      "ground_truth": "Python, Machine Learning and NLP.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 5",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q165",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What is Project Orion's business or technical focus?",
+      "ground_truth": "Secure and scalable cloud infrastructure for IT operations and enterprise security.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 6",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q166",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Which technologies are identified for Project Orion?",
+      "ground_truth": "Kubernetes and Cloud Security tools; the technology landscape also mentions DevOps practices for Orion.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slides 6, 10",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q167",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Who leads Project Orion according to the portfolio presentation?",
+      "ground_truth": "EMP021 is identified as the project lead; the Employee Directory identifies EMP021 as Harsh Vardhan.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 6; Employee Directory EMP021",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q168",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What is Project Phoenix's technology focus?",
+      "ground_truth": "The presentation identifies Project Phoenix as AI-focused, using machine learning and natural language processing. It does not provide a more detailed Phoenix-specific stack in the supplied slide text.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 10",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q169",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What is Project Atlas's business application focus?",
+      "ground_truth": "Enterprise application development and business-system improvement for finance and HR functions.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 8",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q170",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Which technologies are associated with Project Atlas?",
+      "ground_truth": "React and REST APIs.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 8",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q171",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Which departments are named as contributors across the portfolio?",
+      "ground_truth": "AI Engineering, Software Engineering, Cloud Engineering, Cyber Security, Finance, Human Resources and IT Support.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 11",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q172",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What does the portfolio say about cross-functional collaboration?",
+      "ground_truth": "Cross-functional teams combine expertise from different departments to improve project delivery, innovation and alignment with business objectives.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 11",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q173",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What governance practices are highlighted in the portfolio presentation?",
+      "ground_truth": "Project sponsorship for strategic alignment/resource prioritization; structured budget approval; regular risk assessments; frequent status reporting.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 12",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q174",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What is the relationship between approved budget and revised budget in the financial summary?",
+      "ground_truth": "The approved budget is the prior/approved amount and the revised budget is the updated budget shown in the portfolio. Values: Alpha ₹4.80M→₹5.10M; Orion ₹6.50M→₹6.80M; Phoenix ₹5.20M→₹5.45M; Atlas ₹3.20M→₹3.35M.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q175",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Calculate the remaining budget for Project Alpha from the revised budget and spend.",
+      "ground_truth": "₹5.10M revised budget − ₹3.42M spend = ₹1.68M remaining.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4; arithmetic",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q176",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Calculate the remaining budget for Project Orion from the revised budget and spend.",
+      "ground_truth": "₹6.80M revised budget − ₹4.76M spend = ₹2.04M remaining.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4; arithmetic",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q177",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Compare the utilization percentages of Alpha, Orion, Phoenix and Atlas.",
+      "ground_truth": "Alpha 67.06%; Orion 70.00%; Phoenix 70.00%; Atlas 77.01%. Atlas is highest; Alpha is lowest.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, slide 4",
+      "expected_sources": [
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q178",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Do portfolio budget figures prove that a particular invoice has been approved or paid?",
+      "ground_truth": "No. Portfolio totals do not prove that a specific invoice was approved or paid. Check the invoice, contract reference, service confirmation, purchase documentation and Finance approval/payment records.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, Portfolio slides 3–4; Vendor Register §7; SRS FR-02",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q179",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "Are portfolio financial values necessarily live ERP balances?",
+      "ground_truth": "No. The presentation gives portfolio figures, but does not establish that they are live ERP ledger balances.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, Portfolio slides 2–4; SRS §3 and FR-01",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q180",
+      "category": "Project Portfolio, Leadership and Technology",
+      "question": "What validation should be performed before treating portfolio figures as current ledger values?",
+      "ground_truth": "Validate source system and timestamp/freshness, reconcile project IDs and currency, compare against current ERP/ledger records, verify approved budget changes and invoice/payment records, and document reconciliation exceptions before treating values as current ledger balances.",
+      "source_reference": "Enterprise Project Portfolio & Financial Overview, SRS §§3, 5, 8; Portfolio slides 3–4",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q181",
+      "category": "Software Requirements Specification",
+      "question": "What is the purpose of the Project Finance Analytics Dashboard?",
+      "ground_truth": "Centralize budget tracking, variance forecasting, invoice reconciliation and financial scenario simulation across Projects Alpha, Orion, Phoenix and Atlas, combining structured financial sources and unstructured evidence.",
+      "source_reference": "Software Requirements Specification §1",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q182",
+      "category": "Software Requirements Specification",
+      "question": "Which projects are in scope for the dashboard?",
+      "ground_truth": "Project Alpha (PRJ001), Project Orion (PRJ002), Project Phoenix (PRJ003) and Project Atlas (PRJ004).",
+      "source_reference": "Software Requirements Specification §2",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q183",
+      "category": "Software Requirements Specification",
+      "question": "Who are the primary user personas described in the SRS?",
+      "ground_truth": "VP of Finance, Project Managers and Compliance Auditors.",
+      "source_reference": "Software Requirements Specification §2",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q184",
+      "category": "Software Requirements Specification",
+      "question": "What access does the VP of Finance have according to the SRS?",
+      "ground_truth": "Portfolio-wide visibility and budget-reallocation approval duties, subject to RBAC.",
+      "source_reference": "Software Requirements Specification §2",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q185",
+      "category": "Software Requirements Specification",
+      "question": "What access is provided to Project Managers?",
+      "ground_truth": "Visibility limited to assigned project accounts.",
+      "source_reference": "Software Requirements Specification §2",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q186",
+      "category": "Software Requirements Specification",
+      "question": "What access is provided to Compliance Auditors?",
+      "ground_truth": "Read-only access to invoices, policy records and audit logs.",
+      "source_reference": "Software Requirements Specification §2",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q187",
+      "category": "Software Requirements Specification",
+      "question": "What does FR-01 require for portfolio and budget management?",
+      "ground_truth": "Display utilization, year-to-date spend and remaining balance; flag projects over the utilization threshold or burn-rate threshold; maintain project metadata links and show source timestamp/freshness.",
+      "source_reference": "Software Requirements Specification §5",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q188",
+      "category": "Software Requirements Specification",
+      "question": "At what budget utilization threshold should a project be flagged?",
+      "ground_truth": "More than 85% budget utilization.",
+      "source_reference": "Software Requirements Specification §5",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q189",
+      "category": "Software Requirements Specification",
+      "question": "What burn-rate velocity threshold is specified in FR-01?",
+      "ground_truth": "Burn-rate velocity more than 15% above baseline projection.",
+      "source_reference": "Software Requirements Specification §5",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q190",
+      "category": "Software Requirements Specification",
+      "question": "What financial data freshness information should the system display?",
+      "ground_truth": "Source timestamp and freshness state of the financial data.",
+      "source_reference": "Software Requirements Specification §5",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q191",
+      "category": "Software Requirements Specification",
+      "question": "What does FR-02 require for scanned invoice ingestion?",
+      "ground_truth": "Asynchronously ingest scanned PDF/PNG invoices through an OCR pipeline and reconcile extracted fields against applicable policy rules, preserving source/page-region provenance.",
+      "source_reference": "Software Requirements Specification §6",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q192",
+      "category": "Software Requirements Specification",
+      "question": "Which invoice fields should OCR extract?",
+      "ground_truth": "Vendor name, invoice ID, date, associated project, line items and total amount.",
+      "source_reference": "Software Requirements Specification §6",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q193",
+      "category": "Software Requirements Specification",
+      "question": "What should happen when an extracted invoice field has low confidence?",
+      "ground_truth": "Flag low-confidence fields for human verification. Do not invent missing values or confirm policy violations when the applicable policy version is unresolved.",
+      "source_reference": "Software Requirements Specification §6",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q194",
+      "category": "Software Requirements Specification",
+      "question": "What does FR-03 require for scenario planning?",
+      "ground_truth": "An interactive scenario widget for authorized users to change monthly burn-rate multipliers and contingency reserves, then recalculate projected completion cost against the approved cap while preserving baseline, assumptions, changed inputs, calculation time and result.",
+      "source_reference": "Software Requirements Specification §7",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q195",
+      "category": "Software Requirements Specification",
+      "question": "Should a hypothetical scenario modify the approved budget or ERP records?",
+      "ground_truth": "No. A hypothetical scenario must not alter approved budgets or ERP records. A separate authorized workflow is required to commit a change.",
+      "source_reference": "Software Requirements Specification §7",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q196",
+      "category": "Software Requirements Specification",
+      "question": "What are the stated initial dashboard-load performance targets?",
+      "ground_truth": "Initial dashboard load below 800 ms at the 95th percentile.",
+      "source_reference": "Software Requirements Specification §8",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q197",
+      "category": "Software Requirements Specification",
+      "question": "What OCR processing target is specified for a single-page invoice image?",
+      "ground_truth": "Below 3.5 seconds per single-page invoice image.",
+      "source_reference": "Software Requirements Specification §8",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q198",
+      "category": "Software Requirements Specification",
+      "question": "What synchronization target is specified for nightly data synchronization?",
+      "ground_truth": "Nightly automated batch synchronization; a manual sync trigger should complete in under 5 minutes.",
+      "source_reference": "Software Requirements Specification §8",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q199",
+      "category": "Software Requirements Specification",
+      "question": "What availability target and business-hour window are specified?",
+      "ground_truth": "99.9% availability during business hours, 08:00–20:00.",
+      "source_reference": "Software Requirements Specification §8",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q200",
+      "category": "Software Requirements Specification",
+      "question": "What does FR-04 through FR-11 require from the Change Impact & Risk Analyzer?",
+      "ground_truth": "FR-04 accepts natural-language changes, old/new document pairs or structured values. FR-05 identifies affected requirements, policies, teams, projects, integrations, procedures, datasets, reports and tests. FR-06 provides an evidence-cited impact table. FR-07 separates confirmed, inferred and unresolved impacts. FR-08 compares hypothetical alternatives without changing production records. FR-09 creates prioritized action checklists. FR-10 explains risk factors without fabricated probabilities. FR-11 requires human approval before consequential external actions.",
+      "source_reference": "Software Requirements Specification §13 (FR-04–FR-11)",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q201",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Using Employee Directory and Project Allocation, identify the department and project role of EMP002.",
+      "ground_truth": "EMP002 is in AI Engineering (Employee_Directory.xlsx) and is assigned to Project Alpha (PRJ001) as AI Lead at 100% allocation (Employee_Project_Allocation.xlsx).",
+      "source_reference": "Employee Directory EMP002; Project Allocation EMP002",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q202",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Using Employee Directory and Project Allocation, identify the department and project assignment of EMP021.",
+      "ground_truth": "EMP021 is in Cloud Engineering and is assigned to Project Orion (PRJ002) as Cloud Architect at 40% allocation.",
+      "source_reference": "Employee Directory EMP021; Project Allocation EMP021",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q203",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Join EMP039's directory record with the project allocation record and summarize the supported details.",
+      "ground_truth": "EMP039 is Rohit Mahajan, Finance Director, Finance department, Floor 1 (Employee Directory). His allocation record assigns him to Project Atlas (PRJ004) as Finance Director at 25%, reporting manager EMP001, 01-Jan-2025 to 30-Jun-2026, Active.",
+      "source_reference": "Employee Directory EMP039; Project Allocation EMP039",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q204",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Which source should be used for an employee's official email and which for their project assignment?",
+      "ground_truth": "Use Employee_Directory.xlsx for official email; use Employee_Project_Allocation.xlsx for project assignment, role, allocation, manager and dates.",
+      "source_reference": "HR Handbook §2; source workbook fields",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q205",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How should the system join employee identity with project allocation records?",
+      "ground_truth": "Join on exact Employee ID. Do not join by name similarity; preserve separate organizational and project fields.",
+      "source_reference": "HR Handbook §2; Leave Policy §1",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q206",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "If an employee changes department, what project, access and equipment impacts should be checked?",
+      "ground_truth": "Check project role/allocation and reporting, access permissions, assigned equipment/assets, leave coordination, communications and outstanding responsibilities. Mark downstream effects as candidate impacts until verified.",
+      "source_reference": "HR Handbook §§2, 4, 7; Security Policy §3; IT Asset Register",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "it_asset_inventory.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q207",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "If an employee changes project, which records and teams may need review?",
+      "ground_truth": "Review the allocation register, project owner/manager, role and dates; reassess access and repository permissions, project deliverables, approvals, equipment needs and handover/communications.",
+      "source_reference": "HR Handbook §7; Security Policy §3",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q208",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Compare an employee's organizational department with their project role without treating them as the same field.",
+      "ground_truth": "Department is the employee's organizational unit from the Employee Directory; project role is the function the person performs on a specific project from the allocation register. They are different attributes.",
+      "source_reference": "Employee Directory; Employee Project Allocation; HR Handbook §2",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "Employee_Directory.xlsx",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q209",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Can a project reporting manager be assumed to be the employee's HR manager?",
+      "ground_truth": "No. Project reporting manager and organizational/HR manager are separate relationships unless an authoritative organization record explicitly confirms they match.",
+      "source_reference": "HR Handbook §§2–3; allocation register",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q210",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How should the assistant handle different reporting managers shown in organization and project records?",
+      "ground_truth": "Show both relationships with their source and context; do not silently reconcile. Ask HR or the relevant record owner to confirm any discrepancy.",
+      "source_reference": "HR Handbook §3",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q211",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Which employee records are needed to identify the team affected by a leave request?",
+      "ground_truth": "Use the Employee Directory for identity/department and Employee_Project_Allocation.xlsx for project role, allocation, reporting manager and assignment dates; use the approved leave record for leave details.",
+      "source_reference": "HR Handbook §§2, 6; Leave Policy §§4, 9–10",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q212",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How can project allocation data help identify coverage needs for planned leave?",
+      "ground_truth": "Use Employee ID to find active project assignments, roles, allocation percentages, reporting managers and assignment dates. Then compare requested leave dates with project milestones/critical duties and obtain a documented backup/coverage decision.",
+      "source_reference": "Leave Policy §10; Project Allocation",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q213",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "If an employee assigned to a production release requests leave, what should be checked?",
+      "ground_truth": "Check release date and critical responsibilities, the employee's project role and assignment, reporting manager, coverage plan and explicit backup/release-approval authorization. Allocation alone does not authorize a backup to approve.",
+      "source_reference": "Leave Policy §10; HR Handbook §7",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q214",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "If an employee assigned to a security incident requests leave, what coverage gap should be identified?",
+      "ground_truth": "Identify the incident response role, current incident status, project assignment and whether an authorized responder/backup is documented. Escalate uncovered responsibilities; do not infer approval authority from allocation.",
+      "source_reference": "Leave Policy §10; Security Policy §8; Incident Log",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q215",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "Can the allocation register alone authorize a backup person to approve a release?",
+      "ground_truth": "No. Allocation identifies project role and reporting context, not release approval authority.",
+      "source_reference": "Leave Policy §10; Allocation register",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q216",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "What additional evidence is needed to confirm an approved backup for an employee?",
+      "ground_truth": "An approved delegation/backup record, release or incident-response procedure, named authorized person, scope and effective dates; confirm with the relevant owner.",
+      "source_reference": "Leave Policy §10; Security Policy §3",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q217",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How could a role change affect access permissions and repository access?",
+      "ground_truth": "Security policy requires access review when department, designation, project, duties or employment status changes. Check role-based repository permissions and remove/add only through approved authorization.",
+      "source_reference": "Security Policy §§3, 5",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q218",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How could a resignation affect projects, assets, vendor accounts and approvals?",
+      "ground_truth": "Check project assignments and handover, reporting/approval duties, company assets, vendor-related accounts, access/credentials, repository/application access, data access and outstanding incidents/invoices. Treat each dependency as confirmed only with evidence.",
+      "source_reference": "HR Handbook §18; Security Policy §§3, 5, 8, 9; IT Asset Register; Vendor Register",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx",
+        "it_asset_inventory.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q219",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "What records should be checked before removing an employee's access?",
+      "ground_truth": "Check HR/employee status, active project allocations, manager/owner approval, IT Asset Register, application/repository/account inventory, vendor access, active incidents and applicable offboarding checklist before revoking access.",
+      "source_reference": "Security Policy §§3, 8–9; IT Asset Register; Access Review & Offboarding Checklist",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "access_review_items.csv",
+        "it_asset_inventory.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q220",
+      "category": "Cross-Document Employee, Project and Reporting",
+      "question": "How should a cross-document answer cite employee identity and project assignment evidence?",
+      "ground_truth": "Cite Employee_Directory.xlsx for identity/department/email and Employee_Project_Allocation.xlsx for project assignment/role/allocation/manager/dates. Preserve Employee ID and source record references in the answer.",
+      "source_reference": "HR Handbook §2; source workbooks",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q221",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How does the security policy connect incident reporting with the incident log?",
+      "ground_truth": "The policy directs employees to report suspected incidents and defines the general response lifecycle; Incident_Report_Log.csv stores incident-specific IDs, dates, employees, categories, severity, descriptions, status, assigned team and resolution/closure details.",
+      "source_reference": "IT Security Policy §8; Incident Log",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q222",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How do the security policy and incident log together describe INC003?",
+      "ground_truth": "INC003 is an Access Violation dated 04-Mar-2026, associated with EMP013 and PRJ001; description: unauthorized access attempt detected on an internal service; severity High; detection by Security Monitoring; assigned to Cyber Security; status Investigating; no resolution date is recorded. The policy classifies unauthorized access as a reportable security incident and gives the general response process.",
+      "source_reference": "Incident Log INC003; IT Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q223",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How should the assistant reconcile a meeting decision about high-severity alerts with the incident log?",
+      "ground_truth": "Use the incident log as the incident-specific status source; present the meeting decision as meeting context, cite both records and their dates, flag any mismatch and request confirmation. Meeting notes alone do not close an incident.",
+      "source_reference": "Incident Log; Sprint Meeting Minutes; Security Policy §8",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "05_Sprint_Meeting_Minutes_Revised.md",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q224",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Which vendor contract is associated with cyber security services for Project Orion?",
+      "ground_truth": "CNT002 — SecureNet Solutions, providing cyber security services for Project Orion (PRJ002).",
+      "source_reference": "Vendor Register §§2, 4",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q225",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What services does SecureNet Solutions provide according to the vendor register?",
+      "ground_truth": "Vulnerability assessment, penetration testing, security reviews, consulting, incident-response assistance and assessment reporting; deliverables include assessment reports, vulnerability findings, risk observations, recommended remediation actions and review documentation.",
+      "source_reference": "Vendor Register §4",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q226",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Does the vendor register authorize SecureNet to replace the organization's security team?",
+      "ground_truth": "No. The register explicitly says SecureNet does not independently approve internal risk acceptance or replace the organization's security team.",
+      "source_reference": "Vendor Register §4",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q227",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Which vendor supports cloud infrastructure for Alpha and Orion?",
+      "ground_truth": "CNT001 — Vertex Cloud Services supports Project Alpha (PRJ001) and Project Orion (PRJ002).",
+      "source_reference": "Vendor Register §§2–3, 10",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q228",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What security obligations apply to vendor personnel?",
+      "ground_truth": "Vendor personnel must protect confidential information, restrict access to authorized personnel, use individually assigned accounts, follow security requirements, avoid credential sharing and report incidents through the approved process.",
+      "source_reference": "Vendor Register §§3, 6; IT Security Policy §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q229",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What should be reviewed before a vendor's access is removed?",
+      "ground_truth": "Confirm the executed agreement and amendments, actual vendor accounts/API credentials/repositories/infrastructure consoles/support portals/data stores, service owners, outstanding incidents, equipment, data return/deletion requirements and evidence of access removal.",
+      "source_reference": "Vendor Register §§9, 11, 14; IT Security Policy §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q230",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How do vendor termination and security offboarding requirements relate?",
+      "ground_truth": "The vendor register lists termination activities such as revoking access, removing accounts, recovering equipment, returning company information and closing invoices. The security policy requires vendor access to be authorized, limited, reviewed and removed when no longer required. The actual account inventory and removal evidence must be verified.",
+      "source_reference": "Vendor Register §§9, 14; IT Security Policy §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q231",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Which sources should be checked when a vendor contract scope changes?",
+      "ground_truth": "Check executed agreement and amendments, vendor register, project portfolio, employee directory and allocation, IT asset register, IT security policy, incident log, SRS, infrastructure/data-pipeline records, access inventory, invoices and deliverables as relevant.",
+      "source_reference": "Vendor Register §§1, 11",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q232",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What evidence is needed to identify actual vendor accounts and credentials?",
+      "ground_truth": "An authoritative technical access inventory from system owners showing account IDs, credential/API-key ownership, systems, privileges, repositories, consoles, support portals, data stores and current status, plus access-review/audit records.",
+      "source_reference": "Vendor Register §14; IT Security Policy §§3, 9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q233",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Can the vendor register alone identify every technical account held by a supplier?",
+      "ground_truth": "No. It points to related areas but does not list every technical account or credential. Obtain the actual access inventory from system owners and Security.",
+      "source_reference": "Vendor Register §14",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q234",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "If a vendor is terminated, what candidate impacts should be investigated?",
+      "ground_truth": "Investigate linked projects, applications, infrastructure, data pipelines, assets, incident response, access accounts, support contacts, invoices, deliverables, continuity, migration, data return/deletion and contract obligations. Label direct links confirmed and inferred effects as hypotheses.",
+      "source_reference": "Vendor Register §§10–14",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q235",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How should an unresolved security incident affect a vendor transition plan?",
+      "ground_truth": "Keep the incident open in the transition plan, preserve investigation ownership/evidence, coordinate with Security and the vendor as authorized, ensure continuity of response and do not describe the incident as resolved without incident-specific evidence.",
+      "source_reference": "Incident Log INC003; IT Security Policy §8; Vendor Register §§11–14",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx",
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q236",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What must be confirmed before relying on a replacement vendor for continuity?",
+      "ground_truth": "Confirm a replacement provider or internal capability exists, approved scope/contract, service coverage, transition plan, data portability, security/access controls, support continuity, testing, rollback and accountable owner. Do not assume backup capability.",
+      "source_reference": "Vendor Register §§12–13",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q237",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "How should confidential incident details be handled in a vendor impact report?",
+      "ground_truth": "Apply classification and role-based access; minimize details, redact credentials, personal data, sensitive indicators and restricted incident content, and provide only what the report recipient is authorized to view.",
+      "source_reference": "IT Security Policy §4; SRS §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q238",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "What evidence is needed before stating that vendor access has been revoked?",
+      "ground_truth": "An approved access inventory plus system/audit logs or owner-confirmed records showing each vendor account, credential and permission was disabled/revoked, with timestamp, responsible approver and completion evidence.",
+      "source_reference": "Vendor Register §14; IT Security Policy §§3, 9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q239",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Which teams may need to review a vendor change affecting security services?",
+      "ground_truth": "Procurement & Finance, the affected project owners/managers, system owners, IT Operations and Information Security; involve incident response or data/platform owners where evidence shows relevance.",
+      "source_reference": "Vendor Register §§1, 11–14; IT Security Policy §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q240",
+      "category": "Cross-Document Security, Incident and Vendor",
+      "question": "Distinguish documented vendor obligations from inferred operational consequences in a scenario.",
+      "ground_truth": "Documented obligations/links are those explicitly stated in the register or executed agreement (subject to executed agreement authority). Operational effects such as outages, migration or downstream pipeline disruption are inferred until architecture/access/continuity records confirm them. Unverified dependencies remain open questions.",
+      "source_reference": "Vendor Register §§1, 10–13",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q241",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How does the HR handbook direct employees to the dedicated leave policy?",
+      "ground_truth": "The handbook states that detailed leave entitlements, categories, carry-forward and approval rules are governed by the dedicated Global Leave & Time-Off Policy; the handbook does not duplicate entitlement numbers.",
+      "source_reference": "HR Employee Handbook §6",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q242",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Which source contains the detailed annual leave entitlement?",
+      "ground_truth": "Global Leave & Time-Off Policy, specifically its Querya source baseline in §§2–3, subject to HR confirmation because it is a working revision with a conflicting appended Enterprise Corp section.",
+      "source_reference": "Leave Policy §§2–3, 12–17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q243",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Which records connect an employee's identity to project assignments?",
+      "ground_truth": "Employee_Directory.xlsx provides the employee identity key; Employee_Project_Allocation.xlsx provides project assignment, role, allocation, manager and dates. Join by exact Employee ID.",
+      "source_reference": "HR Handbook §2; Leave Policy §§1, 10",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q244",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How should leave approval account for project-critical activities?",
+      "ground_truth": "The employee submits the request; the manager reviews/approves or rejects it. For project-assigned employees, coordinate coverage for critical activities with the manager and project team before planned leave.",
+      "source_reference": "Leave Policy §§9–10",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q245",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Which project activities are explicitly identified as critical for coverage planning?",
+      "ground_truth": "Production releases, security incidents, major client deliverables, scheduled deployments and milestones.",
+      "source_reference": "Leave Policy §10",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q246",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "If an employee assigned to Project Orion requests annual leave, what evidence should be checked?",
+      "ground_truth": "Check the employee's directory identity, active Project Orion allocation/role/manager/dates, leave category and requested dates, policy version/eligibility, relevant milestones and documented coverage/backup authorization. Do not infer a backup approver.",
+      "source_reference": "Employee Directory; Project Allocation; Leave Policy §§7, 9–10",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "Employee_Directory.xlsx",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q247",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "If an employee assigned to Project Alpha requests leave during a release, what should be coordinated?",
+      "ground_truth": "Coordinate with the reporting manager and Project Alpha team on release responsibilities, timing, coverage and any authorized backup; confirm the release procedure/approval authority rather than assuming it from allocation.",
+      "source_reference": "Leave Policy §10; HR Handbook §7",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q248",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How should a leave request be handled when the employee's project backup is undocumented?",
+      "ground_truth": "Record the coverage gap and request confirmation from the project owner/manager. Do not invent or assume a backup or approval authority; apply the documented leave approval workflow.",
+      "source_reference": "Leave Policy §§9–10",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q249",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Does the leave policy establish a universal approval turnaround time?",
+      "ground_truth": "No. A universal approval turnaround time is not specified.",
+      "source_reference": "Leave Policy §9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q250",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Does the policy specify a universal probation leave rule?",
+      "ground_truth": "No. Probation eligibility may depend on employment terms and company policy; HR must confirm the applicable rule.",
+      "source_reference": "Leave Policy §7",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q251",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "What is the distinction between emergency absence notification and formal HR-system recording?",
+      "ground_truth": "Emergency/unplanned absence: notify the reporting manager as soon as reasonably possible. Formal recordkeeping: preserve request/category/dates/approval state/balance adjustment and policy version in the designated HR system. One does not replace the other.",
+      "source_reference": "Leave Policy §§4, 8–9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q252",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Which fields should a complete leave request record preserve?",
+      "ground_truth": "Request date, leave category, requested dates, approval state, balance adjustment and applicable policy version; the approval workflow also calls for approver and decision time.",
+      "source_reference": "Leave Policy §§4, 9",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q253",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How might a proposed annual leave increase affect HR systems and project staffing?",
+      "ground_truth": "A proposed increase may affect HR-system configuration, balance calculations, manager approvals/guidance, staffing plans, project coverage, handbook references and employee communications. These are impacts to assess, not automatically confirmed changes.",
+      "source_reference": "Leave Policy §§5, 11–14",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q254",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "What should HR update if the annual leave carry-forward limit changes?",
+      "ground_truth": "Update the authoritative policy table, carry-forward calculations and exception/transition rules; review HR-system configuration, existing balances, handbook/process references and tests. Obtain owner approval before publication.",
+      "source_reference": "Leave Policy §§11–14",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q255",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Which employee communications may need revision after a leave-policy change?",
+      "ground_truth": "Employee and manager guidance, handbook references, leave request instructions, FAQs/examples, HR system messages/forms/notifications and related process guides, as applicable.",
+      "source_reference": "Leave Policy §13",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q256",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How should already-approved future leave be considered during a policy revision?",
+      "ground_truth": "HR must define and document transition treatment for already-approved future leave, pending requests and existing/carried balances. The supplied source does not specify a universal transition rule.",
+      "source_reference": "Leave Policy §§16–17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q257",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How should an assistant respond when asked for an individual leave balance but no authorized balance record is available?",
+      "ground_truth": "State that no authorized balance record is available and do not guess. Direct the user to the authorized HR leave system or HR team; individual balances require authorized employee records.",
+      "source_reference": "Leave Policy §§4, 11, 17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q258",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "Can a project allocation record prove an employee's remaining leave balance?",
+      "ground_truth": "No. Project allocation records show project role, allocation and dates, not accrued/remaining leave balances.",
+      "source_reference": "Leave Policy §§4, 10; Project Allocation",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "project_allocation.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q259",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "How should a leave-related conflict between two documents be reported?",
+      "ground_truth": "Show both source names, versions, sections and conflicting values; explain that a definitive answer is blocked and route to HR/document owner. Do not silently combine or select rules.",
+      "source_reference": "Leave Policy §§2, 12, 17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q260",
+      "category": "Cross-Document Leave, Staffing and Project Delivery",
+      "question": "What must be approved before a revised leave policy is implemented?",
+      "ground_truth": "HR approval of final policy wording and effective date, confirmation of authoritative Querya entitlements, resolution/removal of conflicting Enterprise Corp text, transition rules, system/document updates, communications, testing and recorded owner sign-off.",
+      "source_reference": "Leave Policy §§13–17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q261",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Which departments are located on Floor 1 according to the office floor map?",
+      "ground_truth": "Floor 1 is designated HR & Finance. The map shows Human Resources and Finance rooms/functions on this floor.",
+      "source_reference": "Office Floor Map, Floor 1",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q262",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Which departments or functions are located on Floor 2?",
+      "ground_truth": "Floor 2 is designated Engineering & Product. The map labels AI Engineering, Software Engineering and Product Management. The Employee Directory also records Cloud Engineering employees on Floor 2.",
+      "source_reference": "Office Floor Map, Floor 2; Employee Directory Office Floor",
+      "expected_sources": [
+        "Employee_Directory.xlsx",
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q263",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Which departments or functions are located on Floor 3?",
+      "ground_truth": "Floor 3 is designated Security & IT Operations. The map labels Cyber Security functions and IT Support/IT Operations areas.",
+      "source_reference": "Office Floor Map, Floor 3",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q264",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is the HR Department located?",
+      "ground_truth": "Floor 1, HR Department, Room 101.",
+      "source_reference": "Office Floor Map, Room 101",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q265",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "What is the room number for the HR Director?",
+      "ground_truth": "HR Director, Room 102, Floor 1.",
+      "source_reference": "Office Floor Map, Room 102",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q266",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is the HR Meeting Room located?",
+      "ground_truth": "HR Meeting Room, Room 103, Floor 1.",
+      "source_reference": "Office Floor Map, Room 103",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q267",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Talent Acquisition located?",
+      "ground_truth": "Talent Acquisition, Room 104, Floor 1.",
+      "source_reference": "Office Floor Map, Room 104",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q268",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Learning & Development located?",
+      "ground_truth": "Learning & Development, Room 105, Floor 1.",
+      "source_reference": "Office Floor Map, Room 105",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q269",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is the Finance Director located?",
+      "ground_truth": "Finance Director, Room 106, Floor 1.",
+      "source_reference": "Office Floor Map, Room 106",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q270",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Financial Analysis located?",
+      "ground_truth": "Financial Analysis, Room 107, Floor 1.",
+      "source_reference": "Office Floor Map, Room 107",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q271",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Budget Analysis located?",
+      "ground_truth": "Budget Analysis, Room 108, Floor 1.",
+      "source_reference": "Office Floor Map, Room 108",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q272",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Accounts Management located?",
+      "ground_truth": "Accounts Management, Room 109, Floor 1.",
+      "source_reference": "Office Floor Map, Room 109",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q273",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is the Finance Meeting Room located?",
+      "ground_truth": "Finance Meeting Room, Room 110, Floor 1.",
+      "source_reference": "Office Floor Map, Room 110",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q274",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is AI Engineering located?",
+      "ground_truth": "AI Engineering, Room 201, Floor 2.",
+      "source_reference": "Office Floor Map, Room 201",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q275",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Software Engineering located?",
+      "ground_truth": "Software Engineering, Room 207, Floor 2, as labelled on the map. Note: the same map also labels Meeting Room 2 as Room 207; this is a source inconsistency requiring facilities confirmation.",
+      "source_reference": "Office Floor Map, Floor 2 labels",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q276",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where is Product Management located?",
+      "ground_truth": "Product Management, Room 203, Floor 2.",
+      "source_reference": "Office Floor Map, Room 203",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q277",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where are Project Room 1 (Alpha) and Project Room 2 (Orion)?",
+      "ground_truth": "Project Room 1 (Alpha), Room 204; Project Room 2 (Orion), Room 205; both on Floor 2.",
+      "source_reference": "Office Floor Map, Rooms 204–205",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q278",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where are the Cyber Security Operations Center and Security Engineering located?",
+      "ground_truth": "Cyber Security Operations Center (SOC), Room 301; Security Engineering, Room 302; both on Floor 3.",
+      "source_reference": "Office Floor Map, Rooms 301–302",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q279",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Where are the Server Room, Backup & Storage and IT Help Desk located?",
+      "ground_truth": "Server Room, Room 308; Backup & Storage, Room 309; IT Help Desk, Room 310; all on Floor 3.",
+      "source_reference": "Office Floor Map, Rooms 308–310",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q280",
+      "category": "Floor Map, Rooms and Facilities",
+      "question": "Which common facilities are shown on each floor and where is the main entrance?",
+      "ground_truth": "Pantry on each floor; male/female restrooms on each floor; lift and staircase access on all floors. Floor 1 also has Reception & Waiting Area; Floor 2 has collaboration areas; Floor 3 has the IT Help Desk. Main entrance is shown on the right side of the Floor 1 plan.",
+      "source_reference": "Office Floor Map, Common Areas legend",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q281",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What metadata should a change-impact record capture for a proposed document change?",
+      "ground_truth": "Capture a unique change ID; current and proposed wording/value; reason; effective date; owner; approval state; affected sources/components; evidence; risks; reviewer/approver; implementation outcome and version history.",
+      "source_reference": "HR Handbook §4; Leave Policy §§11, 14; SRS §§10, 13",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf",
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q282",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "How should confirmed, inferred and unresolved impacts be distinguished?",
+      "ground_truth": "Confirmed = explicitly supported by a source or dependency record. Inferred = plausible consequence derived from known relationships, labelled with evidence/confidence and requiring validation. Unresolved = the sources do not establish the relationship or answer.",
+      "source_reference": "HR Handbook §4; SRS §§4, 13",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q283",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What evidence should accompany each item in an impact table?",
+      "ground_truth": "For each impact: source/document and version, exact excerpt/section or record ID, relationship type, reason, impact type, confidence, owner and validation needed.",
+      "source_reference": "SRS §§4, 13–14; Vendor Register §11",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q284",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should the system do when two sources contain conflicting employee or project information?",
+      "ground_truth": "Preserve both values and citations, identify source authority and versions, flag the conflict, do not silently choose or merge, and request confirmation from the responsible owner.",
+      "source_reference": "HR Handbook §3; SRS §12",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q285",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What is the documented conflict inside the revised leave policy?",
+      "ground_truth": "The working leave source contains a Querya-specific baseline (24 annual/earned days, 12 sick days, 8 casual days, 5 personal days, 5 bereavement days; annual carry-forward up to 12) and a later appended Enterprise Corp policy with different rules, including tenure-based PTO, a five-day rollover cap and 10 sick days. The latter names a different organization.",
+      "source_reference": "Leave Policy §§2–3, 12",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q286",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "Why must the Enterprise Corp leave provisions not be silently combined with Querya's baseline?",
+      "ground_truth": "The appended section names a different organization and conflicts with the Querya-specific baseline. Combining them would create unsupported entitlement rules and misstate which policy applies.",
+      "source_reference": "Leave Policy §§2, 12",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q287",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should HR confirm before the revised leave policy is treated as approved?",
+      "ground_truth": "HR must confirm the authoritative Querya policy text, entitlement values, eligible employee groups, approved version and effective date; resolve/remove the unrelated Enterprise Corp text and document approval.",
+      "source_reference": "Leave Policy §§13, 17",
+      "expected_sources": [
+        "02_Global_Leave_Time_Off_Policy_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q288",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What is the difference between a target performance metric and a verified achieved result in the SRS?",
+      "ground_truth": "A target is a requirement/desired threshold in the SRS. A verified achieved result requires actual measurement with defined environment, dataset, sample size, method and monitoring evidence. The listed SRS numbers are targets, not proof of performance.",
+      "source_reference": "SRS §8",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q289",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should the assistant do when an SRS numeric bound is missing or malformed?",
+      "ground_truth": "Do not guess or fill in malformed/missing numeric bounds. Mark them unresolved and obtain the approved ranges from the product owner before implementation or evaluation.",
+      "source_reference": "SRS §7, §15",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q290",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "How should a proposed change to the SRS budget-alert threshold be assessed?",
+      "ground_truth": "Compare old and proposed threshold; identify alert logic, dashboards, notifications, tests, user guidance and reports; obtain owner approval; record an auditable change. A simulation must not silently alter production configuration.",
+      "source_reference": "SRS FR-01, §16",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q291",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What components may be affected by changing an invoice OCR requirement?",
+      "ground_truth": "Extraction schema/OCR configuration, field validation, invoice audit interface, reconciliation rules, downstream reports, provenance handling and regression tests. Verify each downstream consumer; unlisted consumers remain open questions.",
+      "source_reference": "SRS FR-02, §§13, 16",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q292",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What must be checked before changing a data integration or pipeline?",
+      "ground_truth": "Check input/output schema, identity keys, error behavior, refresh frequency, provenance, retries, owner, data quality, downstream dashboards/compliance checks/tests, security permissions, rollback and backup.",
+      "source_reference": "SRS §§11–12, 17",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q293",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What does the vendor register say is not established by its summary regarding termination rights?",
+      "ground_truth": "The vendor register is an internal summary; it does not establish exact termination rights or notice periods. Executed agreements and approved amendments are authoritative.",
+      "source_reference": "Vendor Register §§1, 9",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q294",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "Which contract details must be obtained from the executed agreement rather than inferred?",
+      "ground_truth": "Obtain executed contract and amendments for notice periods, termination rights, detailed service levels, obligations, remedies, fees, liability and other legal terms; do not infer them from the summary register.",
+      "source_reference": "Vendor Register §§1, 9",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q295",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should the system do if asked for a contract notice period that is absent from the register?",
+      "ground_truth": "State that the notice period is not available in the register; do not invent a number. Request the executed agreement and amendments from Procurement/Legal or the contract owner.",
+      "source_reference": "Vendor Register §§1, 9",
+      "expected_sources": [
+        "06_Vendor_Contract_Service_Register_Revised.docx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q296",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should happen if a user asks about a project called Apollo that is not in the supplied portfolio?",
+      "ground_truth": "State that Project Apollo is not listed in the supplied portfolio. Do not invent project details; ask the user to verify the project name or provide an authoritative source.",
+      "source_reference": "Portfolio slides 3–4; SRS §3",
+      "expected_sources": [
+        "04_Software_Requirements_Specification_Revised.pdf",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q297",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should happen if a requested employee ID is not present in the directory?",
+      "ground_truth": "State that the requested Employee ID is not found in the supplied directory. Ask for the correct ID or an authoritative updated directory; do not substitute a similar name/ID.",
+      "source_reference": "Employee_Directory.xlsx; HR Handbook §2",
+      "expected_sources": [
+        "01_HR_Employee_Handbook_Revised.pdf",
+        "Employee_Directory.xlsx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q298",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "What should happen if a user asks for an incident resolution date when the log has no date?",
+      "ground_truth": "Report that no resolution date is recorded. For INC003 specifically, the Resolution Date field is '—' and status is Investigating; do not infer a date or claim closure.",
+      "source_reference": "Incident_Report_Log.csv, INC003",
+      "expected_sources": [
+        "incident_log.csv"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q299",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "How should the assistant respond when a requested room or department cannot be located on the floor map?",
+      "ground_truth": "State that the requested room/department cannot be located in the supplied floor map. Do not guess a room number; ask Facilities or the document owner to confirm or provide an updated map.",
+      "source_reference": "Office Floor Map; source not located",
+      "expected_sources": [
+        "floor_plan.png"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    },
+    {
+      "id": "Q300",
+      "category": "Change Impact, Contradictions, Missing Evidence and Reasoning",
+      "question": "Give an evidence-based impact analysis for a hypothetical vendor, staffing, policy or system change, clearly separating facts, inference and open questions.",
+      "ground_truth": "Scenario — proposed termination of CNT001 (Vertex Cloud Services). FACTS: the vendor register lists CNT001 as cloud infrastructure service, active for 01-Jan-2025 to 31-Dec-2026, value ₹2.40M, linked to PRJ001 Project Alpha and PRJ002 Project Orion. Service coverage includes compute, cloud storage, network services, backup services, infrastructure support, resource management and technical support. The register says termination may include revoking vendor access, recovering equipment, returning company information, closing outstanding invoices, removing accounts and completing contract documentation. INFERRED/POTENTIAL IMPACTS TO INVESTIGATE: workload/service continuity for Alpha and Orion; cloud storage/data export; network and backup continuity; support handover; technical account/API credential revocation; project schedules; unresolved invoices and data-return obligations. These are not proven operational dependencies merely because the projects are linked. OPEN QUESTIONS: obtain the executed agreement/amendments to confirm notice and termination rights; obtain current architecture and access inventories; identify workloads, data stores and accounts actually dependent on CNT001; confirm backup provider/internal capacity; identify service owners and transition dates; validate data export, testing, rollback, support and final acceptance. Do not send a termination notice or revoke access based only on this analysis; require Procurement, project owners, system owners and Security review and human approval.",
+      "source_reference": "Vendor Register §§2–3, 9–14; Portfolio; IT Security Policy §9",
+      "expected_sources": [
+        "03_IT_Information_Security_Policy_Revised.pdf",
+        "06_Vendor_Contract_Service_Register_Revised.docx",
+        "Project Portfolio.pptx"
+      ],
+      "ground_truth_status": "machine_generated_unreviewed"
+    }
+  ]
+}
