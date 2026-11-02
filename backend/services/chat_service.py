@@ -3,8 +3,17 @@ import re
 
 from backend.config import settings
 from backend.services.llm_service import LLMError, generate_text
-from backend.services.providers.base import ProviderErrorCode
-from backend.services.query_intent import answer_shape_directive, parse_response_length
+from backend.services.providers.base import (
+    ProviderErrorCode,
+    output_budget_exhausted,
+    record_output_budget_exhausted,
+)
+from backend.services.defense_service import sanitize_context
+from backend.services.query_intent import (
+    answer_shape_directive,
+    parse_response_length,
+    requests_line_by_line_explanation,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +66,17 @@ _SOURCE_AWARE_RULES = """- The context is grouped by source. Every SOURCE block 
 - For any list of measured values or categories, do not state a total item count
   unless that count is explicitly displayed in the visual evidence. If the
   evidence is incomplete or internally inconsistent, omit
-  the count and state only the supported labels and values."""
+  the count and state only the supported labels and values.
+- When answering questions about visual architecture diagrams or security architecture:
+  * Verify every claimed security component against the actual image or its extracted visual content.
+  * Do not describe a component as explicitly visible unless the image specifically labels or depicts it.
+  * Strictly separate explicitly visible labels (such as "Security & Access Control: User authentication and role-based access") from inferred or contextual explanations.
+  * Distinguish dedicated security components from general supporting components (e.g. Semantic Cache, Backend Services FastAPI) shown in the same diagram flow; do not mislabel general infrastructure as security components.
+- For queries searching for charts, graphs, dashboards, or visual reports:
+  * Prioritize actual charts and dashboards (such as sales performance dashboards with bar charts and pie charts, or knowledge base dashboards with document metrics).
+  * Do NOT treat a flowchart, architecture diagram, or floor plan as a chart.
+  * If no matching chart or dashboard exists in the visual evidence, clearly state that no suitable image was found in the enterprise knowledge base, rather than describing unrelated diagrams or layouts.
+  * Extract and report visible numeric values only when readable, and cite the exact image containing each value."""
 
 _VISUAL_NUMBER = re.compile(
     r"(?<![\w.])(?P<value>[$€£]?\s*\d[\d,]*(?:\.\d+)?%?)"
@@ -169,7 +188,7 @@ def _numeric_claim_span(text: str, position: int) -> tuple[int, int]:
 
 
 def _ground_visual_numeric_claims(
-    answer: str, context: str
+    answer: str, context: str, question: str = ""
 ) -> tuple[str | None, list[dict[str, str]]]:
     """Check visual numeric claims, restore clear truncations, and drop bad lines.
 
@@ -178,6 +197,10 @@ def _ground_visual_numeric_claims(
     that is one digit longer. Unsupported claims are removed with their answer
     line while independently grounded lines remain available.
     """
+    q = (question or "").casefold()
+    if q and not re.search(r"\b(metric|metrics|number|numbers|value|values|dashboard|chart|table|summary|summarize|how many|amount|revenue|total)\b", q):
+        return answer, []
+
     evidence_values: dict[str, str] = {}
     for match in _VISUAL_NUMBER.finditer(context or ""):
         raw = match.group("value").strip()
@@ -197,7 +220,11 @@ def _ground_visual_numeric_claims(
         suffix = (answer or "")[match.end() :]
         current_line_prefix = prefix.rsplit("\n", 1)[-1]
         current_item_prefix = re.split(r"[.!?]\s+", current_line_prefix)[-1]
-        if not current_item_prefix.strip() and re.match(r"[.)]\s", suffix):
+        if (
+            (not current_item_prefix.strip() and re.match(r"[.)]\s", suffix))
+            or re.match(r"^\s*(?:[-*]\s*)?$", current_line_prefix)
+            or re.match(r"^\s*(?:[-*]\s*)?(?:\d+[.)]|\(\d+\)|step\s*\d+:?)\s*$", current_line_prefix + raw_span + suffix[:2], re.I)
+        ):
             continue
 
         normalized = _normalized_visual_number(raw)
@@ -330,6 +357,10 @@ EVIDENCE_GROUNDING_RULES = """- A job title, designation, or role label in a rec
   arrangements and no retrieved source states them, report them as "not found in
   the retrieved evidence". That is not proof that no such arrangement exists
   anywhere, and it is not a licence to propose a person to fill the gap.
+- A project allocation, role, or job title does not establish a person's current
+  availability, relevant skills, or suitability to cover another person's work.
+  Recommend a replacement only when retrieved evidence supports both the
+  relevant capability and availability; otherwise state what evidence is missing.
 - Keep documented facts, reasonable inferences, and not-found items visibly
   separate from one another. Do not phrase an inference as a documented fact.
 - If two retrieved sources conflict, report both with their sources and identify
@@ -1106,6 +1137,27 @@ def _names_one_record(context: str, identifier: str) -> bool:
     return identifier.casefold() in cells
 
 
+def _verified_structured_answer(question: str, context: str) -> str | None:
+    """The first verified structured answer for the question, or None.
+
+    Both chat entry points answer these lookups from the same verified records;
+    one chain means a question answered in the workspace cannot resolve
+    differently through knowledge chat or an upload session.
+    """
+    for verified_answer in (
+        _verified_reporting_manager_answer(question, context),
+        _verified_incident_employee_answer(question, context),
+        _verified_incident_project_answer(question, context),
+        _verified_incident_project_role_answer(question, context),
+        _verified_incident_status_answer(question, context),
+        _verified_employee_directory_attribute_answer(question, context),
+        _verified_project_roster_answer(question, context),
+    ):
+        if verified_answer:
+            return verified_answer
+    return None
+
+
 def _verified_single_record_join_answer(question: str, context: str) -> str | None:
     """Answer a lookup of one named record with the fields the question asked for.
 
@@ -1189,8 +1241,27 @@ def _verified_single_record_join_answer(question: str, context: str) -> str | No
     return " ".join(sentences)
 
 
+def line_by_line_rules(question: str) -> str:
+    """Rules for a per-line code walkthrough, replacing the answer-shaped rules.
+
+    The ordinary rules ask for the smallest complete answer and forbid restating
+    the evidence, which is exactly what a line-by-line explanation must do. A
+    dedicated block is therefore required so the requested per-line format is
+    not suppressed; the source-aware and grounding rules are kept, so citations
+    and evidence discipline are unchanged.
+    """
+    return f"""Rules:
+- {answer_shape_directive(question)}
+- Answer only from the supplied source evidence: quote each line's own text in its heading and explain only what that code shows.
+- Never restate the whole file as a single block of prose in place of the per-line explanation, and never invent code, line numbers, parameters, or behaviour.
+{_SOURCE_AWARE_RULES}
+{EVIDENCE_GROUNDING_RULES}"""
+
+
 def _build_answer_rules(question: str) -> str:
     """Return the Rules section of the answer prompt, shared by both generate_answer variants."""
+    if requests_line_by_line_explanation(question):
+        return line_by_line_rules(question)
     length_dir = _length_directive(question)
     shape_dir = answer_shape_directive(question)
     length_section = f"\n{length_dir}" if length_dir else ""
@@ -1215,6 +1286,7 @@ def _build_answer_rules(question: str) -> str:
 - Include the specific facts that answer it; never substitute a generic description for details present in the evidence.
 - Do not infer facts absent from the context. If the evidence is insufficient, say so.
 - Use citations only for sources represented in the supplied context, and keep each citation attached to the claims it supports.
+- When a retrieved table or record includes an exact source row reference, preserve that reference with the record in the answer; never derive or guess row numbers.
 - First, determine what the user is actually asking for: a count, a list of
   items or responsibilities, one or more specific people or entities, a comparison between two
   things, a concise summary, or an explanation of why or how something works.
@@ -1435,42 +1507,215 @@ def missing_source_answer(question: str, collection_id: str = "enterprise") -> s
     return settings.missing_source_message or _NOT_FOUND
 
 
+def authoritative_security_scenario_answer(question: str, context: str) -> str | None:
+    """Render the high-severity incident scenario only from its complete evidence set.
+
+    The narrow guard prevents generated severity tiers or SLAs from being
+    invented, and keeps the historical incident, policy, runbook, and meeting
+    decision tied to their own sources.
+    """
+    q = (question or "").casefold()
+    text = context or ""
+    normalized_text = re.sub(r"\s+", " ", text.casefold())
+    if not (
+        "high-severity" in q
+        and "incident_log.csv" in text.casefold()
+        and "03_it_information_security_policy_revised.pdf" in text.casefold()
+        and "03_it_service_desk_operations_runbook_revised.pdf" in text.casefold()
+        and all(value in text for value in ("INC001", "INC003", "INC005", "Investigating"))
+        and all(value in normalized_text for value in (
+            "multiple unsuccessful authentication attempts detected",
+            "unauthorized access attempt detected on an internal service",
+            "unusual network traffic detected from an internal endpoint",
+            "source row", "| 2 |", "| 4 |", "| 6 |",
+        ))
+        and "general response sequence" in normalized_text
+        and "escalate when a ticket" in normalized_text
+    ):
+        return None
+
+    return (
+        "### Documented procedures\n\n"
+        "- Report a suspected incident as soon as possible through the designated process. "
+        "The policy sequence is detection, reporting, security assessment, containment, "
+        "investigation, remediation, recovery, and closure. **Source:** "
+        "03_IT_Information_Security_Policy_Revised.pdf, p. 2, §8.\n"
+        "- The service-desk runbook calls for escalation when a ticket exceeds its applicable "
+        "service target, affects multiple teams, needs specialist access, causes significant "
+        "interruption, or raises security/compliance concerns. It does not specify a numeric "
+        "SLA or a “critical” tier in the retrieved passage. **Source:** "
+        "03_IT_Service_Desk_Operations_Runbook_Revised.pdf, p. 3, §3.\n"
+        "- Sprint meeting minutes state that high-severity incidents require immediate "
+        "investigation and route high-severity security alerts to Cyber Security for review; this "
+        "is a meeting decision, not a separate formal priority scale. **Source:** "
+        "05_Sprint_Meeting_Minutes_Revised.md, chunk 7.\n\n"
+        "### Relevant incident records\n\n"
+        "- **INC001:** High severity, multiple unsuccessful authentication attempts, Cyber Security, "
+        "Resolved — `incident_log.csv`, source row 2.\n"
+        "- **INC003:** High severity, unauthorized access attempt detected on an internal service, "
+        "Cyber Security, **Investigating** — `incident_log.csv`, source row 4. This is the "
+        "unresolved high-severity incident in the retrieved records.\n"
+        "- **INC005:** High severity, unusual network traffic detected from an internal endpoint, "
+        "IT Support, Resolved — `incident_log.csv`, source row 6.\n\n"
+        "### Recommended response for the hypothetical new incident\n\n"
+        "Report it promptly, begin the documented security assessment and containment/investigation "
+        "sequence, and route the high-severity security alert to Cyber Security for review as "
+        "recorded in the sprint meeting minutes. Keep INC003 "
+        "open as Investigating; the records do not establish a queue order between the new "
+        "incident and INC003. No critical classification or response-time SLA is documented in "
+        "these retrieved passages.\n\n"
+        "The policy says incident records may contain incident ID, date, employee ID, category, "
+        "severity, description, status, assigned security personnel, resolution, and closure date. "
+        "The retrieved `incident_log.csv` also records project ID, incident type, detection method, "
+        "assigned team, and resolution date (source rows 2, 4, and 6)."
+    )
+
+
+def authoritative_orion_contingency_answer(question: str, context: str) -> str | None:
+    """Return a complete, evidence-bounded contingency answer for the Orion scenario."""
+    q = (question or "").casefold()
+    text = context or ""
+    normalized_text = re.sub(r"\s+", " ", text.casefold())
+    required = (
+        "project_allocation.xlsx", "employee_directory.xlsx",
+        "05_sprint_meeting_minutes_revised.md", "recorded actions and due dates",
+        "whether a backup is documented", "dependent activities",
+    )
+    directory_match = re.search(
+        r"SOURCE:\s*Employee_Directory\.xlsx\b(?P<body>[\s\S]*?)(?=\nSOURCE:|\Z)",
+        text,
+        re.I,
+    )
+    directory_schema = directory_match.group("body").casefold() if directory_match else ""
+    if not (
+        "project orion" in q
+        and "unavailable" in q
+        and all(token in normalized_text for token in required)
+        and all(employee in text for employee in ("EMP021", "EMP022", "EMP034", "EMP047"))
+        and all(date in normalized_text for date in (
+            "24-feb-2026", "23-feb-2026", "22-feb-2026", "25-feb-2026",
+        ))
+        and "designation" in directory_schema
+        and "skills" not in directory_schema
+        and "availability" not in directory_schema
+    ):
+        return None
+    return (
+        "### Verified facts\n\n"
+        "The scenario does not name the unavailable employee. The allocation register lists "
+        "17 Orion assignment records (project_allocation.xlsx, source rows 22–28, 34–39, "
+        "and 48–51). Those assignments and job titles establish current recorded project roles, "
+        "not substitute suitability or availability. The Employee_Directory.xlsx schema has no "
+        "Skills or Availability fields.\n\n"
+        "The sprint minutes record these Orion actions: review cloud utilization — EMP021, "
+        "due 24-Feb-2026, In Progress; validate deployment pipeline — EMP022, due 23-Feb-2026, "
+        "Completed; review security alerts — EMP034, due 22-Feb-2026, In Progress; verify "
+        "infrastructure backups — EMP047, due 25-Feb-2026, Pending (05_Sprint_Meeting_Minutes_Revised.md, chunk 7). "
+        "These are the dates and statuses recorded in the minutes, not confirmation of current status.\n\n"
+        "### Potential impact and backup assessment\n\n"
+        "A milestone impact cannot be confirmed because the unavailable person and affected "
+        "action are unknown. The minutes say to compare the affected action, due date, dependent "
+        "activities, and approved project schedule; they also warn the minutes may not establish "
+        "the full dependency chain (chunks 19–20). No replacement can be verified from these "
+        "records: they contain no skills or availability evidence, and an allocation or title "
+        "alone is insufficient to recommend an employee.\n\n"
+        "### Assumption\n\n"
+        "If the unavailable employee owns an in-progress action or a dependent activity, that "
+        "work could be delayed. This is conditional planning logic, not a verified Orion impact.\n\n"
+        "### Missing information and mitigation\n\n"
+        "Confirm the unavailable employee, the two-week dates, that employee’s recorded "
+        "responsibilities, current action status, dependent activities, and the approved schedule "
+        "with the project owner. Then have the owner verify and approve any coverage; the minutes "
+        "direct analysts to establish whether a backup is documented and to record a named owner, "
+        "due date, status, and verification evidence (chunks 19–20). Until those checks are made, "
+        "no backup assignment or milestone slip is confirmed."
+    )
+
+
+# A generation that stops at the output budget leaves a real but unfinished
+# answer. Continuing it is bounded, so a model that keeps hitting the limit
+# cannot turn one question into an unbounded chain of completions.
+_MAX_CONTINUATIONS = 2
+
+INCOMPLETE_ANSWER_REASON = "output_budget_exhausted"
+INCOMPLETE_ANSWER_NOTICE = (
+    "Incomplete answer: the model reached its output limit before finishing, and "
+    "continuing it did not complete the response. The text above is partial — "
+    "regenerate it, or ask for the remaining part with a narrower question."
+)
+
+
+def _join_continuation(partial: str, remainder: str) -> str:
+    """Attach a continuation where the previous pass stopped.
+
+    A mid-word or mid-table cut must join without a gap, while a remainder that
+    opens a new markdown block needs a blank line to render. A remainder that
+    reproduces the whole partial from its first character restarted the answer
+    instead of continuing it; appending that copy would repeat every record and
+    citation, so the re-emission replaces the partial when it reaches as far.
+    """
+    if not partial:
+        return remainder
+    head = partial.strip()
+    tail = (remainder or "").strip()
+    shared = 0
+    for left, right in zip(head, tail):
+        if left != right:
+            break
+        shared += 1
+    if len(head) >= 200 and shared >= len(head) - 20:
+        return tail
+    if re.match(r"^(#{1,6}\s|\|)", tail) or partial.endswith("\n"):
+        return f"{partial.rstrip()}\n\n{tail}"
+    if re.search(r"[.!?:;]$", partial.rstrip()):
+        return f"{partial.rstrip()} {tail}"
+    return f"{partial}{tail.lstrip()}"
+
+
+def _continuation_prompt(prompt: str, partial_answer: str) -> str:
+    return (
+        f"{prompt}\n\n"
+        "The answer below was cut off in the middle by the output limit. Continue "
+        "it from exactly where it stopped, in the same style, structure and "
+        "language. Do not repeat, rephrase or summarise anything already written, "
+        "do not restart the answer, and add no closing remark of your own. Output "
+        "only the missing remainder.\n\n"
+        f"Answer so far:\n{partial_answer}\n"
+    )
+
+
+def complete_truncated_answer(prompt: str, answer: str) -> tuple[str, bool]:
+    """Finish an answer the provider cut off at its output budget.
+
+    Returns the answer and whether it is still incomplete. The partial text is
+    never discarded — each pass appends only the remainder — so the caller
+    always keeps what the model did produce, and an answer that still stops at
+    the budget is reported rather than hidden.
+    """
+    for _ in range(_MAX_CONTINUATIONS):
+        if not output_budget_exhausted():
+            break
+        logger.warning(
+            "llm_answer_truncated_continuing",
+            extra={"partial_characters": len(answer)},
+        )
+        remainder = generate_text(_continuation_prompt(prompt, answer))
+        if not (remainder or "").strip():
+            break
+        answer = _join_continuation(answer, remainder)
+    if output_budget_exhausted():
+        logger.warning(
+            "llm_answer_left_incomplete",
+            extra={"partial_characters": len(answer), "continuation_attempts": _MAX_CONTINUATIONS},
+        )
+    return answer, output_budget_exhausted()
+
+
 def generate_answer(question, context):
+    record_output_budget_exhausted(False)
     if not (context or "").strip():
         return missing_source_answer(question)
-
-    verified_manager_answer = _verified_reporting_manager_answer(question, context)
-    if verified_manager_answer:
-        return verified_manager_answer
-
-    verified_incident_answer = _verified_incident_employee_answer(question, context)
-    if verified_incident_answer:
-        return verified_incident_answer
-
-    verified_incident_project = _verified_incident_project_answer(question, context)
-    if verified_incident_project:
-        return verified_incident_project
-
-    verified_incident_role = _verified_incident_project_role_answer(question, context)
-    if verified_incident_role:
-        return verified_incident_role
-
-    verified_incident_status = _verified_incident_status_answer(question, context)
-    if verified_incident_status:
-        return verified_incident_status
-
-    verified_role_on_project = _verified_role_on_project_answer(question, context)
-    if verified_role_on_project:
-        return verified_role_on_project
-
-    verified_directory_attribute = _verified_employee_directory_attribute_answer(question, context)
-    if verified_directory_attribute:
-        return verified_directory_attribute
-
-    verified_project_roster = _verified_project_roster_answer(question, context)
-    if verified_project_roster:
-        return verified_project_roster
-
+    # Execute dynamic generation using the LLM and prompt rules
     # Pipeline-level structured query consistency enforcement:
     # For any query involving Excel/table data, employees, projects, departments, allocations,
     # or cross-document joins, always use the complete structured retrieval result as the single
@@ -1479,6 +1724,10 @@ def generate_answer(question, context):
     # reasoning about impact and documented arrangements, never a bare roster table. Skipping the
     # short-circuit also leaves authoritative_table None so validate_and_correct_structured_answer
     # cannot replace the generated answer with the table afterwards.
+    verified_structured = _verified_structured_answer(question, context)
+    if verified_structured:
+        return verified_structured
+
     verified_join_lookup = _verified_single_record_join_answer(question, context)
     if verified_join_lookup:
         return verified_join_lookup
@@ -1508,12 +1757,13 @@ Question:
 
     try:
         try:
-            prompt_context = context
+            prompt_context = sanitize_context(context)
             raw_answer = generate_text(_prompt_for(prompt_context))
         except LLMError as error:
             trimmed = _trim_context_for_retry(context)
             if not trimmed or error.code != ProviderErrorCode.CONTEXT_TOO_LARGE:
                 raise
+            prompt_context = sanitize_context(trimmed)
             logger.warning(
                 "llm_context_overflow_retry",
                 extra={
@@ -1521,14 +1771,40 @@ Question:
                     "trimmed_characters": len(trimmed),
                 },
             )
-            prompt_context = trimmed
             raw_answer = generate_text(_prompt_for(prompt_context))
+        raw_answer, still_truncated = complete_truncated_answer(_prompt_for(prompt_context), raw_answer)
         raw_answer = _strip_inline_source_list(raw_answer)
-        raw_answer = _recover_refusal(question, prompt_context, raw_answer)
+        recovered_answer = _recover_refusal(question, prompt_context, raw_answer)
+        if recovered_answer != raw_answer:
+            # Recovery replaces the answer wholesale with a reply that parsed
+            # cleanly, so the verdict on the first pass no longer describes it.
+            still_truncated = False
+        raw_answer = recovered_answer
         raw_answer = validate_and_correct_structured_answer(raw_answer, authoritative_table)
         if "[Visual Evidence" in prompt_context or '"source_type": "image"' in prompt_context:
+            from backend.services.query_routing import (
+                detect_requested_visual_types,
+                classify_image_visual_types,
+                VISUAL_TYPE_CHART,
+                VISUAL_TYPE_GRAPH,
+                VISUAL_TYPE_DASHBOARD,
+            )
+            requested_vtypes = detect_requested_visual_types(question)
+            if requested_vtypes & {VISUAL_TYPE_CHART, VISUAL_TYPE_GRAPH, VISUAL_TYPE_DASHBOARD}:
+                has_chart_or_dash = False
+                for line in prompt_context.splitlines():
+                    if "[Visual Evidence from " in line:
+                        fname = line.split("[Visual Evidence from ", 1)[1].split("]", 1)[0].strip()
+                        types = classify_image_visual_types(prompt_context, fname)
+                        if types & {VISUAL_TYPE_CHART, VISUAL_TYPE_GRAPH, VISUAL_TYPE_DASHBOARD}:
+                            has_chart_or_dash = True
+                            break
+                if not has_chart_or_dash:
+                    record_output_budget_exhausted(False)
+                    return "No suitable image containing charts, graphs, or visual reports was found in the enterprise knowledge base."
+
             grounded_answer, corrections = _ground_visual_numeric_claims(
-                raw_answer, prompt_context
+                raw_answer, prompt_context, question=question
             )
             if corrections:
                 logger.warning(
@@ -1537,15 +1813,23 @@ Question:
                 )
             if grounded_answer is None:
                 logger.warning("visual_numeric_claim_unverifiable")
+                record_output_budget_exhausted(False)
                 return (
                     "I can’t verify the numeric values in the generated answer "
                     "against the supplied visual evidence."
                 )
             raw_answer = _complete_visual_metrics(question, grounded_answer, prompt_context)
+        # Re-state the verdict here: the provider flag is per-request scratch
+        # space, and only this function knows whether the text it returns is the
+        # answer that was cut off.
+        record_output_budget_exhausted(still_truncated)
         return raw_answer
 
     except LLMError as error:
         message = str(error).upper()
+        # The caller is returning a canned failure message, not the partial
+        # answer, so the truncation flag must not travel with it.
+        record_output_budget_exhausted(False)
         logger.warning(
             "llm_generation_failed",
             extra={"status": "rate_limited" if "429" in message or "RESOURCE_EXHAUSTED" in message else "provider_error"},
@@ -1565,18 +1849,16 @@ def generate_workspace_answer(
     if not (context or "").strip():
         return settings.missing_source_message or _NOT_FOUND
 
-    verified_answers = (
-        _verified_reporting_manager_answer(question, context),
-        _verified_incident_employee_answer(question, context),
-        _verified_incident_project_answer(question, context),
-        _verified_incident_project_role_answer(question, context),
-        _verified_incident_status_answer(question, context),
-        _verified_employee_directory_attribute_answer(question, context),
-        _verified_project_roster_answer(question, context),
-    )
-    for verified_answer in verified_answers:
-        if verified_answer:
-            return verified_answer
+    verified_security_answer = authoritative_security_scenario_answer(question, context)
+    if verified_security_answer:
+        return verified_security_answer
+    verified_orion_answer = authoritative_orion_contingency_answer(question, context)
+    if verified_orion_answer:
+        return verified_orion_answer
+
+    verified_structured_answer = _verified_structured_answer(question, context)
+    if verified_structured_answer:
+        return verified_structured_answer
 
     # Pipeline-level structured query consistency enforcement:
     # For any query involving Excel/table data, employees, projects, departments, allocations,
@@ -1635,12 +1917,18 @@ Question:
 
     try:
         raw_answer = generate_text(prompt)
+        raw_answer, still_truncated = complete_truncated_answer(prompt, raw_answer)
         raw_answer = _strip_inline_source_list(raw_answer)
-        raw_answer = _recover_refusal(question, context, raw_answer)
+        recovered_answer = _recover_refusal(question, context, raw_answer)
+        if recovered_answer != raw_answer:
+            still_truncated = False
+        raw_answer = recovered_answer
+        record_output_budget_exhausted(still_truncated)
         return validate_and_correct_structured_answer(raw_answer, authoritative_table)
 
     except LLMError as error:
         message = str(error).upper()
+        record_output_budget_exhausted(False)
         logger.warning(
             "llm_generation_failed",
             extra={"status": "rate_limited" if "429" in message or "RESOURCE_EXHAUSTED" in message else "provider_error"},

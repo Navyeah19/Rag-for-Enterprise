@@ -1,6 +1,27 @@
 """Provider contracts shared by all LLM / embedding implementations."""
 
+from contextvars import ContextVar
 from typing import Protocol, runtime_checkable
+
+
+# Set by a provider on every generation so the caller can tell an answer the
+# model finished from one the output budget cut off mid-sentence. Providers
+# write it unconditionally (True or False) because a server reuses one worker
+# thread across requests, and a stale flag would brand the next answer
+# incomplete.
+_OUTPUT_BUDGET_EXHAUSTED: ContextVar[bool] = ContextVar(
+    "llm_output_budget_exhausted", default=False
+)
+
+
+def record_output_budget_exhausted(exhausted: bool) -> None:
+    """Record whether the latest generation stopped because its output budget ran out."""
+    _OUTPUT_BUDGET_EXHAUSTED.set(bool(exhausted))
+
+
+def output_budget_exhausted() -> bool:
+    """True when the most recent generation in this context hit its output limit."""
+    return _OUTPUT_BUDGET_EXHAUSTED.get()
 
 
 class ProviderErrorCode(str):
