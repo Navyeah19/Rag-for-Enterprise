@@ -181,6 +181,7 @@ class Settings:
     reranking_enabled: bool
     rerank_candidate_limit: int
     rerank_skip_confidence_threshold: float
+    rerank_score_cutoff: float
     # Semantic response cache tunables
     semantic_cache_enabled: bool
     semantic_cache_threshold: float
@@ -233,6 +234,7 @@ settings = Settings(
     reranking_enabled=os.getenv("RERANKING_ENABLED", "true").lower() == "true",
     rerank_candidate_limit=_int("RERANK_CANDIDATE_LIMIT", 10),
     rerank_skip_confidence_threshold=_float("RERANK_SKIP_CONFIDENCE_THRESHOLD", 0.85),
+    rerank_score_cutoff=_float("RERANK_SCORE_CUTOFF", -5.0),
     semantic_cache_enabled=os.getenv("SEMANTIC_CACHE_ENABLED", "true").lower() == "true",
     semantic_cache_threshold=_float("SEMANTIC_CACHE_THRESHOLD", 0.95),
     semantic_cache_ttl_seconds=_int("SEMANTIC_CACHE_TTL_SECONDS", 86400),

@@ -1774,6 +1774,7 @@ class HybridSearchService:
             for chunk in candidates_to_score:
                 idx = text_to_idx[chunk.text or ""]
                 chunk.rerank_score = float(unique_scores[idx])
+                chunk._cross_encoder_scored = True
         else:
             for chunk in candidates_to_score:
                 chunk.rerank_score = 0.0
@@ -2684,6 +2685,161 @@ class HybridSearchService:
                 return True
         return False
 
+    @staticmethod
+    def _chunk_source_path(chunk: RetrievedChunk) -> str:
+        metadata = chunk.metadata or {}
+        source = (
+            metadata.get("relative_path")
+            or metadata.get("original_path")
+            or chunk.path
+            or chunk.filename
+            or ""
+        )
+        return str(source).replace("\\", "/")
+
+    @classmethod
+    def _is_legacy_document(cls, chunk: RetrievedChunk) -> bool:
+        return bool(re.search(r"(?:^|/)old/", cls._chunk_source_path(chunk), re.I))
+
+    @classmethod
+    def _is_current_document(cls, chunk: RetrievedChunk) -> bool:
+        path = cls._chunk_source_path(chunk)
+        if re.search(r"(?:^|/)new/", path, re.I):
+            return True
+        return "revised" in re.split(r"[\\/]", path)[-1].casefold()
+
+    @staticmethod
+    def _document_identity(chunk: RetrievedChunk) -> set[str]:
+        name = re.split(r"[\\/]", chunk.filename or chunk.path or "")[-1]
+        stem = name.rsplit(".", 1)[0].casefold()
+        return {
+            token
+            for token in re.split(r"[^a-z0-9]+", stem)
+            if token and token not in {"revised", "final", "old", "new"}
+        }
+
+    @classmethod
+    def _prefer_revised_documents(cls, chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Drop a legacy copy only when its revised counterpart also retrieved.
+
+        The corpus keeps superseded files under ``knowledge_base/old``. When a
+        query retrieves both copies, the older text competes with the current
+        policy for context slots and can contradict it. A legacy chunk is
+        removed only if a current chunk shares its document identity, so a
+        legacy-only subject (no revised counterpart) is never lost.
+        """
+        current = [
+            cls._document_identity(chunk)
+            for chunk in chunks
+            if cls._is_current_document(chunk) and not cls._is_legacy_document(chunk)
+        ]
+        if not current:
+            return chunks
+        kept: list[RetrievedChunk] = []
+        for chunk in chunks:
+            if cls._is_legacy_document(chunk):
+                identity = cls._document_identity(chunk)
+                if len(identity) >= 2 and any(identity <= candidate for candidate in current):
+                    continue
+            kept.append(chunk)
+        return kept
+
+    _BOILERPLATE_PATTERNS = (
+        re.compile(
+            r"WORKING\s+REVISION\s*\u2014\s*owner\s+approval\s+required\s+before\s+official\s+use\s*Page\s*\d+\s*",
+            re.I,
+        ),
+        re.compile(r"\s*\u2014\s*continued\s+(?=(?:\d+\.\s|Document ID:|$))", re.I),
+        re.compile(r"^\s*Made with SlideMaker\.app\s*$", re.I | re.M),
+        re.compile(r"^\s*(?:\u2014\s*)?Page\s+\d+\s*$", re.I | re.M),
+    )
+    _PREVIEW_FILENAME = re.compile(
+        r"(?:^|/)[^/]*preview[^/]*\.(?:png|jpe?g|gif|webp|bmp|tiff?)$", re.I
+    )
+    _PREVIEW_TEXT = re.compile(r"\bdocument\s+preview\b", re.I)
+
+    @classmethod
+    def _strip_boilerplate(cls, text: str) -> str:
+        for pattern in cls._BOILERPLATE_PATTERNS:
+            text = pattern.sub(" ", text)
+        return re.sub(r"\s+", " ", text).strip()
+
+    @classmethod
+    def _is_preview_artifact(cls, chunk: RetrievedChunk) -> bool:
+        if cls._PREVIEW_FILENAME.search(cls._chunk_source_path(chunk)):
+            return True
+        return bool(cls._PREVIEW_TEXT.search((chunk.text or "")[:240]))
+
+    @staticmethod
+    def _is_anonymous_chunk(chunk: RetrievedChunk) -> bool:
+        name = (chunk.filename or "").strip().casefold()
+        if name and name != "unknown":
+            return False
+        if (chunk.path or "").strip() and chunk.path.strip().casefold() != "unknown":
+            return False
+        metadata = chunk.metadata or {}
+        return not any(
+            metadata.get(key)
+            for key in (
+                "source", "path", "relative_path", "page", "page_index",
+                "chunk_id", "section", "document_title",
+            )
+        )
+
+    @classmethod
+    def _drop_retrieval_noise(
+        cls, chunks: list[RetrievedChunk], query: str = ""
+    ) -> list[RetrievedChunk]:
+        """Remove chunks that carry no body content and strip running headers.
+
+        Rendered document previews duplicate a PDF's text as an image and are
+        retrieved for plain text questions; anonymous chunks have no source to
+        cite. Running headers such as "WORKING REVISION ... Page 2" repeat on
+        every page of a policy and crowd the context budget without adding
+        information, so they are stripped from text that is kept.
+        """
+        wants_preview = bool(query and re.search(r"\bpreview\b", query, re.I))
+        cleaned: list[RetrievedChunk] = []
+        for chunk in chunks:
+            if not wants_preview and cls._is_preview_artifact(chunk):
+                continue
+            if cls._is_anonymous_chunk(chunk):
+                continue
+            text = chunk.text or ""
+            stripped = cls._strip_boilerplate(text) if text else text
+            if not re.search(r"[A-Za-z0-9]", stripped or ""):
+                continue
+            if stripped != text:
+                chunk.text = stripped
+            cleaned.append(chunk)
+        return cleaned
+
+    @staticmethod
+    def _drop_below_rerank_cutoff(chunks: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Cut CrossEncoder-scored candidates that score below the cutoff.
+
+        Only chunks the CrossEncoder actually scored are eligible: semantic and
+        lexical scores live on a different scale. Images, structured records and
+        expanded table rows are exempt because their evidence is selected by
+        route or schema rather than by a text-relevance score. The best chunk is
+        always kept so a low-scoring but answerable question cannot be emptied
+        into a refusal.
+        """
+        if not chunks:
+            return chunks
+        cutoff = settings.rerank_score_cutoff
+        kept = [
+            chunk
+            for chunk in chunks
+            if not getattr(chunk, "_cross_encoder_scored", False)
+            or chunk.rerank_score is None
+            or chunk.rerank_score >= cutoff
+            or chunk.metadata.get("doc_type") in RECORD_ENGINE_DOC_TYPES
+            or getattr(chunk, "_expanded_table", None) is not None
+            or HybridSearchService._is_visual_chunk(chunk)
+        ]
+        return kept or chunks[:1]
+
     @timed_stage("context_preparation_time")
     def _build_context(
         self,
@@ -2730,6 +2886,7 @@ class HybridSearchService:
         citation_detail_keys: set[tuple[str, str | None]] = set()
         seen_ids: set[str] = set()
         seen_texts_by_file: dict[str, list[tuple[str, str | None]]] = defaultdict(list)
+        seen_normalized_texts: set[str] = set()
         total_characters = 0
         visual_admitted_sources: set[str] = set()
         for chunk in chunks:
@@ -2763,6 +2920,10 @@ class HybridSearchService:
                 and metadata.get("line_end") is not None
             )
             if not is_structured and not is_visual and not is_code_with_line_range:
+                normalized_text = re.sub(r"\s+", " ", (chunk.text or "").strip()).casefold()
+                if normalized_text and normalized_text in seen_normalized_texts:
+                    continue
+                seen_normalized_texts.add(normalized_text)
                 with timing_span("deduplication_time"):
                     comparable_texts = [
                         previous_text
@@ -2771,6 +2932,16 @@ class HybridSearchService:
                     ]
                     if self._is_near_duplicate(chunk.text, comparable_texts, settings.dedup_similarity_threshold):
                         continue
+                    if section_key:
+                        comparable_texts = [
+                            previous_text for previous_text, _ in seen_texts_by_file[doc_key]
+                        ]
+                        if self._is_near_duplicate(
+                            chunk.text,
+                            comparable_texts,
+                            max(settings.dedup_similarity_threshold, 0.85),
+                        ):
+                            continue
             visual_source = str(
                 (chunk.metadata or {}).get("relative_path") or chunk.path or chunk.filename
             ).casefold()
@@ -3145,6 +3316,8 @@ class HybridSearchService:
                                    extra={"filter": metadata_filter, "query": query})
         
         expanded = self._expand_table_candidates(fused, collection_id, metadata_filter, query=query)
+        expanded = self._prefer_revised_documents(expanded)
+        expanded = self._drop_retrieval_noise(expanded, query)
         intent = classify_query_intent(query)
         # Sprint 2 Phase 5: LIST queries need a broader candidate pool.
         # "Which employees belong to AI Engineering?" and similar list queries
@@ -3243,6 +3416,7 @@ class HybridSearchService:
             },
         )
         ranked = self._table_boost(reranked)
+        ranked = self._drop_below_rerank_cutoff(ranked)
         return self._order_table_content_first(ranked)
 
     def retrieve(
