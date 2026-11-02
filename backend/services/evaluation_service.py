@@ -47,7 +47,7 @@ PDF_DATASET_FILENAME = "Querya_New_Dataset_300_Test_Questions.pdf"
 # Kept for custom JSON fixtures and the derived audit mirror; production defaults to the PDF.
 DATASET_FILENAME = "evaluation_dataset.json"
 DEFAULT_DATASET_PATH = EVALUATION_DIR / PDF_DATASET_FILENAME
-GROUND_TRUTH_REFERENCE_FILENAME = "verified_reference_answers_300.json"
+GROUND_TRUTH_REFERENCE_FILENAME = "reference_answers_300.json"
 DEFAULT_GROUND_TRUTH_REFERENCE_PATH = EVALUATION_DIR / "ground_truth" / GROUND_TRUTH_REFERENCE_FILENAME
 DEFAULT_RESULTS_DIR = EVALUATION_DIR / "evaluation_results"
 BENCHMARK_RESULTS_SUBDIR = "benchmark"
@@ -360,7 +360,7 @@ def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[Ben
             )
         raw_questions = _extract_pdf_benchmark_questions(path)
         if path.resolve() == DEFAULT_DATASET_PATH.resolve():
-            raw_questions = _attach_verified_ground_truth(raw_questions)
+            raw_questions = _attach_reference_answers(raw_questions)
     else:
         payload = json.loads(path.read_text(encoding="utf-8"))
         raw_questions = payload if isinstance(payload, list) else payload.get("questions", [])
@@ -384,13 +384,13 @@ def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[Ben
     return questions
 
 
-def _attach_verified_ground_truth(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _attach_reference_answers(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Join the question-only PDF with its separately checksummed reference key."""
     reference_path = DEFAULT_GROUND_TRUTH_REFERENCE_PATH
     ground_truth_pdf = EVALUATION_DIR / "Querya_Ground_Truth_Answers_300.pdf"
     if not reference_path.is_file():
         raise FileNotFoundError(
-            f"Verified evaluation references were not found: {reference_path.resolve()}"
+            f"Evaluation reference answers were not found: {reference_path.resolve()}"
         )
     if not ground_truth_pdf.is_file():
         raise FileNotFoundError(
@@ -461,7 +461,7 @@ def _extract_pdf_ground_truth_references(
         if exc.name != "pypdf":
             raise
         raise RuntimeError(
-            "The backend Python environment is missing pypdf, required to load verified evaluation references."
+            "The backend Python environment is missing pypdf, required to load evaluation reference answers."
         ) from exc
 
     text = "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)

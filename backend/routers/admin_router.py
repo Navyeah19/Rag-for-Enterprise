@@ -183,8 +183,12 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
         questions = evaluation_service.load_benchmark_questions()
 
         total = len(questions)
-        verified = sum(1 for q in questions if has_usable_ground_truth(q.ground_truth))
-        not_answerable = total - verified
+        with_reference = sum(1 for q in questions if has_usable_ground_truth(q.ground_truth))
+        human_approved = sum(
+            1 for q in questions
+            if (q.ground_truth_status or "").casefold() in {"verified", "human_approved"}
+        )
+        not_answerable = total - with_reference
         latest_manifest = _latest_run_manifest(run_id=run_id, prefer_completed=True)
         selected_run_id = latest_manifest.get("run_id") if latest_manifest else None
         current_records = _latest_run_records(run_id=selected_run_id)
@@ -200,12 +204,14 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
         for q in questions:
             cat = q.category
             if cat not in categories:
-                categories[cat] = {"total": 0, "verified": 0, "not_answerable": 0, "evaluated": 0, "failed": 0}
+                categories[cat] = {"total": 0, "with_reference": 0, "human_approved": 0, "not_answerable": 0, "evaluated": 0, "failed": 0}
             categories[cat]["total"] += 1
             if has_usable_ground_truth(q.ground_truth):
-                categories[cat]["verified"] += 1
+                categories[cat]["with_reference"] += 1
             else:
                 categories[cat]["not_answerable"] += 1
+            if (q.ground_truth_status or "").casefold() in {"verified", "human_approved"}:
+                categories[cat]["human_approved"] += 1
 
         # Count evaluated per category
         for record in current_records:
@@ -236,7 +242,8 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
 
         return {
             "total_questions": total,
-            "verified": verified,
+            "with_reference": with_reference,
+            "human_approved": human_approved,
             "not_answerable": not_answerable,
             "completed": evaluated,
             "failed": failed,
@@ -246,7 +253,7 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
             "latest_run": latest_run,
         }
     except Exception as e:
-        return {"error": str(e), "total_questions": 0, "verified": 0, "not_answerable": 0, "evaluated": 0, "completed": 0, "failed": 0, "pending": 0, "categories": {}, "latest_run": None}
+        return {"error": str(e), "total_questions": 0, "with_reference": 0, "human_approved": 0, "not_answerable": 0, "evaluated": 0, "completed": 0, "failed": 0, "pending": 0, "categories": {}, "latest_run": None}
 
 
 @router.get("/evaluation/metrics")
