@@ -8,5 +8,5 @@ dist/
 *.db
 *.db-shm
 *.db-wal
-models/
+/models/
 backend/models/tmp/ 
