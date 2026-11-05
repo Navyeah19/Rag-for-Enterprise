@@ -18,13 +18,14 @@ from backend.services.chat_service import (
     EVIDENCE_GROUNDING_RULES,
     _length_directive,
     generate_answer,
+    line_by_line_rules,
     record_evidence_missing,
     record_evidence_refusal_answer,
 )
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.evidence_filter import filter_by_grounding, filter_by_relevance
 from backend.services.query_requirements import analyze_query
-from backend.services.security_service import get_current_user
+from backend.services.security_service import get_current_user, require_rank
 from backend.services.spell_correction import correct_query
 from backend.config import settings
 
@@ -57,7 +58,7 @@ def documents(user: dict = Depends(get_current_user)):
 
 
 @router.post("/index")
-def index_documents(user: dict = Depends(get_current_user)):
+def index_documents(user: dict = Depends(require_rank("admin"))):
 
     docs = load_documents()
     chunks = chunk_documents(docs)
@@ -82,7 +83,7 @@ from backend.services.agent_service import run_agentic_rag
 from backend.services.citation_service import get_document_preview_data
 from backend.services.evaluation_service import capture_live_evaluation_artifacts, schedule_live_evaluation
 from backend.services.evaluation_timing import collect_stage_timings, current_timings, timing_span
-from backend.services.query_intent import answer_shape_directive
+from backend.services.query_intent import answer_shape_directive, requests_line_by_line_explanation
 
 
 @router.post("/chat")
@@ -143,6 +144,8 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                 extract_authoritative_table,
                 generate_answer,
                 missing_source_answer,
+                authoritative_security_scenario_answer,
+                authoritative_orion_contingency_answer,
             )
             from backend.services.llm_service import generate_text_stream, get_llm_retry_count, get_llm_retry_time_ms
             from backend.config import settings
@@ -274,16 +277,14 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                 "plan": plan,
             }) + "\n"
 
-            # Build prompt for streaming generation
-            prompt = f"""
-You are an enterprise AI assistant.
-
-Answer ONLY from the provided context.
-
-If the answer is not present, reply exactly:
-"I couldn't find this information in the enterprise knowledge base."
-
-Rules:
+            # Build prompt for streaming generation. A per-line code walkthrough
+            # needs its own rules block: the default rules ask for the smallest
+            # answer and forbid walking the evidence, which is exactly what a
+            # line-by-line explanation must do.
+            if requests_line_by_line_explanation(question):
+                rules_section = line_by_line_rules(question)
+            else:
+                rules_section = f"""Rules:
 - Answer the exact question from the supplied enterprise context; include relevant facts rather than replacing them with a generic description.
 - Do not invent or infer missing facts. State when the supplied evidence is insufficient.
 - Keep citations tied to the evidence used, and do not cite a source absent from the retrieval result.
@@ -327,7 +328,17 @@ Rules:
   final answer.
 - Do not restate large portions of the retrieved text. Use the evidence only
   to determine the answer, then state it in your own words.
-- Do not describe the search process or list source documents.
+- Do not describe the search process or list source documents."""
+
+            prompt = f"""
+You are an enterprise AI assistant.
+
+Answer ONLY from the provided context.
+
+If the answer is not present, reply exactly:
+"I couldn't find this information in the enterprise knowledge base."
+
+{rules_section}
 
 Context:
 {retrieval.context}
@@ -338,8 +349,28 @@ Question:
 
             # Stream the LLM generation
             with timing_span("generation_time"):
+                verified_security_answer = authoritative_security_scenario_answer(
+                    question, prompt_retrieval_context
+                )
+                verified_orion_answer = authoritative_orion_contingency_answer(
+                    question, prompt_retrieval_context
+                )
                 authoritative_table = extract_authoritative_table(prompt_retrieval_context, question)
-                if authoritative_table:
+                if verified_security_answer:
+                    full_answer = verified_security_answer
+                    yield json.dumps({
+                        "type": "chunk",
+                        "content": full_answer,
+                        "done": False,
+                    }) + "\n"
+                elif verified_orion_answer:
+                    full_answer = verified_orion_answer
+                    yield json.dumps({
+                        "type": "chunk",
+                        "content": full_answer,
+                        "done": False,
+                    }) + "\n"
+                elif authoritative_table:
                     # Structured records have already been resolved and
                     # validated against their source rows. Stream that exact
                     # table so the model cannot restore excluded rows or change
@@ -419,6 +450,7 @@ Question:
             # Send completion signal with final citations
             yield json.dumps({
                 "type": "done",
+                "answer": full_answer,
                 "citations": retrieval.citations,
                 "citation_details": retrieval.citation_details,
                 "evidence_contract": contract.to_payload(),

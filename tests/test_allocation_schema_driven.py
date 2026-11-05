@@ -596,6 +596,19 @@ def test_evidence_that_holds_no_records_is_recognised_as_no_record_evidence():
     assert record_evidence_missing("What does the incident response policy say?", _retrieval_of(_prose_chunk())) is False
 
 
+def test_record_guard_defers_to_documents_when_no_identifier_is_named():
+    """A set/count phrase alone does not prove records are required.
+
+    "Which projects are in scope for the dashboard?" names no record identifier,
+    so a policy page or portfolio slide can hold the answer; refusing generation
+    because no table row was retrieved would replace a supported answer.
+    """
+    assert record_evidence_missing(
+        "Which projects are in scope for the dashboard?",
+        _retrieval_of(_prose_chunk()),
+    ) is False
+
+
 def test_pipeline_refuses_a_record_question_supported_only_by_unrelated_documents(monkeypatch):
     employee = _employees_by_allocation_count()[1]
     question = f"Which projects is {employee} allocated to?"

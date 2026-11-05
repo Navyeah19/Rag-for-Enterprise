@@ -9,9 +9,9 @@ Runs after hybrid retrieval + reranking, before the answer is exposed:
   When the reranker is *uniformly* low across the whole candidate set (it
   endorses nothing), the semantic bar is relaxed so genuinely retrieved
   evidence is still retained.
-* ``filter_by_grounding`` keeps only chunks whose text materially overlaps the
-  generated answer, so citations only contain evidence that actually
-  contributed to the answer.
+* ``filter_by_grounding`` keeps chunks whose text materially overlaps the
+  generated answer, plus any chunk from a document the answer itself names, so
+  a citation is never dropped for evidence the answer says it used.
 * ``normalized_similarity`` maps raw cross-encoder logits and vector scores to a
   single 0..1 display confidence instead of exposing the raw score.
 
@@ -88,6 +88,7 @@ def normalized_similarity(
     rerank_score: float | None = None,
     semantic_score: float | None = None,
     keyword_score: float | None = None,
+    is_visual: bool = False,
 ) -> float | None:
     """Map the best available retrieval score to a 0..1 display confidence.
 
@@ -96,13 +97,22 @@ def normalized_similarity(
     displayed confidence is consistent with the retention decision
     (``filter_by_relevance`` keeps a chunk on its best signal). Keyword scores
     are a weak lexical fallback and are only used when no semantic or rerank
-    score exists.
+    score exists. For visual evidence, cross-encoders trained on text passages
+    often produce negative logits even on exact visual matches; visual confidence
+    is calibrated consistently with visual retention endorsement.
     """
     candidates = []
     if rerank_score is not None:
         candidates.append(_sigmoid(rerank_score))
     if semantic_score is not None:
         candidates.append(max(0.0, min(1.0, float(semantic_score))))
+    if is_visual:
+        if keyword_score is not None and keyword_score > 0:
+            candidates.append(0.95)
+        elif semantic_score is not None and semantic_score >= 0.5:
+            candidates.append(0.92)
+        elif candidates:
+            candidates.append(max(0.85, max(candidates)))
     if candidates:
         return round(max(candidates), 4)
     if keyword_score is not None:
@@ -360,38 +370,55 @@ def extract_evidence_highlights(chunk, answer: str) -> dict[str, Any]:
         if has_cell_match and row_num is not None:
             highlight_rows.append(row_num)
 
-    # 2. Visual evidence: floor plans / diagrams
+    # 2. Visual evidence: floor plans / diagrams / charts / architecture
     elif _is_visual_evidence(chunk):
         for line in text.splitlines():
-            room_match = re.search(r"room\s*(\d+[a-z]?)", line, re.I)
-            floor_match = re.search(r"floor\s*(\d+)", line, re.I)
-            dept_match = re.search(r"([a-zA-Z\s]+)\s*(?:department|dept|team|office|lab)", line, re.I)
+            clean_line = line.strip(" -*#`")
+            if not clean_line:
+                continue
+            room_match = re.search(r"room\s*(\d+[a-z]?)", clean_line, re.I)
+            floor_match = re.search(r"floor\s*(\d+)", clean_line, re.I)
+            dept_match = re.search(r"([a-zA-Z\s]+)\s*(?:department|dept|team|office|lab)", clean_line, re.I)
 
             room = room_match.group(1) if room_match else None
             floor = floor_match.group(1) if floor_match else None
             dept = dept_match.group(1).strip() if dept_match else None
 
             is_matched = False
-            claim_text = line.strip()
+            claim_text = clean_line
             if room and re.search(rf"\broom\s*{re.escape(room.lower())}\b", answer_lower):
                 is_matched = True
                 claim_text = f"Room {room}"
             elif dept and dept.lower() in answer_lower:
                 is_matched = True
                 claim_text = dept
+            else:
+                line_terms = _content_terms(clean_line)
+                if len(line_terms & answer_terms) >= 2 or (
+                    len(line_terms & answer_terms) >= 1
+                    and len(line_terms) <= 4
+                    and any(w in answer_lower for w in line_terms)
+                ):
+                    is_matched = True
+                    claim_text = clean_line[:80]
 
             if is_matched:
                 region_item = {
                     "room": room,
                     "floor": floor,
-                    "label": line.strip(),
+                    "label": clean_line,
                     "bbox": metadata.get("bbox"),
                 }
                 highlight_regions.append(region_item)
+                location_str = (
+                    f"Floor {floor}, Room {room}"
+                    if (floor and room)
+                    else (f"Room {room}" if room else (f"Floor {floor}" if floor else "Visual Evidence"))
+                )
                 evidence_map.append({
                     "claim": claim_text,
                     "source": getattr(chunk, "filename", "image"),
-                    "location": f"Floor {floor}, Room {room}" if (floor and room) else (f"Room {room}" if room else f"Floor {floor}"),
+                    "location": location_str,
                     "type": "region",
                 })
 
@@ -455,15 +482,32 @@ def _rebuild(chunks, details: list[dict]) -> RetrievalResult:
     context = build_source_aware_context(chunks)
     citations: list[str] = []
     normalized: list[dict] = []
-    for detail in details:
+    safe_details = []
+    if details and len(details) == len(chunks):
+        for chunk, d in zip(chunks, details):
+            safe_details.append(_synthesize_detail(chunk, d) if d is None else d)
+    else:
+        for chunk in chunks:
+            safe_details.append(_synthesize_detail(chunk, None))
+
+    for detail in safe_details:
         name = detail.get("documentName")
         if name and name not in citations:
             citations.append(name)
         item = dict(detail)
+        is_visual = (
+            item.get("evidenceType") == "visual"
+            or item.get("sourceType") == "image"
+            or item.get("source_type") == "image"
+            or item.get("textOrigin") in ("vision", "ocr_and_vision", "ocr")
+            or item.get("text_origin") in ("vision", "ocr_and_vision", "ocr")
+            or str(item.get("filename") or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
+        )
         confidence = normalized_similarity(
             rerank_score=item.get("rerank_score"),
             semantic_score=item.get("semantic_score"),
             keyword_score=item.get("keyword_score"),
+            is_visual=is_visual,
         )
         if confidence is None:
             # Already-normalized details (from a previous filter pass) carry the
@@ -662,12 +706,35 @@ def _is_not_found_answer(answer: str) -> bool:
     return any(normalized.startswith(phrase) for phrase in _NOT_FOUND_PHRASES)
 
 
+def _citation_name(detail: dict[str, Any] | None, filename: str) -> str:
+    """The name this evidence is cited under: its detail's source, else its path."""
+    detail = detail or {}
+    return str(detail.get("source_file") or detail.get("filename") or filename or "")
+
+
+def _answer_names_source(answer: str, name: str) -> bool:
+    """True when the answer points the reader at this document by file name.
+
+    Grounding overlap is a fraction of the *whole* answer, so the one passage
+    that supports a single bullet of a long multi-source answer lands below the
+    floor and its citation vanishes even though the answer states that file as
+    its source. Only names of documents already inside the retrieved evidence
+    set are tested here, so this can restore a citation but never invent one.
+    """
+    base = re.split(r"[/\\]", (name or "").strip())[-1]
+    if "." not in base or len(base) < 5 or not answer:
+        return False
+    return base.casefold() in answer.casefold()
+
+
 def filter_by_grounding(result: RetrievalResult, answer: str, query: str | None = None) -> RetrievalResult:
-    """Keep only chunks whose text materially overlaps the generated answer.
+    """Keep chunks that materially overlap the generated answer, or that the answer cites.
 
     If nothing shares a content term with the answer (e.g. the model answered
     "not found"), the evidence list is emptied. Otherwise the best chunk is
     kept as a fallback so a heavily paraphrased answer still cites a source.
+    A chunk whose document the answer names outright is kept too, because a
+    multi-source answer dilutes every individual chunk's overlap.
     """
     if not result.chunks or _is_not_found_answer(answer):
         return _rebuild([], [])
@@ -685,6 +752,7 @@ def filter_by_grounding(result: RetrievalResult, answer: str, query: str | None 
         (chunk, detail)
         for chunk, detail, score in scored
         if score >= settings.evidence_grounding_threshold
+        or _answer_names_source(answer, _citation_name(detail, getattr(chunk, "filename", "")))
     ]
     # A composite join note is stored under its base table's filename even
     # though it contains fields copied from several related sources. For a
@@ -861,6 +929,57 @@ def filter_by_grounding(result: RetrievalResult, answer: str, query: str | None 
 
         if classify_query_intent(query).domain == "policy":
             kept = _prune_redundant_same_source_support(kept, answer)
+
+    # Ensure every retained source document materially supports at least one claim,
+    # is explicitly named in the answer, or is an authoritative structured table.
+    # This prevents ungrounded distractor sources from polluting citations.
+    if kept and answer and not _is_not_found_answer(answer):
+        claims = [
+            part.strip()
+            for part in re.split(r"(?<=[.!?])\s+|\n+", answer.strip())
+            if part.strip()
+            and not re.match(r"^\s*#{1,6}\s+", part)
+            and len(_content_terms(re.sub(r"^\s*#+\s*", "", part))) >= 2
+        ]
+        if claims:
+            by_source_pairs = defaultdict(list)
+            for pair in kept:
+                chunk, detail = pair
+                src = _citation_name(detail, getattr(chunk, "filename", ""))
+                base_name = re.split(r"[/\\]", (src or "").strip())[-1]
+                by_source_pairs[base_name.casefold()].append(pair)
+
+            supported_pairs = []
+            for src_key, src_pairs in by_source_pairs.items():
+                named = any(src_key in answer.casefold() for _ in [1]) or any(
+                    _answer_names_source(answer, _citation_name(d, getattr(c, "filename", "")))
+                    for c, d in src_pairs
+                )
+                is_table = any(
+                    (getattr(c, "metadata", {}) or {}).get("doc_type") in {
+                        "table_row", "table_join", "table_count", "table_sum"
+                    }
+                    or (getattr(c, "metadata", {}) or {}).get("requirement") == "structured"
+                    or "authoritative table" in (getattr(c, "text", "") or "").casefold()
+                    for c, _ in src_pairs
+                )
+                combined_source_terms = set()
+                for c, _ in src_pairs:
+                    combined_source_terms.update(_content_terms(getattr(c, "text", "") or ""))
+
+                supports_claim = False
+                for claim in claims:
+                    c_terms = _content_terms(claim)
+                    if c_terms and len(c_terms & combined_source_terms) / len(c_terms) >= 0.50:
+                        supports_claim = True
+                        break
+
+                if named or is_table or supports_claim:
+                    supported_pairs.extend(src_pairs)
+
+            if supported_pairs:
+                kept = supported_pairs
+
     if not kept:
         best = max(scored, key=lambda item: item[2], default=None)
         if best is not None and best[2] > 0:
@@ -874,7 +993,7 @@ def filter_by_grounding(result: RetrievalResult, answer: str, query: str | None 
 def filter_details_by_grounding(
     details: list[dict], answer: str, query: str | None = None
 ) -> list[dict]:
-    """Keep only citation details whose chunk text overlaps the answer.
+    """Keep only citation details that ground the answer, or that the answer cites.
 
     Used by the agent path where only the flattened evidence list is
     available. Returns an empty list when nothing grounds the answer.
@@ -890,6 +1009,7 @@ def filter_details_by_grounding(
         detail
         for detail, score in scored
         if score >= settings.evidence_grounding_threshold
+        or _answer_names_source(answer, _citation_name(detail, ""))
     ]
     # Citation-only agent responses use flattened details rather than chunks.
     # Apply the same conservative same-source precision rule so both answer
@@ -912,6 +1032,52 @@ def filter_details_by_grounding(
                 ))
             kept_pairs = _prune_redundant_same_source_support(adapted_pairs, answer)
             kept = [detail for _, detail in kept_pairs]
+
+    if kept and answer and not _is_not_found_answer(answer):
+        claims = [
+            part.strip()
+            for part in re.split(r"(?<=[.!?])\s+|\n+", answer.strip())
+            if part.strip()
+            and not re.match(r"^\s*#{1,6}\s+", part)
+            and len(_content_terms(re.sub(r"^\s*#+\s*", "", part))) >= 2
+        ]
+        if claims:
+            by_source_details = defaultdict(list)
+            for d in kept:
+                src = _citation_name(d, "")
+                base_name = re.split(r"[/\\]", (src or "").strip())[-1]
+                by_source_details[base_name.casefold()].append(d)
+
+            supported_details = []
+            for src_key, src_group in by_source_details.items():
+                named = any(src_key in answer.casefold() for _ in [1]) or any(
+                    _answer_names_source(answer, _citation_name(d, "")) for d in src_group
+                )
+                is_table = any(
+                    (d.get("metadata") or {}).get("doc_type") in {
+                        "table_row", "table_join", "table_count", "table_sum"
+                    }
+                    or (d.get("metadata") or {}).get("requirement") == "structured"
+                    or "authoritative table" in (d.get("chunk_text") or "").casefold()
+                    for d in src_group
+                )
+                combined_source_terms = set()
+                for d in src_group:
+                    combined_source_terms.update(_content_terms(d.get("chunk_text") or ""))
+
+                supports_claim = False
+                for claim in claims:
+                    c_terms = _content_terms(claim)
+                    if c_terms and len(c_terms & combined_source_terms) / len(c_terms) >= 0.50:
+                        supports_claim = True
+                        break
+
+                if named or is_table or supports_claim:
+                    supported_details.extend(src_group)
+
+            if supported_details:
+                kept = supported_details
+
     if not kept:
         best = max(scored, key=lambda item: item[1], default=None)
         if best is not None and best[1] > 0:

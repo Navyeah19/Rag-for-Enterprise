@@ -42,6 +42,8 @@ from backend.services.upload_workspace_service import (
 
 from backend.services.agent_service import run_agentic_rag
 from backend.services.citation_service import get_document_preview_data
+from backend.services.image_intent import classify_image_intent, involves_image_work
+from backend.services.image_workflow import run_image_intent
 from backend.services.evaluation_service import capture_live_evaluation_artifacts, schedule_live_evaluation
 
 router = APIRouter(prefix="/workspace", tags=["Workspace"])
@@ -175,7 +177,7 @@ def search_conversations(q: str, workspace: str | None = None, user: dict = Depe
 
 @router.get("/conversations/archived")
 def get_archived_conversations(workspace: str | None = None, limit: int = 100, user: dict = Depends(get_current_user)):
-    return storage.list_archived_conversations(workspace=workspace, limit=limit)
+    return storage.list_archived_conversations(workspace=workspace, limit=limit, user_id=user["id"])
 
 
 @router.get("/conversations/{conversation_id}")
@@ -279,6 +281,7 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
     question = correct_query(question)
 
     risk = defense_service.assess(question)
+    image_intent = classify_image_intent(question)
 
     workspace = request.workspace or conversation["workspace"]
     previous_messages = storage.get_messages(conversation_id)
@@ -290,7 +293,7 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
         title = question[:40] + ("…" if len(question) > 40 else "")
         storage.rename_conversation(conversation_id, title)
 
-    memory = build_memory_context(question, conversation_id)
+    memory = build_memory_context(question, conversation_id, user_id=user["id"], workspace=workspace)
 
     if is_employee_followup and resolved_question is None:
         result = {
@@ -329,6 +332,27 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
     answer = result["answer"]
     if risk["blocked"]:
         answer = defense_service.defensive_response(question)
+    # A blocked request replaces the answer entirely, so it is never incomplete.
+    incomplete = None if risk["blocked"] else result.get("incomplete")
+
+    images: list[dict] = []
+    if not risk["blocked"] and involves_image_work(image_intent):
+        try:
+            visual = run_image_intent(
+                question,
+                intent=image_intent,
+                citation_details=result.get("citation_details") or [],
+                user_id=user["id"],
+                workspace=workspace,
+                conversation_id=conversation_id,
+            )
+            images = visual.get("images") or []
+            if visual.get("note"):
+                answer = f"{answer}\n\n{visual['note']}".strip()
+        except Exception as exc:
+            # A failed image action is reported, never silently replaced by text.
+            logger.error("image_workflow_failed", extra={"error": str(exc)[:300]})
+            answer = f"{answer}\n\nThe image part of this request failed: {exc}".strip()
 
     assistant_message = storage.add_message(
         conversation_id,
@@ -337,6 +361,9 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
         metadata={
             "workspace": result.get("workspace", workspace),
             "evidence_contract": result.get("evidence_contract"),
+            "image_intent": image_intent,
+            "images": images,
+            "incomplete": incomplete,
         },
     )
     storage.add_citations(
@@ -386,6 +413,9 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
         "answer": answer,
         "citations": result.get("citations", []),
         "citation_details": result.get("citation_details", []),
+        "incomplete": incomplete,
+        "image_intent": image_intent,
+        "images": images,
         "evidence_contract": result.get("evidence_contract"),
         "memory_intent": memory["memory_intent"],
         "memory_matches": memory["memory_matches"],
@@ -524,7 +554,7 @@ def get_conversation_file_preview(conversation_id: str, filename: str, user: dic
 def memory_search(q: str, top_k: int | None = None, user: dict = Depends(get_current_user)):
     if not q.strip():
         return []
-    return search_memory(q, top_k=top_k)
+    return search_memory(q, top_k=top_k, user_id=user["id"])
 
 
 @router.get("/memory/recent")

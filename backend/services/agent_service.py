@@ -36,6 +36,8 @@ from dotenv import load_dotenv
 from backend.config import settings
 from backend.services import defense_service
 from backend.services.chat_service import (
+    INCOMPLETE_ANSWER_NOTICE,
+    INCOMPLETE_ANSWER_REASON,
     generate_answer,
     generate_workspace_answer,
     record_evidence_missing,
@@ -57,6 +59,10 @@ from backend.services.evidence_contract import (
 )
 from backend.services.hybrid_search import hybrid_search_service
 from backend.services.llm_service import LLMError, generate_text, parse_json_response
+from backend.services.providers.base import (
+    output_budget_exhausted,
+    record_output_budget_exhausted,
+)
 from backend.services.planner_service import create_retrieval_plan
 from backend.services.query_requirements import analyze_query
 from backend.services.query_routing import classify_query
@@ -599,6 +605,19 @@ def tool_visual_evidence(
     visual_matches: list[tuple[int, int, RetrievedChunk]] = []
     q_tokens = set(query.lower().split())
 
+    from backend.services.query_routing import (
+        detect_requested_visual_types,
+        classify_image_visual_types,
+        VISUAL_TYPE_CHART,
+        VISUAL_TYPE_GRAPH,
+        VISUAL_TYPE_DASHBOARD,
+        VISUAL_TYPE_REPORT,
+        VISUAL_TYPE_ARCHITECTURE,
+        VISUAL_TYPE_FLOOR_PLAN,
+    )
+    requested_vtypes = detect_requested_visual_types(query)
+    q_lower = query.lower()
+
     source_scores: dict[str, int] = {}
     prepared: list[tuple[str, int, int, RetrievedChunk]] = []
     for index, record in enumerate(all_chunks):
@@ -616,6 +635,24 @@ def tool_visual_evidence(
         text = record.get("text") or ""
         doc_tokens = set(text.lower().split())
         score = len(q_tokens & doc_tokens)
+        if requested_vtypes:
+            chunk_types = classify_image_visual_types(text, str(record.get("filename") or ""), metadata)
+            if requested_vtypes & {VISUAL_TYPE_CHART, VISUAL_TYPE_GRAPH, VISUAL_TYPE_DASHBOARD, VISUAL_TYPE_REPORT}:
+                if chunk_types & {VISUAL_TYPE_CHART, VISUAL_TYPE_GRAPH, VISUAL_TYPE_DASHBOARD, VISUAL_TYPE_REPORT}:
+                    score = score * 3 + 20
+                else:
+                    score = 0
+            elif requested_vtypes & {VISUAL_TYPE_ARCHITECTURE}:
+                if chunk_types & {VISUAL_TYPE_ARCHITECTURE}:
+                    boost = 30 if "security" in q_lower and ("security" in text.lower() or "security" in str(record.get("filename") or "").lower()) else 20
+                    score = score * 2 + boost
+                else:
+                    score = max(0, score - 5)
+            elif requested_vtypes & {VISUAL_TYPE_FLOOR_PLAN}:
+                if chunk_types & {VISUAL_TYPE_FLOOR_PLAN}:
+                    score = score * 2 + 20
+                else:
+                    score = 0
         chunk = RetrievedChunk.from_cache_record(record)
         chunk.keyword_score = float(score)
         chunk.semantic_score = 0.95 if score > 0 else 0.5
@@ -1495,6 +1532,10 @@ def run_agentic_rag(
         )
 
     with timing_span("generation_time"):
+        # Read after generation, never before: a gated or cached answer runs no
+        # generation at all, and a flag left over from an earlier request in this
+        # worker thread would brand it incomplete.
+        record_output_budget_exhausted(False)
         if record_evidence_absent:
             answer = record_evidence_refusal_answer()
         elif workspace == "upload" or memory_context or uploaded_files:
@@ -1508,6 +1549,11 @@ def run_agentic_rag(
         else:
             answer = generate_answer(question, retrieval.context)
 
+    # A provider that stopped at its output budget leaves a partial answer. It
+    # is kept and reported as incomplete rather than stored as if finished, so
+    # neither the cache nor the conversation replays a truncated answer quietly.
+    answer_is_incomplete = output_budget_exhausted()
+
     retrieval = filter_by_grounding(retrieval, answer, query=question)
     validate_answer(contract, answer, citations=retrieval.citations)
     if contract.problems:
@@ -1519,20 +1565,23 @@ def run_agentic_rag(
     # ── Semantic Cache Storage (CACHE MISS path) ───────────────────────────────────
     # Store the generated answer in cache if the query was cacheable and answer is valid
     if use_semantic_cache and query_is_cacheable and query_embedding and answer and answer.strip():
-        semantic_cache.set(
-            query=question,
-            embedding=query_embedding,
-            answer=answer,
-            citations=retrieval.citations,
-            citation_details=retrieval.citation_details,
-            retrieved_contexts=evaluation_retrieved_contexts,
-            retrieval_context_text=evaluation_context_text,
-            evidence_contract=contract.to_payload(),
-        )
-        logger.info(
-            "semantic_cache_set",
-            extra={"question": question, "citations_count": len(retrieval.citations)},
-        )
+        if answer_is_incomplete:
+            logger.warning("semantic_cache_skipped_for_incomplete_answer", extra={"question": question})
+        else:
+            semantic_cache.set(
+                query=question,
+                embedding=query_embedding,
+                answer=answer,
+                citations=retrieval.citations,
+                citation_details=retrieval.citation_details,
+                retrieved_contexts=evaluation_retrieved_contexts,
+                retrieval_context_text=evaluation_context_text,
+                evidence_contract=contract.to_payload(),
+            )
+            logger.info(
+                "semantic_cache_set",
+                extra={"question": question, "citations_count": len(retrieval.citations)},
+            )
     # ── End Semantic Cache Storage ────────────────────────────────────────────────
 
     result = {
@@ -1544,6 +1593,11 @@ def run_agentic_rag(
         "retrieval_context_text": evaluation_context_text,
         "agent_action": "agentic_rag",
         "cache_status": cache_status,
+        "incomplete": {
+            "is_incomplete": answer_is_incomplete,
+            "reason": INCOMPLETE_ANSWER_REASON if answer_is_incomplete else None,
+            "notice": INCOMPLETE_ANSWER_NOTICE if answer_is_incomplete else "",
+        },
         "plan": plan,
         "confidence": 0.95 if retrieval.chunks else 0.0,
         "relevance": 0.95 if retrieval.chunks else 0.0,

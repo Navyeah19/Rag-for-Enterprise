@@ -178,6 +178,16 @@ _CODE_IDENTIFIER = re.compile(r"\b([A-Za-z_$][\w$]*)\s*\(\s*\)")
 _CODE_TARGET = re.compile(r"\b(?:explain|describe|what\s+does|what\s+is\s+the\s+purpose\s+of)\s+(?:the\s+)?(?:function|method|class)?\s*([A-Za-z_$][\w$]*)\b", re.I)
 _CODE_FILE_ASK = re.compile(r"\b(?:which|what)\s+file\s+(?:contains|handles|defines|has|is responsible for)\b", re.I)
 
+# A per-line walkthrough asks for coverage of every line, not the shape of an
+# answer. Both the "line by line" wording and the per-line phrasings ("each
+# line", "every line") are distinct from a whole-file overview, which explains
+# the file's role and definitions without walking its lines.
+_LINE_BY_LINE = re.compile(
+    r"\b(?:line[\s-]?by[\s-]?line|line[\s-]?wise|"
+    r"each\s+(?:single\s+)?line|every\s+(?:single\s+)?line|per\s+line)\b",
+    re.I,
+)
+
 # Every extension the ingestion layer treats as source or configuration. Document
 # formats (pdf/docx/xlsx/pptx/images) are deliberately absent: naming one of those
 # must keep using the document-scoping paths that already handle them.
@@ -256,6 +266,15 @@ def requests_whole_file_explanation(question: str) -> bool:
     return bool(_WHOLE_FILE_ASK.search(question or ""))
 
 
+def requests_line_by_line_explanation(question: str) -> bool:
+    """True when the question asks for a per-line walkthrough of code.
+
+    This is a distinct answer shape, not a whole-file overview: every meaningful
+    line is explained in place instead of summarising the file's definitions.
+    """
+    return bool(_LINE_BY_LINE.search(question or ""))
+
+
 def classify_query_intent(question: str) -> QueryIntent:
     """Classify answer shape and broad domain without question-specific rules."""
     text = " ".join((question or "").strip().split())
@@ -266,6 +285,19 @@ def classify_query_intent(question: str) -> QueryIntent:
 
     code_signal = bool(_CODE_SIGNAL.search(text) or _CODE_FILE_ASK.search(text))
     target = extract_code_target(text)
+    # A per-line walkthrough is decided before every other code shape: it asks
+    # for each line of whatever code the question names or the retrieval finds,
+    # so it is neither a whole-file overview nor a single-symbol lookup. It is
+    # scoped to a source file only when the question names one — the stray word
+    # a "each line of this code" phrasing leaves behind is not a target.
+    if requests_line_by_line_explanation(text):
+        named_files = extract_named_source_files(text)
+        return QueryIntent(
+            "code_line_by_line_explanation",
+            "code",
+            False,
+            named_files[0] if named_files else None,
+        )
     if not code_signal and is_scenario_impact_question(text):
         return QueryIntent("scenario_impact", domain, False)
     if _STRUCTURED.search(text):
@@ -350,8 +382,9 @@ def broad_context_limit(question: str, configured_limit: int) -> int:
     """Allow one extra evidence chunk for genuinely broad questions only."""
     intent = classify_query_intent(question)
     if intent.broad or intent.kind in {
-        "cross_document", "comparison", "multi_part", "code_project_explanation",
+        "cross_document", "comparison", "multi_part", "scenario_impact", "code_project_explanation",
         "code_architecture_explanation", "code_cross_file_analysis",
+        "code_line_by_line_explanation",
     }:
         return configured_limit + 1
     return configured_limit
@@ -390,9 +423,99 @@ def answer_shape_directive(question: str) -> str:
             "evidence — never claim that no such arrangement exists anywhere, and never "
             "promote a manager or teammate to fill the gap. Use every relevant retrieved "
             "policy and procedure source, not only the structured records. If two sources "
-            "conflict, report both with their sources instead of silently choosing one."
+            "conflict, report both with their sources instead of silently choosing one.\n"
+            "CRITICAL — Unnamed person scenarios: When the scenario describes a change "
+            "affecting a person without naming one (e.g., 'if an employee resigns'), "
+            "begin with generic role, team, reporting, and project dependencies supported "
+            "by retrieved records. Do not imply that a particular named employee has "
+            "resigned or will resign. Do not turn one hypothetical resignation into "
+            "multiple separate employee-resignation scenarios unless the user explicitly "
+            "requests comparison or the extra scenarios are necessary and clearly labeled "
+            "as illustrative. Use specific employee IDs only when they materially help "
+            "explain a documented dependency. If specific roles or reporting relationships "
+            "are relevant, explain that they are documented relationships, not evidence "
+            "that those employees are leaving. Never infer a person's identity from a "
+            "department match alone. Distinguish verified reporting structures from "
+            "hypothetical operational consequences. Identify missing information such as "
+            "the affected role, critical responsibilities, backup personnel, and system "
+            "ownership where relevant.\n"
+            "CRITICAL — Proposed versus documented values: When the scenario proposes "
+            "changing a value (e.g., 'change from 20 days to 25 days'), explicitly "
+            "distinguish between: (1) the documented current value confirmed by cited "
+            "policy, (2) the user-proposed value, (3) any user-supplied hypothetical "
+            "starting value that differs from the documented baseline, and (4) separate "
+            "source examples (e.g., a documented illustrative change from 24 to 26 days). "
+            "Never silently replace the user's proposed values with values from another "
+            "example. Never describe a hypothetical baseline as the actual current policy "
+            "when the cited source establishes a different baseline. Explain mismatches "
+            "between the user's assumption and the documented baseline. Where relevant, "
+            "describe the impact of moving from the documented baseline while clearly "
+            "acknowledging the mismatch. Avoid inventing accrual rules, proration, "
+            "eligibility, carry-forward calculations, payroll behavior, or effective dates "
+            "unless the records confirm them. Mark HR-system changes, balance recalculations, "
+            "and communications as proposed actions or potential impacts unless the records "
+            "confirm they have already occurred.\n"
+            "CRITICAL — Security-incident scenarios: Keep the hypothetical incident "
+            "distinct from historical incidents. Use historical incidents as contextual "
+            "examples only when clearly labeled as such. Do not imply that a historical "
+            "incident caused, is connected to, or predicts the hypothetical incident unless "
+            "the evidence explicitly establishes that relationship. Identify affected "
+            "projects only when the retrieved records support their relationship to the "
+            "shared infrastructure. Distinguish documented infrastructure dependencies "
+            "from inferred consequences. Do not invent vulnerabilities, data loss, compromise, "
+            "outages, or incident severity. Preserve source citations and explain when "
+            "actual affected workloads or system dependencies require verification.\n"
+            "CRITICAL — Decision comparisons: When the question asks to compare "
+            "alternatives and a comparison analysis is provided in the context, use the "
+            "actual calculated risk scores and risk levels returned by the comparison "
+            "workflow. Explain the major factors contributing to each score. Show the "
+            "relevant confirmed impacts, inferred impacts, assumptions, conflicts, and "
+            "missing evidence from the comparison analysis. Compute risk-score differences "
+            "from the actual returned scores. Rank alternatives using the existing documented "
+            "scoring and ranking logic. Do not fabricate scores, likelihood values, cost "
+            "estimates, or probability percentages. Do not declare an option objectively "
+            "safest merely because it appears operationally conservative. If required "
+            "evidence or scoring inputs are missing, say that a reliable ranking cannot "
+            "yet be established. Clearly distinguish model-generated qualitative analysis "
+            "from the deterministic application-calculated score. Include the governance "
+            "warning that the analysis is advisory and requires human approval."
         )
 
+    if intent.kind == "code_line_by_line_explanation":
+        return (
+            "This is a line-by-line code explanation request. Walk through the supplied source "
+            "code one meaningful line at a time, in the order the lines appear, and never replace "
+            "the walkthrough with a summary of a function or of a group of lines. For every "
+            "meaningful line, use exactly this structure:\n"
+            "  **Line N: `the exact source line`**\n"
+            "  **Syntax explanation:** one bullet for each keyword, decorator, function or variable "
+            "name, parameter, argument, operator, and punctuation mark on that line, saying what "
+            "that part means;\n"
+            "  **Meaning of this line:** one or two short sentences in simple English stating what "
+            "this line does;\n"
+            "  **How it fits:** one sentence stating how the line interacts with the surrounding "
+            "code and why it is needed.\n"
+            "Number each line from the line numbers the evidence carries: an evidence block's "
+            "location range states the first source line it holds, so the first line of that block "
+            "is that number. Never invent a line number. When no line number is available, keep the "
+            "source order and head the line with its exact text instead of a number. Explain every "
+            "meaningful line individually — imports, decorators, class and function definitions, "
+            "assignments, conditions, loops, exceptions, return statements, and expressions — and "
+            "do not skip a line merely because several lines belong to the same function. When one "
+            "line holds several statements or a complex expression, break it into smaller parts and "
+            "explain each part separately. Explain a function call (which function is called, the "
+            "arguments it receives, and what the source shows it returns), an API route (its HTTP "
+            "method, URL path, parameters, response, and error handling), a condition or exception "
+            "(what happens on each branch), an import (what is imported and how the code uses it), "
+            "and a class (its definition, attributes, methods, constructor, and inheritance) only "
+            "where the supplied source shows it. Add a short example or analogy only when it helps "
+            "make a difficult concept clear. Blank lines may be preserved for structure with no "
+            "explanation. Stay strictly inside the supplied code: never invent code, line numbers, "
+            "parameters, or behaviour, and never present an inference as something the code states. "
+            "Explain each line's own text rather than restating the whole file as prose. If the code "
+            "is too long for one answer, divide the walkthrough into numbered sections, keep them in "
+            "source order, and state plainly where you stopped and which lines remain."
+        )
     if intent.kind == "code_function_explanation":
         return "Explain the named function or method first. Describe its purpose, inputs, validation, processing, outputs, exceptions, and directly evidenced calls or dependencies. Cite its source file and line range. Do not invent behavior absent from the code."
     if intent.kind == "code_class_explanation":
