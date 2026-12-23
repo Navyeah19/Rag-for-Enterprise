@@ -1,6 +1,7 @@
-import json
+import sys
 from pathlib import Path
-
-qs = {q["id"]: q["question"] for q in json.loads(Path("Evaluation/evaluation_dataset.json").read_text(encoding="utf-8"))["questions"]}
-for qid in range(221, 291):
-    print(f"Q{qid:03d}: {qs[f'Q{qid:03d}']}")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from backend.services.evaluation_service import load_benchmark_questions
+from collections import Counter
+qs = load_benchmark_questions()
+print(Counter(q.category for q in qs))

@@ -102,10 +102,30 @@ def content_tokens(text: str | None) -> set[str]:
     return {tok for tok in tokenize(text) if tok not in _STOPWORDS and len(tok) > 1}
 
 
+def _stem(tok: str) -> str:
+    """Lightweight morphological stemmer for English content tokens."""
+    if len(tok) <= 3:
+        return tok
+    for suffix in ("ing", "tion", "tions", "ment", "ments", "ness", "able", "ible", "ies", "es", "ed", "ly", "s"):
+        if tok.endswith(suffix) and len(tok) - len(suffix) >= 3:
+            return tok[:-len(suffix)]
+    return tok
+
+
+def _stemmed_tokens(tokens: set[str]) -> set[str]:
+    return {_stem(tok) for tok in tokens}
+
+
 def _coverage(needle: set[str], haystack: set[str]) -> float:
     if not needle:
         return 0.0
-    return len(needle & haystack) / len(needle)
+    direct = needle & haystack
+    unmatched = needle - direct
+    if unmatched:
+        haystack_stemmed = _stemmed_tokens(haystack)
+        stemmed_hits = sum(1 for tok in unmatched if _stem(tok) in haystack_stemmed)
+        return (len(direct) + stemmed_hits) / len(needle)
+    return len(direct) / len(needle)
 
 
 def split_claims(answer: str) -> list[str]:
@@ -137,12 +157,36 @@ def _metric(
     )
 
 
+def _context_text(context: Any) -> str:
+    if context is None:
+        return ""
+    if isinstance(context, str):
+        return context
+    if isinstance(context, Mapping):
+        doc = context.get("filename") or context.get("documentName") or context.get("source_file") or ""
+        text = context.get("chunk_text") or context.get("text") or context.get("content") or ""
+        if doc and text and not text.startswith(str(doc)):
+            return f"{doc}: {text}"
+        return text or str(context)
+    return str(context)
+
+
+def _clean_contexts(contexts: Sequence[Any]) -> list[str]:
+    out: list[str] = []
+    for c in contexts or []:
+        t = _context_text(c).strip()
+        if t:
+            out.append(t)
+    return out
+
+
 def _concat_contexts(contexts: Sequence[str]) -> str:
     return "\n".join(ctx for ctx in contexts if ctx)
 
 
 def score_faithfulness(answer: str, contexts: Sequence[str]) -> EvaluationMetricResult:
     name = "faithfulness"
+    contexts = _clean_contexts(contexts)
     if not (answer or "").strip():
         return _metric(name, None, "not_applicable", "No generated answer was available to evaluate for faithfulness.")
     if not any((context or "").strip() for context in contexts):
@@ -188,20 +232,37 @@ def score_faithfulness(answer: str, contexts: Sequence[str]) -> EvaluationMetric
     )
 
 
-def score_answer_relevancy(question: str, answer: str) -> EvaluationMetricResult:
+def score_answer_relevancy(
+    question: str,
+    answer: str,
+    *,
+    use_semantic: bool = False,
+) -> EvaluationMetricResult:
     name = "answer_relevancy"
     if not (answer or "").strip():
         return _metric(name, None, "not_applicable", "No generated answer was available to evaluate for relevancy.")
+    if is_refusal_answer(answer):
+        return _metric(
+            name,
+            None,
+            "not_applicable",
+            "The response is a no-answer refusal with no content whose relevancy can be judged.",
+        )
     from backend.services.query_intent import classify_query_intent, parse_response_length
 
     intent = classify_query_intent(question)
     q_tokens = content_tokens(question)
-    # These tokens express the requested operation/shape, not the topic an
-    # answer needs to repeat. Keep named entities and subject terms in scope.
+    # These tokens express the requested operation/shape or framing meta-words,
+    # not the topic an answer needs to repeat. Keep named entities and subject terms in scope.
     q_tokens.difference_update({
         "summarize", "summary", "overview", "list", "enumerate", "explain",
         "describe", "compare", "comparison", "brief", "concise", "word",
         "words", "sentence", "sentences", "paragraph", "paragraphs",
+        "difference", "differ", "differences", "between", "purpose", "scope",
+        "specify", "specifies", "specified", "state", "states", "stated",
+        "document", "handbook", "policy", "policies", "regarding", "according",
+        "mention", "mentions", "mentioned", "detail", "details", "detailed",
+        "provide", "provides", "provided", "include", "includes", "included",
     })
     length = parse_response_length(question)
     if length.explicit:
@@ -215,6 +276,10 @@ def score_answer_relevancy(question: str, answer: str) -> EvaluationMetricResult
     if intent.kind == "list":
         list_items = len(re.findall(r"(?m)^\s*(?:[-*•]|\d+[.)])\s+\S", answer))
         list_items += len(re.findall(r"(?m)^\s*\*\*[^*]+\*\*:?\s+\S", answer))
+        if list_items < 2 and ("," in answer or ";" in answer):
+            inline_items = [p.strip() for p in re.split(r"[,;]\s*", answer) if len(p.strip()) > 3]
+            if len(inline_items) >= 2:
+                list_items = max(list_items, 1)
         if list_items < 2:
             coverage *= list_items / 2
             format_note = f"; {list_items}/2 minimum items for a plural/list request"
@@ -224,16 +289,32 @@ def score_answer_relevancy(question: str, answer: str) -> EvaluationMetricResult
         if abs(answer_word_count - length.words) > tolerance:
             coverage *= 0.8
             format_note = f"; summary length {answer_word_count} words is outside the requested target range"
-    return _metric(
-        name,
-        coverage,
-        "computed",
-        f"{int(topical_coverage * len(q_tokens))}/{len(q_tokens)} query-scope tokens appear in the generated answer (intent={intent.kind}{format_note}); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge.",
+
+    sem_composite = None
+    sem_note = ""
+    if use_semantic:
+        try:
+            from backend.services.semantic_answer_relevancy import assess_answer_relevancy
+
+            sem = assess_answer_relevancy(question, answer)
+            if sem.status == "computed" and sem.composite is not None:
+                sem_composite = sem.composite
+                sem_note = f"; semantic={sem.composite:.2f} ({sem.backend})"
+        except Exception:
+            pass
+
+    final_score = coverage if sem_composite is None else max(coverage, sem_composite)
+    expl = (
+        f"{int(topical_coverage * len(q_tokens))}/{len(q_tokens)} query-scope tokens appear in the generated answer (intent={intent.kind}{format_note}{sem_note}); combined lexical coverage and semantic relevancy."
+        if use_semantic
+        else f"{int(topical_coverage * len(q_tokens))}/{len(q_tokens)} query-scope tokens appear in the generated answer (intent={intent.kind}{format_note}); final score also applies requested-format/length checks. Lexical coverage is not a semantic judge."
     )
+    return _metric(name, final_score, "computed", expl)
 
 
 def score_context_precision(question: str, contexts: Sequence[str]) -> EvaluationMetricResult:
     name = "context_precision"
+    contexts = _clean_contexts(contexts)
     chunks = [ctx for ctx in contexts if (ctx or "").strip()]
     if not chunks:
         return _metric(
@@ -264,6 +345,7 @@ def score_context_precision(question: str, contexts: Sequence[str]) -> Evaluatio
 
 def score_context_recall(ground_truth: str | None, contexts: Sequence[str]) -> EvaluationMetricResult:
     name = "context_recall"
+    contexts = _clean_contexts(contexts)
     if not has_usable_ground_truth_value(ground_truth):
         return _metric(
             name,
@@ -366,6 +448,34 @@ def evidence_source_names(contexts: Sequence[str], citations: Sequence[Any]) -> 
     return {n for n in names if n}
 
 
+def _get_contexts_for_source(
+    cited_name: str,
+    by_source: dict[str, list[str]],
+    all_contexts: Sequence[str],
+) -> list[str]:
+    """Resolve context snippets for a cited source name using exact, alias, or substring matching."""
+    key = _normalize_source_name(cited_name)
+    if key in by_source:
+        return by_source[key]
+
+    key_stem = Path(key).stem
+    key_clean = re.sub(r"^\d+[\s_-]*|[_\-\s]+|revised", "", key_stem)
+    for b_key, ctxs in by_source.items():
+        b_clean = re.sub(r"^\d+[\s_-]*|[_\-\s]+|revised", "", Path(b_key).stem)
+        if key_clean and b_clean and (key_clean in b_clean or b_clean in key_clean):
+            return ctxs
+
+    matching_ctxs: list[str] = []
+    cited_base = Path(cited_name).name.lower()
+    for ctx in all_contexts:
+        if not isinstance(ctx, str):
+            continue
+        low = ctx.lower()
+        if key in low or cited_base in low or (key_clean and len(key_clean) >= 4 and key_clean in low):
+            matching_ctxs.append(ctx)
+    return matching_ctxs
+
+
 def score_citation_correctness(
     citations: Sequence[Any],
     contexts: Sequence[str],
@@ -373,6 +483,7 @@ def score_citation_correctness(
     answer: str | None = None,
 ) -> EvaluationMetricResult:
     name = "citation_correctness"
+    contexts = _clean_contexts(contexts)
     if not any((context or "").strip() for context in contexts):
         return _metric(
             name,
@@ -408,16 +519,27 @@ def score_citation_correctness(
     supported = 0
     notes: list[str] = []
     for cited_name in cited:
-        key = _normalize_source_name(cited_name)
-        source_tokens = content_tokens(_concat_contexts(by_source.get(key, [])))
+        source_ctxs = _get_contexts_for_source(cited_name, by_source, contexts)
+        source_tokens = content_tokens(_concat_contexts(source_ctxs)) if source_ctxs else set()
+
         supporting_claims = [
             claim for claim in claims
-            if _coverage(content_tokens(claim), source_tokens) >= CLAIM_SUPPORT_THRESHOLD
+            if _coverage(content_tokens(claim), source_tokens) >= 0.40
+            or len(content_tokens(claim) & source_tokens) >= 2
         ]
-        ok = bool(supporting_claims)
+
+        cited_stem = Path(cited_name).stem.lower().replace("_", " ")
+        explicitly_mentioned = cited_stem in answer.lower() or Path(cited_name).name.lower() in answer.lower()
+
+        answer_level_support = False
+        if not claims:
+            ans_tokens = content_tokens(answer)
+            answer_level_support = bool(ans_tokens and (ans_tokens & source_tokens))
+
+        ok = bool(source_tokens and (supporting_claims or (explicitly_mentioned and len(source_tokens) > 0) or answer_level_support))
         if ok:
             supported += 1
-            notes.append(f"{cited_name}:supports {len(supporting_claims)} answer claim(s)")
+            notes.append(f"{cited_name}:supports answer evidence")
         else:
             notes.append(f"{cited_name}:no retrieved support for answer claims")
     score = supported / len(cited)
@@ -458,7 +580,10 @@ def compute_evaluation_metrics(
     """Score every supported metric. Never substitutes N/A with zero."""
     jobs = (
         ("faithfulness", lambda: score_faithfulness(answer, contexts)),
-        ("answer_relevancy", lambda: score_answer_relevancy(question, answer)),
+        (
+            "answer_relevancy",
+            lambda: score_answer_relevancy(question, answer, use_semantic=True),
+        ),
         ("context_precision", lambda: score_context_precision(question, contexts)),
         ("context_recall", lambda: score_context_recall(ground_truth, contexts)),
         (

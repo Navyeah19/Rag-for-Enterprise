@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import {
   createConversation,
   deleteConversation as deleteConversationApi,
@@ -22,10 +22,21 @@ const normalizeMessage = (msg) => ({
   ...msg,
   isLoading: false,
   isError: Boolean(msg.is_error),
+  // A stored error reply means the provider failed; the same query can be
+  // retried, so the retry affordance survives a reload.
+  retryable: msg.retryable ?? Boolean(msg.is_error),
+  llmFailure: msg.llmFailure || msg.metadata?.llm_failure || null,
   // The contract travels with the stored answer, so reopening a conversation
   // highlights the rows the answer was built from rather than a row guessed
   // from matching text — the same agreement a fresh streaming answer shows.
   evidenceContract: msg.evidenceContract || msg.metadata?.evidence_contract || null,
+  // Images are stored with the message, so a generated or annotated picture
+  // survives a reload instead of being re-derived (and re-billed) per view.
+  images: msg.images || msg.metadata?.images || [],
+  imageIntent: msg.imageIntent || msg.metadata?.image_intent || null,
+  // The backend records an answer the model could not finish, so the warning
+  // stays attached to the message after a reload instead of vanishing.
+  incomplete: msg.incomplete || msg.metadata?.incomplete || null,
 });
 
 const normalizeConversation = (conversation) => ({
@@ -53,67 +64,139 @@ export const useChat = (workspace) => {
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadingStage, setLoadingStage] = useState('');
   const [conversationsLoading, setConversationsLoading] = useState(false);
+  const [conversationLoading, setConversationLoading] = useState(false);
+
   const abortControllerRef = useRef(null);
+  const workspaceRef = useRef(workspace);
+  const conversationsRef = useRef(conversations);
+  const activeConversationIdRef = useRef(activeConversationId);
+  const listSeqRef = useRef(0);
+  const convSeqRef = useRef(0);
+
+  conversationsRef.current = conversations;
+  activeConversationIdRef.current = activeConversationId;
+
+  // When switching workspaces, immediately abort any pending work and reset
+  // conversation selection so stale messages/lists from the prior workspace
+  // can never flash or overwrite the newly opened workspace.
+  useEffect(() => {
+    if (workspaceRef.current === workspace) return;
+    workspaceRef.current = workspace;
+    listSeqRef.current += 1;
+    convSeqRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    setConversations([]);
+    setActiveConversationId(null);
+    activeConversationIdRef.current = null;
+    setActiveConversation(null);
+    setConversationLoading(false);
+    setIsGenerating(false);
+    setLoadingStage('');
+  }, [workspace]);
+
+  const setSelectedId = useCallback((id) => {
+    activeConversationIdRef.current = id;
+    setActiveConversationId(id);
+  }, []);
 
   const refreshConversations = useCallback(async () => {
+    const seq = ++listSeqRef.current;
+    const requestedWorkspace = workspace;
     setConversationsLoading(true);
     try {
-      const list = await getConversations(workspace);
+      const list = await getConversations(requestedWorkspace);
+      if (seq !== listSeqRef.current || workspaceRef.current !== requestedWorkspace) return;
       setConversations(list || []);
     } catch {
+      if (seq !== listSeqRef.current || workspaceRef.current !== requestedWorkspace) return;
       setConversations([]);
     } finally {
-      setConversationsLoading(false);
+      if (seq === listSeqRef.current && workspaceRef.current === requestedWorkspace) {
+        setConversationsLoading(false);
+      }
     }
   }, [workspace]);
 
-  const loadConversation = useCallback(async (conversationId) => {
+  const loadConversation = useCallback(async (conversationId, seq) => {
     const conversation = await getConversation(conversationId);
     const normalized = normalizeConversation(conversation);
-    setActiveConversation(normalized);
+    if (seq === undefined || (seq === convSeqRef.current && activeConversationIdRef.current === conversationId)) {
+      setActiveConversation(normalized);
+    }
     return normalized;
   }, []);
 
   const selectConversation = useCallback(
     async (conversationId) => {
-      setActiveConversationId(conversationId);
-      setActiveConversation(null);
+      if (!conversationId) {
+        convSeqRef.current += 1;
+        setSelectedId(null);
+        setActiveConversation(null);
+        setConversationLoading(false);
+        return;
+      }
+      const seq = ++convSeqRef.current;
+      const summary = conversationsRef.current.find((c) => c.id === conversationId);
+      setSelectedId(conversationId);
+      // Seed immediately with the selected conversation metadata so the UI
+      // never flashes back to the empty welcome screen while fetching messages.
+      setActiveConversation((prev) =>
+        prev && prev.id === conversationId
+          ? prev
+          : { ...(summary || {}), id: conversationId, title: summary?.title || 'Conversation', messages: [], files: [] }
+      );
+      setConversationLoading(true);
       try {
-        await loadConversation(conversationId);
-      } catch (error) {
-        setActiveConversation({
-          id: conversationId,
-          title: 'Conversation',
-          messages: [],
-          files: [],
-        });
+        await loadConversation(conversationId, seq);
+      } catch {
+        if (seq === convSeqRef.current && activeConversationIdRef.current === conversationId) {
+          setActiveConversation((prev) =>
+            prev && prev.id === conversationId
+              ? prev
+              : { id: conversationId, title: summary?.title || 'Conversation', messages: [], files: [] }
+          );
+        }
+      } finally {
+        if (seq === convSeqRef.current) {
+          setConversationLoading(false);
+        }
       }
     },
-    [loadConversation]
+    [loadConversation, setSelectedId]
   );
 
   const handleNewChat = useCallback(async () => {
-    const conversation = await createConversation(workspace);
-    setConversations((prev) => [conversation, ...prev]);
-    setActiveConversationId(conversation.id);
+    convSeqRef.current += 1;
+    const requestedWorkspace = workspace;
+    const conversation = await createConversation(requestedWorkspace);
+    if (workspaceRef.current !== requestedWorkspace) return null;
+    setConversations((prev) => [conversation, ...prev.filter((c) => c.id !== conversation.id)]);
+    setSelectedId(conversation.id);
     setActiveConversation({ ...conversation, messages: [], files: [] });
+    setConversationLoading(false);
     return conversation.id;
-  }, [workspace]);
+  }, [workspace, setSelectedId]);
 
   const handleDelete = useCallback(
     async (conversationId) => {
       try {
         await deleteConversationApi(conversationId);
       } catch {
-        // Remove from the UI regardless; the backend enforces cleanup.
+        // The refresh below shows the backend's real state either way.
       }
       setConversations((prev) => prev.filter((c) => c.id !== conversationId));
-      if (activeConversationId === conversationId) {
-        setActiveConversationId(null);
+      if (activeConversationIdRef.current === conversationId) {
+        convSeqRef.current += 1;
+        setSelectedId(null);
         setActiveConversation(null);
+        setConversationLoading(false);
       }
+      // Re-read the backend list so the sidebar reflects what was actually
+      // deleted rather than only the optimistic local removal.
+      await refreshConversations();
     },
-    [activeConversationId]
+    [refreshConversations, setSelectedId]
   );
 
   const handleRename = useCallback(async (conversationId, title) => {
@@ -130,9 +213,12 @@ export const useChat = (workspace) => {
       let convId = conversationId;
       if (!convId) {
         convId = await handleNewChat();
+        if (!convId) return;
       }
 
-      abortControllerRef.current = new AbortController();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const sendWorkspace = workspace;
       setIsGenerating(true);
       setLoadingStage(LOADING_PHASES.RETRIEVING_SOURCES);
 
@@ -140,89 +226,110 @@ export const useChat = (workspace) => {
       setActiveConversation((prev) =>
         prev && prev.id === convId
           ? { ...prev, messages: [...(prev.messages || []), { id: generateTempId(), role: 'user', content: question, timestamp: new Date().toISOString() }] }
-          : prev
+          : { id: convId, title: question.slice(0, 50), messages: [{ id: generateTempId(), role: 'user', content: question, timestamp: new Date().toISOString() }], files: [] }
       );
 
       try {
-        const response = await sendWorkspaceMessage(convId, question, workspace);
-        if (abortControllerRef.current?.signal.aborted) return;
+        const response = await sendWorkspaceMessage(convId, question, sendWorkspace);
+        if (controller.signal.aborted || workspaceRef.current !== sendWorkspace) return;
 
-        // Authoritative persisted state after the round trip.
-        const persisted = await getConversation(convId);
+        // Authoritative persisted state: use the conversation returned by
+        // sendWorkspaceMessage when available to avoid an extra round-trip.
+        const persisted = response?.conversation || (await getConversation(convId));
         const normalized = normalizeConversation(persisted);
-        setActiveConversation((prev) =>
-          prev && prev.id === convId ? normalized : normalized
-        );
-        setConversations((prev) =>
-          prev.map((c) =>
-            c.id === convId ? { ...c, title: persisted.title } : c
-          )
-        );
+        if (activeConversationIdRef.current === convId && workspaceRef.current === sendWorkspace) {
+          setActiveConversation(normalized);
+        }
+        if (workspaceRef.current === sendWorkspace) {
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === convId ? { ...c, title: persisted.title, updated_at: persisted.updated_at || c.updated_at } : c
+            )
+          );
+        }
         return response;
       } catch (error) {
-        if (abortControllerRef.current?.signal.aborted) return;
+        if (controller.signal.aborted || workspaceRef.current !== sendWorkspace) return;
         // The backend persists the user message and an error assistant reply.
         try {
           const persisted = await getConversation(convId);
           const normalized = normalizeConversation(persisted);
-          setActiveConversation((prev) =>
-            prev && prev.id === convId ? normalized : normalized
-          );
+          if (activeConversationIdRef.current === convId && workspaceRef.current === sendWorkspace) {
+            setActiveConversation(normalized);
+          }
         } catch {
-          setActiveConversation((prev) =>
-            prev && prev.id === convId
-              ? {
-                  ...prev,
-                  messages: [
-                    ...(prev.messages || []),
-                    { id: generateTempId(), role: 'assistant', content: `Sorry, something went wrong: ${error.message}`, timestamp: new Date().toISOString(), isError: true },
-                  ],
-                }
-              : prev
-          );
+          if (activeConversationIdRef.current === convId && workspaceRef.current === sendWorkspace) {
+            setActiveConversation((prev) =>
+              prev && prev.id === convId
+                ? {
+                    ...prev,
+                    messages: [
+                      ...(prev.messages || []),
+                      {
+                        id: generateTempId(),
+                        role: 'assistant',
+                        content: error?.message || 'The AI response service is temporarily unavailable. Please try again shortly.',
+                        timestamp: new Date().toISOString(),
+                        isError: true,
+                        retryable: Boolean(error?.retryable),
+                      },
+                    ],
+                  }
+                : prev
+            );
+          }
         }
         throw error;
       } finally {
-        setIsGenerating(false);
-        setLoadingStage('');
+        if (abortControllerRef.current === controller) {
+          setIsGenerating(false);
+          setLoadingStage('');
+        }
       }
     },
     [isGenerating, workspace, handleNewChat]
   );
 
   const handleSendStream = useCallback(
-    async (question, conversationId, metadataFilter = null) => {
+    async (question, conversationId, metadataFilter = null, forceProvider = null) => {
       if (!question.trim() || isGenerating) return;
 
       let convId = conversationId;
       if (!convId) {
         convId = await handleNewChat();
+        if (!convId) return;
       }
 
-      abortControllerRef.current = new AbortController();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+      const sendWorkspace = workspace;
       setIsGenerating(true);
       setLoadingStage(LOADING_PHASES.RETRIEVING_SOURCES);
 
       // Optimistic user bubble for immediate feedback.
-      setActiveConversation((prev) =>
-        prev && prev.id === convId
-          ? { ...prev, messages: [...(prev.messages || []), { id: generateTempId(), role: 'user', content: question, timestamp: new Date().toISOString() }] }
-          : prev
-      );
+      if (activeConversationIdRef.current === convId && workspaceRef.current === sendWorkspace) {
+        setActiveConversation((prev) =>
+          prev && prev.id === convId
+            ? { ...prev, messages: [...(prev.messages || []), { id: generateTempId(), role: 'user', content: question, timestamp: new Date().toISOString() }] }
+            : prev
+        );
+      }
 
       // Create empty assistant message for streaming
       const assistantMessageId = generateTempId();
-      setActiveConversation((prev) =>
-        prev && prev.id === convId
-          ? {
-              ...prev,
-              messages: [
-                ...(prev.messages || []),
-                { id: assistantMessageId, role: 'assistant', content: '', timestamp: new Date().toISOString(), isStreaming: true },
-              ],
-            }
-          : prev
-      );
+      if (activeConversationIdRef.current === convId && workspaceRef.current === sendWorkspace) {
+        setActiveConversation((prev) =>
+          prev && prev.id === convId
+            ? {
+                ...prev,
+                messages: [
+                  ...(prev.messages || []),
+                  { id: assistantMessageId, role: 'assistant', content: '', timestamp: new Date().toISOString(), isStreaming: true },
+                ],
+              }
+            : prev
+        );
+      }
 
       let fullAnswer = '';
       let citations = [];
@@ -231,66 +338,54 @@ export const useChat = (workspace) => {
       let agentAction = 'agentic_rag';
       let generationStarted = false;
 
+      const isCurrent = () =>
+        !controller.signal.aborted &&
+        activeConversationIdRef.current === convId &&
+        workspaceRef.current === sendWorkspace;
+
       try {
         await streamKnowledgeChat(
           question,
           metadataFilter,
           // onChunk
           (chunk, metadata) => {
+            if (controller.signal.aborted || workspaceRef.current !== sendWorkspace) return;
             if (metadata) {
               citations = metadata.citations || [];
               citationDetails = metadata.citation_details || [];
               evidenceContract = metadata.evidence_contract || evidenceContract;
               agentAction = metadata.agent_action || 'agentic_rag';
               generationStarted = true;
-              setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
+              if (abortControllerRef.current === controller) {
+                setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
+              }
             } else if (chunk) {
               if (!generationStarted) {
                 generationStarted = true;
-                setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
+                if (abortControllerRef.current === controller) {
+                  setLoadingStage(LOADING_PHASES.GENERATING_ANSWER);
+                }
               }
               fullAnswer += chunk;
-              setActiveConversation((prev) =>
-                prev && prev.id === convId
-                  ? {
-                      ...prev,
-                      messages: prev.messages.map((msg) =>
-                        msg.id === assistantMessageId
-                          ? { ...msg, content: fullAnswer }
-                          : msg
-                      ),
-                    }
-                  : prev
-              );
+              if (isCurrent()) {
+                setActiveConversation((prev) =>
+                  prev && prev.id === convId
+                    ? {
+                        ...prev,
+                        messages: prev.messages.map((msg) =>
+                          msg.id === assistantMessageId
+                            ? { ...msg, content: fullAnswer }
+                            : msg
+                        ),
+                      }
+                    : prev
+                );
+              }
             }
           },
           // onError
           (error) => {
-            if (abortControllerRef.current?.signal.aborted) return;
-            setActiveConversation((prev) =>
-              prev && prev.id === convId
-                ? {
-                    ...prev,
-                    messages: prev.messages.map((msg) =>
-                      msg.id === assistantMessageId
-                        ? { ...msg, content: `Sorry, something went wrong: ${error.message}`, isError: true, isStreaming: false }
-                        : msg
-                    ),
-                  }
-                : prev
-            );
-          },
-          // onDone
-          (finalData) => {
-            if (abortControllerRef.current?.signal.aborted) return;
-            
-            // Update final state
-            const finalCitations = finalData.citations || citations;
-            const finalCitationDetails = finalData.citation_details || citationDetails;
-            const finalEvidenceContract = finalData.evidence_contract ?? evidenceContract;
-            const finalAgentAction = finalData.agent_action || agentAction;
-            const finalAnswer = finalData.answer || fullAnswer;
-
+            if (!isCurrent()) return;
             setActiveConversation((prev) =>
               prev && prev.id === convId
                 ? {
@@ -299,11 +394,10 @@ export const useChat = (workspace) => {
                       msg.id === assistantMessageId
                         ? {
                             ...msg,
-                            content: finalAnswer,
-                            citations: finalCitations,
-                            citationDetails: finalCitationDetails,
-                            evidenceContract: finalEvidenceContract,
-                            agentAction: finalAgentAction,
+                            content: error?.message || 'The AI response service is temporarily unavailable. Please try again shortly.',
+                            isError: true,
+                            retryable: Boolean(error?.retryable),
+                            providerOffline: Boolean(error?.providerOffline),
                             isStreaming: false,
                           }
                         : msg
@@ -311,8 +405,40 @@ export const useChat = (workspace) => {
                   }
                 : prev
             );
+          },
+          // onDone
+          (finalData) => {
+            if (controller.signal.aborted || workspaceRef.current !== sendWorkspace) return;
 
-            // Update conversation title if needed
+            const finalCitations = finalData.citations || citations;
+            const finalCitationDetails = finalData.citation_details || citationDetails;
+            const finalEvidenceContract = finalData.evidence_contract ?? evidenceContract;
+            const finalAgentAction = finalData.agent_action || agentAction;
+            const finalAnswer = finalData.answer || fullAnswer;
+
+            if (activeConversationIdRef.current === convId) {
+              setActiveConversation((prev) =>
+                prev && prev.id === convId
+                  ? {
+                      ...prev,
+                      messages: prev.messages.map((msg) =>
+                        msg.id === assistantMessageId
+                          ? {
+                              ...msg,
+                              content: finalAnswer,
+                              citations: finalCitations,
+                              citationDetails: finalCitationDetails,
+                              evidenceContract: finalEvidenceContract,
+                              agentAction: finalAgentAction,
+                              isStreaming: false,
+                            }
+                          : msg
+                      ),
+                    }
+                  : prev
+              );
+            }
+
             if (finalData.question && convId) {
               setConversations((prev) =>
                 prev.map((c) =>
@@ -322,27 +448,39 @@ export const useChat = (workspace) => {
             }
           },
           convId,
-          abortControllerRef.current.signal
+          controller.signal,
+          forceProvider
         );
 
       } catch (error) {
-        if (abortControllerRef.current?.signal.aborted) return;
-        setActiveConversation((prev) =>
-          prev && prev.id === convId
-            ? {
-                ...prev,
-                messages: prev.messages.map((msg) =>
-                  msg.id === assistantMessageId
-                    ? { ...msg, content: `Sorry, something went wrong: ${error.message}`, isError: true, isStreaming: false }
-                    : msg
-                ),
-              }
-            : prev
-        );
+        if (controller.signal.aborted || workspaceRef.current !== sendWorkspace) return;
+        if (activeConversationIdRef.current === convId) {
+          setActiveConversation((prev) =>
+            prev && prev.id === convId
+              ? {
+                  ...prev,
+                  messages: prev.messages.map((msg) =>
+                    msg.id === assistantMessageId
+                      ? {
+                          ...msg,
+                          content: error?.message || 'The AI response service is temporarily unavailable. Please try again shortly.',
+                          isError: true,
+                          retryable: Boolean(error?.retryable),
+                          providerOffline: Boolean(error?.providerOffline),
+                          isStreaming: false,
+                        }
+                      : msg
+                  ),
+                }
+              : prev
+          );
+        }
         throw error;
       } finally {
-        setIsGenerating(false);
-        setLoadingStage('');
+        if (abortControllerRef.current === controller) {
+          setIsGenerating(false);
+          setLoadingStage('');
+        }
       }
     },
     [isGenerating, workspace, handleNewChat]
@@ -350,7 +488,7 @@ export const useChat = (workspace) => {
 
   const handleRegenerate = useCallback(
     async (conversationId) => {
-      const conversation = activeConversationId === conversationId ? activeConversation : null;
+      const conversation = activeConversationIdRef.current === conversationId ? activeConversation : null;
       const messages = conversation?.messages || [];
       const lastUser = [...messages].reverse().find((m) => m.role === 'user');
       if (!lastUser) return;
@@ -359,7 +497,7 @@ export const useChat = (workspace) => {
       setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, messages: trimmed } : prev));
       await handleSend(lastUser.content, conversationId);
     },
-    [activeConversationId, activeConversation, handleSend]
+    [activeConversation, handleSend]
   );
 
   const handleSearch = useCallback(
@@ -377,9 +515,10 @@ export const useChat = (workspace) => {
   return {
     conversations,
     conversationsLoading,
+    conversationLoading,
     activeConversation,
     activeConversationId,
-    setActiveConversationId,
+    setActiveConversationId: setSelectedId,
     refreshConversations,
     selectConversation,
     createConversation: handleNewChat,
@@ -387,6 +526,8 @@ export const useChat = (workspace) => {
     renameConversation: handleRename,
     sendMessage: handleSend,
     sendMessageStream: handleSendStream,
+    sendMessageStreamWithProvider: (question, conversationId, metadataFilter, provider) =>
+      handleSendStream(question, conversationId, metadataFilter, provider),
     regenerateLastResponse: handleRegenerate,
     searchConversations: handleSearch,
     isGenerating,

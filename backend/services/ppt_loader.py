@@ -13,13 +13,18 @@ No presentation, slide, or company name is hardcoded anywhere.
 from __future__ import annotations
 
 import logging
+import re
+import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from langchain_core.documents import Document
 
 logger = logging.getLogger(__name__)
 
 PPTX_EXTENSIONS = {".pptx"}
+_PPTX_SLIDE_RE = re.compile(r"^ppt/slides/slide(\d+)\.xml$")
+_PPTX_TEXT_TAG = "{http://schemas.openxmlformats.org/drawingml/2006/main}t"
 
 
 def _shape_text(shape) -> str:
@@ -98,8 +103,8 @@ def load_pptx(file: Path) -> list[Document]:
     """Load every slide of a PPTX as Documents carrying slide metadata."""
     try:
         from pptx import Presentation
-    except ImportError as exc:  # pragma: no cover - python-pptx is required
-        raise ValueError(f"PPTX support unavailable: {exc}") from exc
+    except ImportError:  # Keep PPTX text ingestion available in minimal deployments.
+        return _load_pptx_xml(file)
 
     file = Path(file)
     presentation = Presentation(str(file))
@@ -150,3 +155,49 @@ def load_pptx(file: Path) -> list[Document]:
             )
 
     return documents
+
+
+def _load_pptx_xml(file: Path) -> list[Document]:
+    """Extract slide text with stdlib XML when python-pptx is unavailable.
+
+    A .pptx file is an Open XML ZIP package. This fallback retains slide text,
+    ordering, titles and citation metadata; image OCR remains available through
+    the full python-pptx path when that optional package is installed.
+    """
+    file = Path(file)
+    try:
+        with zipfile.ZipFile(file) as archive:
+            slide_parts = sorted(
+                ((int(match.group(1)), name) for name in archive.namelist() if (match := _PPTX_SLIDE_RE.match(name))),
+                key=lambda item: item[0],
+            )
+            title = file.stem
+            documents: list[Document] = []
+            for slide_index, part_name in slide_parts:
+                root = ElementTree.fromstring(archive.read(part_name))
+                text_blocks = [node.text or "" for node in root.iter(_PPTX_TEXT_TAG) if (node.text or "").strip()]
+                slide_text = "\n".join(text_blocks).strip()
+                if not slide_text:
+                    continue
+                slide_title = text_blocks[0].strip().splitlines()[0]
+                documents.append(
+                    Document(
+                        page_content=slide_text,
+                        metadata={
+                            "source": str(file),
+                            "filename": file.name,
+                            "path": str(file),
+                            "document_title": title,
+                            "content_type": "presentation",
+                            "source_type": "presentation",
+                            "file_extension": ".pptx",
+                            "slide": slide_index,
+                            "slide_index": slide_index - 1,
+                            "section": slide_title,
+                            "text_origin": "pptx_xml",
+                        },
+                    )
+                )
+            return documents
+    except (OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        raise ValueError(f"Could not read PowerPoint presentation: {exc}") from exc

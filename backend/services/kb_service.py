@@ -394,6 +394,42 @@ def _stored_chunk_counts() -> dict[str, int]:
     return counts
 
 
+def get_document_chunks(filename: str, limit: int = 100) -> dict:
+    """Return persisted keyword/index chunks for a knowledge-base document (read-only)."""
+    safe_name = _safe_name(filename)
+    matched = [
+        record
+        for record in _enterprise_records()
+        if _record_key(record) == safe_name or _record_belongs_to(record, safe_name)
+    ]
+    bounded = max(1, min(int(limit or 100), 250))
+    chunks = []
+    for idx, record in enumerate(matched[:bounded]):
+        metadata = dict(record.get("metadata") or {})
+        chunks.append(
+            {
+                "id": str(record.get("id") or f"{safe_name}-chunk-{idx + 1}"),
+                "index": idx + 1,
+                "text": str(record.get("text") or ""),
+                "page": metadata.get("page") or metadata.get("page_number"),
+                "slide": metadata.get("slide") or metadata.get("slide_number"),
+                "sheet": metadata.get("sheet") or metadata.get("sheet_name"),
+                "row": metadata.get("row") or metadata.get("row_number"),
+                "section": metadata.get("section") or metadata.get("heading"),
+                "source_type": metadata.get("source_type"),
+                "text_origin": metadata.get("text_origin"),
+                "metadata": metadata,
+            }
+        )
+    return {
+        "filename": safe_name,
+        "total_chunks": len(matched),
+        "returned_chunks": len(chunks),
+        "truncated": len(matched) > bounded,
+        "chunks": chunks,
+    }
+
+
 def _record_document(
     file: Path,
     chunks: list[dict] | None = None,

@@ -1,19 +1,16 @@
 import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { LogIn, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 
 const Login = () => {
-  const { login } = useAuth();
+  const { login, isAuthenticated, authLoading } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
-  const from = location.state?.from?.pathname || '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -25,13 +22,19 @@ const Login = () => {
     try {
       const user = await login(email.trim(), password);
       toast.success(`Welcome back, ${user.name || user.email}`);
-      navigate(from, { replace: true });
+      navigate('/about', { replace: true });
     } catch (error) {
       toast.error(error.message || 'Login failed');
     } finally {
       setSubmitting(false);
     }
   };
+
+  // A restored session (valid HttpOnly cookies) skips the form, but only after
+  // /auth/me has answered so an expired session cannot bounce back and forth.
+  if (!authLoading && isAuthenticated) {
+    return <Navigate to="/about" replace />;
+  }
 
   return (
     <div className="min-h-full flex items-center justify-center px-6 py-10 relative overflow-hidden">
@@ -59,9 +62,9 @@ const Login = () => {
         initial={{ opacity: 0, y: 26, filter: 'blur(6px)' }}
         animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
         transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-md relative"
+        className="w-full max-w-lg relative"
       >
-        <div className="relative glass-card rounded-3xl p-8 sm:p-9 overflow-hidden">
+        <div className="relative glass-card rounded-3xl p-8 sm:p-10 overflow-hidden">
           {/* Inner top highlight for glass depth */}
           <div
             aria-hidden="true"
@@ -85,13 +88,13 @@ const Login = () => {
               </div>
             </motion.div>
             <p className="micro-label mb-2">Querya Enterprise</p>
-            <h1 className="text-3xl font-bold tracking-tight text-white">Sign in</h1>
-            <p className="text-sm text-secondary-text mt-2">Access your enterprise workspaces</p>
+            <h1 className="text-[2rem] font-semibold tracking-tight text-white">Sign in</h1>
+            <p className="text-[0.9375rem] text-secondary-text mt-2">Access your enterprise workspaces</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label htmlFor="email" className="block micro-label mb-2 text-secondary-text">
+              <label htmlFor="email" className="block text-sm font-medium mb-2 text-secondary-text">
                 Email
               </label>
               <input
@@ -101,12 +104,12 @@ const Login = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white placeholder:text-muted/80 outline-none transition-all"
+                className="w-full px-4 py-3.5 rounded-xl glass-input text-[0.9375rem] text-white placeholder:text-muted/80 outline-none transition-all"
               />
             </div>
 
             <div>
-              <label htmlFor="password" className="block micro-label mb-2 text-secondary-text">
+              <label htmlFor="password" className="block text-sm font-medium mb-2 text-secondary-text">
                 Password
               </label>
               <input
@@ -116,7 +119,7 @@ const Login = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full px-4 py-3 rounded-xl glass-input text-sm text-white placeholder:text-muted/80 outline-none transition-all"
+                className="w-full px-4 py-3.5 rounded-xl glass-input text-[0.9375rem] text-white placeholder:text-muted/80 outline-none transition-all"
               />
             </div>
 
@@ -125,15 +128,15 @@ const Login = () => {
               whileTap={{ scale: 0.985 }}
               type="submit"
               disabled={submitting}
-              className="w-full gradient-btn rounded-xl py-3 text-sm font-semibold text-white disabled:opacity-50 transition-all flex items-center justify-center gap-2"
+              className="w-full gradient-btn rounded-xl py-3.5 text-[0.9375rem] font-semibold text-white disabled:opacity-50 transition-all flex items-center justify-center gap-2"
             >
               <LogIn className="w-4 h-4" />
               {submitting ? 'Signing in...' : 'Sign in'}
             </motion.button>
 
-            <p className="text-[11px] text-muted leading-relaxed text-center pt-1">
-              Seeded development accounts are provisioned at startup from{' '}
-              <code className="text-glow/70 font-mono">data/seed_users.json</code>.
+            <p className="text-[0.8125rem] text-muted leading-relaxed text-center pt-1">
+              Accounts are provisioned by an administrator; passwords come from server-side
+              environment configuration and are never stored in the repository.
             </p>
           </form>
         </div>

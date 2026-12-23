@@ -39,6 +39,50 @@ def _csv_list(name: str, default: str) -> list[str]:
     return [item.strip().casefold() for item in os.getenv(name, default).split(",") if item.strip()]
 
 
+# Only symmetric HMAC algorithms are supported: the platform signs and verifies
+# with the shared JWT_SECRET_KEY and has no asymmetric key material.
+HMAC_ALGORITHMS = ("HS256", "HS384", "HS512")
+
+
+def _hmac_algorithm() -> str:
+    """Resolve JWT_ALGORITHM, failing closed on an unsupported value.
+
+    Silently falling back to HS256 when the configured algorithm is unknown
+    would let a typo leave tokens signed with an algorithm the operator did not
+    intend, so an invalid setting raises at startup instead.
+    """
+    algorithm = (os.getenv("JWT_ALGORITHM") or "HS256").strip().upper()
+    if algorithm not in HMAC_ALGORITHMS:
+        raise ValueError(
+            f"JWT_ALGORITHM must be one of {', '.join(HMAC_ALGORITHMS)}; got {algorithm!r}"
+        )
+    return algorithm
+
+
+def _access_token_minutes() -> int:
+    """Access-token lifetime in minutes.
+
+    ``JWT_ACCESS_TOKEN_EXPIRE_MINUTES`` is the canonical name. The legacy
+    ``JWT_ACCESS_TOKEN_MINUTES`` is still honoured so existing deployments keep
+    their configured lifetime; when neither is set the default is 15 minutes.
+    """
+    for name in ("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "JWT_ACCESS_TOKEN_MINUTES"):
+        value = os.getenv(name)
+        if value is not None and value.strip():
+            return int(value)
+    return 15
+
+
+# The Vite dev server hops ports when 5173 is taken. Browsers treat localhost and
+# 127.0.0.1 as distinct origins, so both hostnames are enumerated for each port.
+# Credentialed CORS forbids '*' here; production must override with an explicit
+# CORS_ALLOW_ORIGINS list.
+DEFAULT_CORS_ALLOW_ORIGINS = (
+    "http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175,"
+    "http://localhost:5173,http://localhost:5174,http://localhost:5175"
+)
+
+
 def _chunk_overrides(name: str = "CHUNK_SIZE_OVERRIDES") -> dict[str, tuple[int, int]]:
     """Parse per-document-type chunk windows: ``type=size:overlap`` pairs.
 
@@ -88,6 +132,25 @@ class Settings:
     ollama_think_enabled: bool
     llm_max_retries: int
     llm_retry_delay_seconds: float
+    llm_retry_max_delay_seconds: float
+    llm_retry_jitter_seconds: float
+    llm_max_concurrency: int
+    llm_queue_timeout_seconds: float
+    llm_circuit_failure_threshold: int
+    llm_circuit_cooldown_seconds: float
+    llm_benchmark_max_concurrency: int
+    llm_fallback_provider: str | None
+    llm_fallback_model: str | None
+    llm_fallback_base_url: str | None
+    llm_fallback_api_key: str | None
+    # Ordered fallback chain (comma-separated provider names, e.g.
+    # "groq,gemini"). When unset, the single LLM_FALLBACK_PROVIDER is used so
+    # existing deployments keep their behaviour.
+    llm_fallback_chain: str | None
+    groq_api_key: str | None
+    groq_model: str
+    groq_base_url: str
+    groq_timeout_seconds: int
     embedding_max_retries: int
     embedding_retry_delay_seconds: float
     google_api_key: str | None
@@ -105,6 +168,7 @@ class Settings:
     chunk_size_overrides: dict[str, tuple[int, int]]
     generation_model: str
     llm_rate_limit_message: str
+    llm_quota_exhausted_message: str
     llm_error_message: str
     reranker_model: str
     semantic_top_k: int
@@ -143,12 +207,23 @@ class Settings:
     jwt_algorithm: str
     access_token_minutes: int
     refresh_token_days: int
+    auth_cookie_secure: bool
+    auth_cookie_samesite: str
+    auth_cookie_domain: str | None
+    access_cookie_name: str
+    refresh_cookie_name: str
+    csrf_cookie_name: str
     auto_seed_users: bool
     seed_users_file: str
+    seed_users_json: str | None
+    allow_plaintext_seed_passwords: bool
+    rotate_seed_passwords: bool
     cors_allow_origins: list[str]
     connector_namespace_prefix: str
     connector_work_dir: str
+    connector_allowed_roots: list[str]
     connector_supported_extensions: list[str]
+    upload_max_bytes: int
     # ZIP archive ingestion safety limits (a malformed or hostile archive must
     # be bounded by configuration, not by service code).
     zip_max_archive_bytes: int
@@ -199,6 +274,24 @@ class Settings:
     rerank_candidate_limit: int
     rerank_skip_confidence_threshold: float
     rerank_score_cutoff: float
+    # Adaptive retrieval depth (Workstream A). The bonuses are additive to the
+    # fixed defaults and bounded by the caps, so simple factual questions keep
+    # the focused default and complex ones gain a small, predictable amount of
+    # extra evidence without an unbounded latency increase.
+    adaptive_retrieval_enabled: bool
+    adaptive_depth_bonus: int
+    adaptive_top_k_cap: int
+    adaptive_context_bonus: int
+    adaptive_character_bonus: int
+    adaptive_character_cap: int
+    # Adaptive evidence coverage (Workstream A). When a complex question's
+    # requirement is under-represented in the first-pass results, one bounded
+    # secondary retrieval pass runs for at most a few requirements. The pass is
+    # non-recursive and deduplicated, so it cannot widen retrieval unboundedly.
+    adaptive_coverage_enabled: bool
+    adaptive_secondary_max_requirements: int
+    adaptive_secondary_top_k: int
+    adaptive_secondary_min_overlap: float
     # Semantic response cache tunables
     semantic_cache_enabled: bool
     semantic_cache_threshold: float
@@ -232,13 +325,32 @@ settings = Settings(
     ollama_temperature=_float_or_none("OLLAMA_TEMPERATURE"),
     llm_max_retries=_int("LLM_MAX_RETRIES", 2),
     llm_retry_delay_seconds=_float("LLM_RETRY_DELAY_SECONDS", 1.0),
+    llm_retry_max_delay_seconds=_float("LLM_RETRY_MAX_DELAY_SECONDS", 30.0),
+    llm_retry_jitter_seconds=_float("LLM_RETRY_JITTER_SECONDS", 0.25),
+    # A single provider quota is shared by live chat and benchmarks. The gate
+    # bounds simultaneous provider calls globally; the benchmark cap keeps an
+    # evaluation run from occupying every slot.
+    llm_max_concurrency=_int("LLM_MAX_CONCURRENCY", 4),
+    llm_queue_timeout_seconds=_float("LLM_QUEUE_TIMEOUT_SECONDS", 30.0),
+    llm_circuit_failure_threshold=_int("LLM_CIRCUIT_FAILURE_THRESHOLD", 5),
+    llm_circuit_cooldown_seconds=_float("LLM_CIRCUIT_COOLDOWN_SECONDS", 60.0),
+    llm_benchmark_max_concurrency=_int("LLM_BENCHMARK_MAX_CONCURRENCY", 3),
+    llm_fallback_provider=os.getenv("LLM_FALLBACK_PROVIDER") or None,
+    llm_fallback_model=os.getenv("LLM_FALLBACK_MODEL") or None,
+    llm_fallback_base_url=os.getenv("LLM_FALLBACK_BASE_URL") or None,
+    llm_fallback_api_key=os.getenv("LLM_FALLBACK_API_KEY") or None,
+    llm_fallback_chain=os.getenv("LLM_FALLBACK_CHAIN") or None,
+    groq_api_key=os.getenv("GROQ_API_KEY") or None,
+    groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+    groq_base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+    groq_timeout_seconds=_int("GROQ_TIMEOUT_SECONDS", 120),
     ollama_max_num_predict=_int("OLLAMA_MAX_NUM_PREDICT", 2048),
     ollama_think_enabled=os.getenv("OLLAMA_THINK_ENABLED", "false").lower() == "true",
     word_count_tolerance=_float("WORD_COUNT_TOLERANCE", 0.25),
     missing_source_message=os.getenv("MISSING_SOURCE_MESSAGE", ""),
     context_document_share=_float("CONTEXT_DOCUMENT_SHARE", 0.60),
     context_visual_guarantee=os.getenv("CONTEXT_VISUAL_GUARANTEE", "true").lower() == "true",
-    context_max_chunks=_int("CONTEXT_MAX_CHUNKS", 6),
+    context_max_chunks=_int("CONTEXT_MAX_CHUNKS", 12),
     requirement_max=_int("REQUIREMENT_MAX", 4),
     requirement_retrieval_k=_int("REQUIREMENT_RETRIEVAL_K", 4),
     requirement_visual_semantic_floor=_float("REQUIREMENT_VISUAL_SEMANTIC_FLOOR", 0.45),
@@ -247,17 +359,34 @@ settings = Settings(
     grounding_enabled=os.getenv("ENTITY_GROUNDING_ENABLED", "true").lower() == "true",
     retrieval_timeout_seconds=_float("RETRIEVAL_TIMEOUT_SECONDS", 15.0),
     hybrid_fallback_on_error=os.getenv("HYBRID_FALLBACK_ON_ERROR", "true").lower() == "true",
-    dedup_similarity_threshold=_float("DEDUP_SIMILARITY_THRESHOLD", 0.60),
+    dedup_similarity_threshold=_float("DEDUP_SIMILARITY_THRESHOLD", 0.75),
     reranking_enabled=os.getenv("RERANKING_ENABLED", "true").lower() == "true",
     rerank_candidate_limit=_int("RERANK_CANDIDATE_LIMIT", 10),
-    rerank_skip_confidence_threshold=_float("RERANK_SKIP_CONFIDENCE_THRESHOLD", 0.85),
+    rerank_skip_confidence_threshold=_float("RERANK_SKIP_CONFIDENCE_THRESHOLD", 0.75),
     rerank_score_cutoff=_float("RERANK_SCORE_CUTOFF", -5.0),
+    # Adaptive retrieval depth: complex questions (multi-part, comparative,
+    # procedural, analytical) earn a bounded bonus over the fixed defaults;
+    # simple factual questions keep the focused default so latency does not
+    # rise where more evidence is not needed.
+    adaptive_retrieval_enabled=os.getenv("ADAPTIVE_RETRIEVAL_ENABLED", "true").lower() == "true",
+    adaptive_depth_bonus=_int("ADAPTIVE_DEPTH_BONUS", 2),
+    adaptive_top_k_cap=_int("ADAPTIVE_TOP_K_CAP", 16),
+    adaptive_context_bonus=_int("ADAPTIVE_CONTEXT_BONUS", 2),
+    adaptive_character_bonus=_int("ADAPTIVE_CHARACTER_BONUS", 2500),
+    adaptive_character_cap=_int("ADAPTIVE_CHARACTER_CAP", 16000),
+    # Evidence-coverage repair: only requirements whose first-pass evidence is
+    # below the overlap threshold are retried, at most the configured number,
+    # with a deeper cut. Overlap filters keep marginal chunks out of context.
+    adaptive_coverage_enabled=os.getenv("ADAPTIVE_COVERAGE_ENABLED", "true").lower() == "true",
+    adaptive_secondary_max_requirements=_int("ADAPTIVE_SECONDARY_MAX_REQUIREMENTS", 2),
+    adaptive_secondary_top_k=_int("ADAPTIVE_SECONDARY_TOP_K", 6),
+    adaptive_secondary_min_overlap=_float("ADAPTIVE_SECONDARY_MIN_OVERLAP", 0.5),
     semantic_cache_enabled=os.getenv("SEMANTIC_CACHE_ENABLED", "true").lower() == "true",
     semantic_cache_threshold=_float("SEMANTIC_CACHE_THRESHOLD", 0.95),
     semantic_cache_ttl_seconds=_int("SEMANTIC_CACHE_TTL_SECONDS", 86400),
     semantic_cache_max_entries=_int("SEMANTIC_CACHE_MAX_ENTRIES", 1000),
-    benchmark_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 2)),
-    eval_max_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 2)),
+    benchmark_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 3)),
+    eval_max_concurrency=_int("EVAL_MAX_CONCURRENCY", _int("BENCHMARK_CONCURRENCY", 3)),
     eval_metric_concurrency=_int("EVAL_METRIC_CONCURRENCY", 4),
     eval_slow_generation_ms=_int("EVAL_SLOW_GENERATION_MS", 45000),
     eval_question_timeout_seconds=_int("EVAL_QUESTION_TIMEOUT_SECONDS", 660),
@@ -283,7 +412,11 @@ settings = Settings(
     generation_model=os.getenv("LLM_MODEL", os.getenv("GENERATION_MODEL", "nemotron-3-nano:30b-cloud")),
     llm_rate_limit_message=os.getenv(
         "LLM_RATE_LIMIT_MESSAGE",
-        "The AI response service has reached its request limit. Please wait a few minutes and try again, or check the configured Ollama service and model settings.",
+        "The AI response service is temporarily rate-limited. Please try again in a moment.",
+    ),
+    llm_quota_exhausted_message=os.getenv(
+        "LLM_QUOTA_EXHAUSTED_MESSAGE",
+        "The AI response service has reached its usage limit for now. Please try again later, or ask an administrator to configure a fallback model.",
     ),
     llm_error_message=os.getenv(
         "LLM_ERROR_MESSAGE",
@@ -293,8 +426,8 @@ settings = Settings(
     semantic_top_k=_int("HYBRID_SEMANTIC_TOP_K", 20),
     keyword_top_k=_int("HYBRID_KEYWORD_TOP_K", 20),
     rrf_k=_int("HYBRID_RRF_K", 60),
-    fusion_candidate_limit=_int("HYBRID_FUSION_CANDIDATE_LIMIT", 30),
-    rerank_top_k=_int("HYBRID_RERANK_TOP_K", 5),
+    fusion_candidate_limit=_int("HYBRID_FUSION_CANDIDATE_LIMIT", 50),
+    rerank_top_k=_int("HYBRID_RERANK_TOP_K", 10),
     context_character_limit=_int("HYBRID_CONTEXT_CHARACTER_LIMIT", 12000),
     # A question that names one source file and asks for it to be explained is
     # answered from that file's own chunks, in source order. The global budget is
@@ -328,14 +461,34 @@ settings = Settings(
     memory_expiry_days=_int("MEMORY_EXPIRY_DAYS", 90),
     memory_min_score=_float("MEMORY_MIN_SCORE", 0.18),
     jwt_secret_key=os.getenv("JWT_SECRET_KEY"),
-    jwt_algorithm=os.getenv("JWT_ALGORITHM", "HS256"),
-    access_token_minutes=_int("JWT_ACCESS_TOKEN_MINUTES", 30),
+    jwt_algorithm=_hmac_algorithm(),
+    access_token_minutes=_access_token_minutes(),
     refresh_token_days=_int("JWT_REFRESH_TOKEN_DAYS", 7),
-    auto_seed_users=os.getenv("AUTO_SEED_USERS", "true").lower() == "true",
+    auth_cookie_secure=os.getenv("AUTH_COOKIE_SECURE", "false").lower() == "true",
+    auth_cookie_samesite=os.getenv("AUTH_COOKIE_SAMESITE", "lax").strip().lower() or "lax",
+    auth_cookie_domain=os.getenv("AUTH_COOKIE_DOMAIN") or None,
+    access_cookie_name=os.getenv("AUTH_ACCESS_COOKIE", "querya_access"),
+    refresh_cookie_name=os.getenv("AUTH_REFRESH_COOKIE", "querya_refresh"),
+    csrf_cookie_name=os.getenv("AUTH_CSRF_COOKIE", "querya_csrf"),
+    auto_seed_users=os.getenv("AUTO_SEED_USERS", "false").lower() == "true",
     seed_users_file=os.getenv("SEED_USERS_FILE", "data/seed_users.json"),
-    cors_allow_origins=[o.strip() for o in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()],
+    seed_users_json=os.getenv("SEED_USERS_JSON") or None,
+    allow_plaintext_seed_passwords=os.getenv("ALLOW_PLAINTEXT_SEED_PASSWORDS", "false").lower() == "true",
+    rotate_seed_passwords=os.getenv("ROTATE_SEED_PASSWORDS", "false").lower() == "true",
+    cors_allow_origins=[
+        origin.strip()
+        for origin in os.getenv(
+            "CORS_ALLOW_ORIGINS",
+            DEFAULT_CORS_ALLOW_ORIGINS,
+        ).split(",")
+        if origin.strip()
+    ],
     connector_namespace_prefix=os.getenv("CONNECTOR_NAMESPACE_PREFIX", "conn-"),
     connector_work_dir=os.getenv("CONNECTOR_WORK_DIR", "data/connectors"),
+    connector_allowed_roots=[
+        root.strip() for root in os.getenv("CONNECTOR_ALLOWED_ROOTS", "").split(os.pathsep) if root.strip()
+    ],
+    upload_max_bytes=_int("UPLOAD_MAX_BYTES", 100 * 1024 * 1024),
     connector_supported_extensions=[
         ext.strip().lower()
         for ext in os.getenv(

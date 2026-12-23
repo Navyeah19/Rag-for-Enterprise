@@ -1,48 +1,14 @@
-"""Regression guard for Q120's source-supported answerability decision."""
-
-import json
-from pathlib import Path
-
-from openpyxl import load_workbook
-from pptx import Presentation
+"""The imported evaluation question bank must not gain fabricated answers."""
+from collections import Counter
+from backend.services.evaluation_service import load_benchmark_questions
 
 
-from knowledge_base_paths import knowledge_base_file
-
-ROOT = Path(__file__).resolve().parents[1]
-DATASET = ROOT / "Evaluation" / "evaluation_dataset.json"
-
-
-def test_project_apollo_question_remains_unanswerable_without_source_evidence():
-    dataset = json.loads(DATASET.read_text(encoding="utf-8"))
-    question = next(item for item in dataset["questions"] if item["id"] == "Q120")
-    source_names = question["expected_sources"]
-
-    assert question["category"] == "Project Allocation"
-    assert question["question"] == "Who works on Project Apollo?"
-    assert question["ground_truth"] is None
-    assert question["ground_truth_status"] == "not_answerable_from_kb"
-    assert question["is_unanswerable"] is True
-    assert source_names == ["project_allocation.xlsx"]
-
-    source_paths = [knowledge_base_file(name) for name in source_names]
-    assert all(path.is_file() for path in source_paths)
-
-    workbook = load_workbook(source_paths[0], data_only=True, read_only=True)
-    allocation_values = [
-        str(value).casefold()
-        for sheet in workbook.worksheets
-        for row in sheet.iter_rows(values_only=True)
-        for value in row
-        if value is not None
-    ]
-    portfolio = Presentation(knowledge_base_file("Project Portfolio.pptx"))
-    portfolio_text = "\n".join(
-        shape.text
-        for slide in portfolio.slides
-        for shape in slide.shapes
-        if hasattr(shape, "text")
-    ).casefold()
-
-    assert not any("apollo" in value for value in allocation_values)
-    assert "apollo" not in portfolio_text
+def test_pdf_question_bank_is_exact_and_has_no_injected_ground_truth():
+    questions = load_benchmark_questions()
+    assert len(questions) == 300
+    assert questions[0].id == "Q001"
+    assert questions[-1].id == "Q300"
+    assert len({question.id for question in questions}) == 300
+    assert len(Counter(question.category for question in questions)) == 15
+    assert set(Counter(question.category for question in questions).values()) == {20}
+    assert all(question.ground_truth is None for question in questions)

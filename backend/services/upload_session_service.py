@@ -21,11 +21,11 @@ _session_chunks: dict[str, list[dict]] = {}
 
 
 def _get_upload_dir(user_id: str | None = None) -> Path:
-    if user_id:
-        user_dir = UPLOAD_FOLDER / str(user_id)
-        user_dir.mkdir(parents=True, exist_ok=True)
-        return user_dir
-    return UPLOAD_FOLDER
+    if not user_id:
+        raise ValueError("user_id is required to access upload storage")
+    user_dir = UPLOAD_FOLDER / str(user_id)
+    user_dir.mkdir(parents=True, exist_ok=True)
+    return user_dir
 
 
 def _collection_id(session_id: str) -> str:
@@ -34,11 +34,7 @@ def _collection_id(session_id: str) -> str:
 
 def _uploaded_files(user_id: str | None = None) -> list[Path]:
     target_dir = _get_upload_dir(user_id)
-    files = [file for file in target_dir.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
-    if not files and user_id and target_dir != UPLOAD_FOLDER:
-        # Fallback to shared root folder if user folder is empty (preserves legacy uploads)
-        files = [file for file in UPLOAD_FOLDER.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
-    return files
+    return [file for file in target_dir.iterdir() if file.is_file() and file.suffix.lower() in SUPPORTED_UPLOADS]
 
 
 def _load_uploaded_pdf(file: Path) -> list[Document]:
@@ -139,15 +135,14 @@ def chat_with_uploads(session_id: str, question: str, top_k: int = 5) -> dict:
 
 def delete_upload(filename: str, session_id: str | None = None, user_id: str | None = None) -> bool:
     target_dir = _get_upload_dir(user_id)
-    file_path = target_dir / filename
-    if not file_path.exists():
-        file_path = UPLOAD_FOLDER / filename
+    safe_name = Path(filename).name
+    file_path = target_dir / safe_name
     if not file_path.exists():
         return False
     file_path.unlink()
     # The UI re-indexes after a deletion. Keep in-memory state consistent until then.
     if session_id in _session_chunks:
-        _session_chunks[session_id] = [chunk for chunk in _session_chunks[session_id] if chunk["filename"] != filename]
+        _session_chunks[session_id] = [chunk for chunk in _session_chunks[session_id] if chunk["filename"] != safe_name]
     return True
 
 

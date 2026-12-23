@@ -1,9 +1,8 @@
-import json
-
-with open('Rag1/Evaluation/evaluation_dataset.json', 'r', encoding='utf-8') as f:
-    data = json.load(f)
-
-questions = data if isinstance(data, list) else data.get('questions', [])
-for q in questions:
-    if q.get('category') == 'Floor Plan':
-        print(f"{q['id']} | {q['question']} -> {q.get('ground_truth')}")
+from backend.services.evaluation_service import load_benchmark_questions
+from collections import Counter
+qs = load_benchmark_questions()
+assert len(qs) == 300
+assert len({q.id for q in qs}) == 300
+assert [q.id for q in qs] == [f"Q{i:03}" for i in range(1, 301)]
+assert set(Counter(q.category for q in qs).values()) == {20}
+print("300 questions, 15 categories x 20, unique sequential IDs")

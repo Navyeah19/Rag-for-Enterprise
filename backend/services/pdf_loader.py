@@ -41,6 +41,33 @@ def _extract_document_title(doc: fitz.Document, filepath: Path) -> str:
     return filepath.stem
 
 
+def _extract_document_properties(doc: fitz.Document) -> dict[str, str]:
+    """Document-level properties that the PDF actually declares.
+
+    Only non-empty values are returned, so a missing author or date stays
+    missing instead of being guessed from the filename.
+    """
+    try:
+        meta = doc.metadata or {}
+    except Exception:
+        return {}
+    fields = {
+        "author": "author",
+        "subject": "subject",
+        "keywords": "keywords",
+        "creator": "creator",
+        "producer": "producer",
+        "creationDate": "creationDate",
+        "modDate": "modDate",
+        "format": "format",
+    }
+    return {
+        dest: str(meta.get(source) or "").strip()
+        for source, dest in fields.items()
+        if str(meta.get(source) or "").strip()
+    }
+
+
 def _heading_from_blocks(blocks: list[dict[str, Any]]) -> str | None:
     """Detect a section heading from the first large-font text block."""
     for block in blocks:
@@ -68,6 +95,7 @@ def _extract_page_evidence(
     page_index: int,
     filepath: Path,
     doc_title: str,
+    document_metadata: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Extract structured evidence for a single PDF page."""
     rect = page.rect
@@ -97,6 +125,7 @@ def _extract_page_evidence(
         "filename": filepath.name,
         "path": str(filepath),
         "document_title": doc_title,
+        "pdf_metadata": dict(document_metadata or {}),
         "text": page_text,
         "section": section,
         "blocks": blocks,
@@ -123,10 +152,13 @@ def extract_pdf_pages(filepath: str | Path) -> list[dict[str, Any]]:
     doc = fitz.open(filepath)
     try:
         doc_title = _extract_document_title(doc, filepath)
+        document_metadata = _extract_document_properties(doc)
         pages: list[dict[str, Any]] = []
         for index in range(doc.page_count):
             page = doc.load_page(index)
-            pages.append(_extract_page_evidence(page, index, filepath, doc_title))
+            pages.append(
+                _extract_page_evidence(page, index, filepath, doc_title, document_metadata)
+            )
         return pages
     finally:
         doc.close()
@@ -144,8 +176,11 @@ def iter_evidence_pages(filepath: str | Path) -> Iterator[dict[str, Any]]:
     doc = fitz.open(filepath)
     try:
         doc_title = _extract_document_title(doc, filepath)
+        document_metadata = _extract_document_properties(doc)
         for index in range(doc.page_count):
-            yield _extract_page_evidence(doc.load_page(index), index, filepath, doc_title)
+            yield _extract_page_evidence(
+                doc.load_page(index), index, filepath, doc_title, document_metadata
+            )
     finally:
         doc.close()
 

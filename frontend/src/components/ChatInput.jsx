@@ -135,7 +135,7 @@ const ChatInput = ({
             onClick={onAttach}
             disabled={isGenerating}
             className="p-2.5 rounded-xl text-muted hover:text-secondary-text hover:bg-white/5 transition-all flex-shrink-0 disabled:opacity-40"
-            title="Attach PDF"
+            title="Attach files (up to 25)"
             type="button"
           >
             <Paperclip className="w-4 h-4" />
@@ -150,7 +150,7 @@ const ChatInput = ({
           placeholder={placeholder}
           rows={1}
           disabled={isGenerating || disabled}
-          className="flex-1 bg-transparent text-sm text-white placeholder:text-muted resize-none outline-none py-2.5 max-h-40 leading-relaxed"
+          className="flex-1 bg-transparent text-[0.9375rem] sm:text-base text-white placeholder:text-muted resize-none outline-none py-2.5 max-h-40 leading-relaxed"
         />
 
         {speechSupported && (
@@ -203,7 +203,7 @@ const ChatInput = ({
           )}
         </motion.button>
       </div>
-      <p className="text-[10px] text-muted text-center mt-2">
+      <p className="text-[0.8125rem] text-muted text-center mt-2">
         Enter to send · Shift+Enter for new line
         {showAttach && ' · Paperclip to upload PDFs'}
         {micHint && ` · ${micHint}`}

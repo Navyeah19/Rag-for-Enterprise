@@ -21,6 +21,7 @@ import os
 import secrets
 import time
 from typing import Any, Callable
+from urllib.parse import unquote
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -97,15 +98,30 @@ def _b64url_decode(data: str) -> bytes:
     return base64.urlsafe_b64decode(data + padding)
 
 
-def _sign(payload_b64: str) -> str:
+# Only symmetric HMAC algorithms are supported; config rejects anything else,
+# but signing and verification also fail closed here so the invariant does not
+# depend on the caller having validated the setting.
+_ALGORITHM_HASHES = {
+    "HS256": hashlib.sha256,
+    "HS384": hashlib.sha384,
+    "HS512": hashlib.sha512,
+}
+
+
+def _sign(payload_b64: str, algorithm: str | None = None) -> str:
+    algorithm = (algorithm or settings.jwt_algorithm).upper()
+    digestmod = _ALGORITHM_HASHES.get(algorithm)
+    if digestmod is None:
+        raise ValueError(f"Unsupported JWT algorithm: {algorithm!r}")
     message = payload_b64.encode("ascii")
-    digest = hmac.new(_secret.encode("utf-8"), message, hashlib.sha256).digest()
+    digest = hmac.new(_secret.encode("utf-8"), message, digestmod).digest()
     return _b64url_encode(digest)
 
 
 def create_access_token(user_id: str, role: str) -> str:
     now = int(time.time())
-    header = {"alg": "HS256", "typ": "JWT"}
+    algorithm = settings.jwt_algorithm
+    header = {"alg": algorithm, "typ": "JWT"}
     payload = {
         "sub": user_id,
         "role": role,
@@ -115,24 +131,50 @@ def create_access_token(user_id: str, role: str) -> str:
     }
     header_b64 = _b64url_encode(json.dumps(header).encode("utf-8"))
     payload_b64 = _b64url_encode(json.dumps(payload).encode("utf-8"))
-    signature = _sign(f"{header_b64}.{payload_b64}")
+    signature = _sign(f"{header_b64}.{payload_b64}", algorithm)
     return f"{header_b64}.{payload_b64}.{signature}"
 
 
 def decode_access_token(token: str) -> dict | None:
-    """Return the JWT payload or None if invalid/expired."""
-    try:
-        header_b64, payload_b64, signature = token.split(".")
-    except ValueError:
+    """Return the JWT payload or None if invalid, expired, or mis-signed.
+
+    The header algorithm must match ``settings.jwt_algorithm`` exactly: a token
+    minted with any other algorithm is rejected rather than re-signed with the
+    configured one, so an algorithm substitution can never validate.
+    """
+    if not isinstance(token, str) or not token:
         return None
-    expected = _sign(f"{header_b64}.{payload_b64}")
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    header_b64, payload_b64, signature = parts
+    if not header_b64 or not payload_b64 or not signature:
+        return None
+    try:
+        header = json.loads(_b64url_decode(header_b64))
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(header, dict):
+        return None
+    if str(header.get("alg", "")).upper() != settings.jwt_algorithm:
+        return None
+    try:
+        expected = _sign(f"{header_b64}.{payload_b64}", settings.jwt_algorithm)
+    except (ValueError, TypeError):
+        return None
     if not hmac.compare_digest(signature, expected):
         return None
     try:
         payload = json.loads(_b64url_decode(payload_b64))
-    except (json.JSONDecodeError, TypeError):
+    except (ValueError, TypeError):
         return None
-    if int(payload.get("exp", 0)) < int(time.time()):
+    if not isinstance(payload, dict):
+        return None
+    try:
+        expires_at = int(payload.get("exp", 0))
+    except (TypeError, ValueError):
+        return None
+    if expires_at < int(time.time()):
         return None
     return payload
 
@@ -149,16 +191,103 @@ def has_role(user: dict, required: str) -> bool:
     return role_rank(user.get("role", "viewer")) >= role_rank(required)
 
 
-def _extract_token(request: Request | None, credentials: Any = None) -> str | None:
-    if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.scheme.lower() == "bearer" and credentials.credentials:
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS", "TRACE"}
+CSRF_HEADER = "X-CSRF-Token"
+
+
+def cookie_values(request: Request | None, name: str) -> list[str]:
+    """Return every value sent for a cookie name, including duplicates.
+
+    Browsers can hold same-name cookies under different paths or domains and
+    send several in one ``Cookie`` header; ``request.cookies`` collapses them
+    into a single value, which may be a stale leftover. Reading the raw header
+    lets callers validate all candidates instead of trusting whichever one the
+    parser happened to keep.
+    """
+    if request is None:
+        return []
+    raw = request.headers.get("cookie") or ""
+    values: list[str] = []
+    for part in raw.split(";"):
+        key, separator, value = part.strip().partition("=")
+        if separator and key.strip() == name:
+            decoded = unquote(value.strip().strip('"'))
+            if decoded:
+                values.append(decoded)
+    return values
+
+
+def bearer_token(credentials: Any, request: Request) -> str | None:
+    """Extract a Bearer token from parsed credentials or the raw header.
+
+    Shared by authentication dependencies and the logout endpoint so both
+    accept the same scheme casing and spacing rules.
+    """
+    if (
+        isinstance(credentials, HTTPAuthorizationCredentials)
+        and credentials.scheme.lower() == "bearer"
+        and credentials.credentials
+    ):
         return credentials.credentials
-    if request is not None:
-        token_param = request.query_params.get("token")
-        if token_param:
-            return token_param
-        auth_hdr = request.headers.get("Authorization") or request.headers.get("authorization")
-        if auth_hdr and auth_hdr.lower().startswith("bearer "):
-            return auth_hdr.split(" ", 1)[1].strip()
+    auth_hdr = request.headers.get("Authorization") or request.headers.get("authorization")
+    if auth_hdr and auth_hdr.lower().startswith("bearer "):
+        token = auth_hdr.split(" ", 1)[1].strip()
+        return token or None
+    return None
+
+
+def csrf_token_valid(request: Request) -> bool:
+    """Double-submit check: the header must match a CSRF cookie value.
+
+    Any cookie value is accepted so that a duplicated cookie cannot shadow the
+    one the SPA echoed, while the header is still required to match a value the
+    server issued.
+    """
+    header_value = request.headers.get(CSRF_HEADER)
+    if not header_value:
+        return False
+    return any(
+        hmac.compare_digest(header_value, cookie_value)
+        for cookie_value in cookie_values(request, settings.csrf_cookie_name)
+    )
+
+
+def _enforce_csrf(request: Request) -> None:
+    """Double-submit CSRF check for cookie-authenticated unsafe requests.
+
+    Bearer-authenticated API clients are not vulnerable to browser CSRF and are
+    exempt. A cookie-authenticated POST/PUT/PATCH/DELETE must echo the CSRF
+    cookie in the ``X-CSRF-Token`` header.
+    """
+    if request.method.upper() in _SAFE_METHODS:
+        return
+    if not csrf_token_valid(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF token missing or invalid",
+        )
+
+
+def _resolve_user(token: str) -> dict | None:
+    payload = decode_access_token(token)
+    if not payload:
+        return None
+    user = storage.get_user_by_id(payload.get("sub", ""))
+    if not user or not user.get("is_active"):
+        return None
+    return user
+
+
+def _cookie_session_user(request: Request) -> dict | None:
+    """Resolve a cookie-authenticated request, tolerating duplicate cookies."""
+    tokens = cookie_values(request, settings.access_cookie_name)
+    if not tokens:
+        return None
+    _enforce_csrf(request)
+    for token in tokens:
+        user = _resolve_user(token)
+        if user:
+            return user
     return None
 
 
@@ -166,28 +295,31 @@ def get_current_user(
     request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> dict:
-    """FastAPI dependency that resolves the authenticated user from bearer header or secure token param."""
-    token = _extract_token(request, credentials)
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    payload = decode_access_token(token)
-    if not payload:
+    """Resolve the authenticated user from a bearer header or HttpOnly cookie."""
+    token = bearer_token(credentials, request)
+    if token:
+        user = _resolve_user(token)
+        if user:
+            return user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    user = storage.get_user_by_id(payload.get("sub", ""))
-    if not user or not user.get("is_active"):
+    if cookie_values(request, settings.access_cookie_name):
+        user = _cookie_session_user(request)
+        if user:
+            return user
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive",
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
-    return user
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 
 def get_optional_current_user(
@@ -195,16 +327,32 @@ def get_optional_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
 ) -> dict | None:
     """FastAPI dependency that resolves the user or returns None."""
-    token = _extract_token(request, credentials)
-    if not token:
-        return None
-    payload = decode_access_token(token)
-    if not payload:
-        return None
-    user = storage.get_user_by_id(payload.get("sub", ""))
-    if not user or not user.get("is_active"):
-        return None
-    return user
+    token = bearer_token(credentials, request)
+    if token:
+        return _resolve_user(token)
+    return _cookie_session_user(request)
+
+
+def conversation_access_allowed(conversation: dict | None, user: dict) -> bool:
+    """Authorization for loading a conversation and its transcript.
+
+    Admins may access any conversation. Everyone else must belong to the
+    conversation's workspace; owners may access their own conversation, and
+    managers may access any conversation inside a workspace they belong to.
+    """
+    if not conversation or not user:
+        return False
+    if user.get("role") == "admin":
+        return True
+    user_id = user.get("id")
+    if not user_id:
+        return False
+    workspace = conversation.get("workspace")
+    if workspace and not storage.get_workspace_member_role(workspace, user_id):
+        return False
+    if conversation.get("user_id") == user_id:
+        return True
+    return user.get("role") == "manager"
 
 
 def require_roles(*allowed: str) -> Callable[..., dict]:

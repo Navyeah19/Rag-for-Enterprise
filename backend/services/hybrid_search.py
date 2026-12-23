@@ -19,6 +19,7 @@ from backend.services.pinecone_service import search_chunks
 from backend.services.query_requirements import RetrievalRequirement
 from backend.services.query_intent import (
     broad_context_limit,
+    classify_query_complexity,
     classify_query_intent,
     extract_code_target,
     extract_named_source_files,
@@ -92,6 +93,37 @@ def _create_reranker():
 
 def _tokenize(text: str) -> list[str]:
     return re.findall(r"\w+", text.lower())
+
+
+# Coverage is judged on content words, not on the grammatical glue every
+# passage shares. Very short tokens are dropped too: they match anything and
+# would make an unrelated chunk look like it covers a requirement.
+_COVERAGE_STOPWORDS = frozenset(
+    "the a an and or of to in on for with from by at as is are was were be been "
+    "what which who whom whose when where why how does do did can could should "
+    "would will may might must this that these those it its their there about "
+    "into over under than then them they we you your our please give tell show "
+    "list all each every more most some any not no yes".split()
+)
+
+
+def _coverage_tokens(text: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", (text or "").casefold())
+        if len(token) >= 3 and token not in _COVERAGE_STOPWORDS
+    }
+
+
+def _token_coverage(wanted: set[str], have: set[str]) -> float:
+    """Fraction of ``wanted`` tokens present in ``have``.
+
+    A requirement with no content tokens is treated as covered: there is
+    nothing concrete to repair.
+    """
+    if not wanted:
+        return 1.0
+    return len(wanted & have) / len(wanted)
 
 
 # Visual questions are often phrased as complete sentences. Removing common
@@ -303,6 +335,85 @@ _RECORD_CODE_WORD = re.compile(
     r"\b(?=[a-z0-9_.-]{3,24}\b)(?=[a-z0-9_.-]*[a-z])(?=[a-z0-9_.-]*\d)[a-z0-9_.-]+\b",
     re.IGNORECASE,
 )
+
+# Record words whose set is "the records themselves": a question that asks for
+# them ("list all records", "how many records") wants every record of the
+# matched tables rather than the rows of one named entity.
+_GENERIC_RECORD_NOUNS = frozenset({
+    "record", "records", "row", "rows", "entry", "entries", "item", "items",
+    "value", "values", "result", "results", "data",
+})
+
+# Detector hints whose construction enumerates, counts or filters a record set.
+# An open "which ..." question that merely mentions records ("what records do we
+# keep about the leave policy") is a document question, not a record ask.
+_GENERIC_RECORD_ASK_HINTS = frozenset({
+    "list_all", "list_set", "every_set", "complete_list", "table_records",
+    "how_many", "total_number_of", "count_verb", "number_of_records",
+    "sum_verb", "total_amount", "filter_set", "set_matching", "set_that_match",
+})
+
+_GENERIC_RECORD_NOUN_STEMS = {_stem(word) for word in _GENERIC_RECORD_NOUNS}
+
+
+def _asks_for_generic_records(query: str) -> bool:
+    """True when the question's set noun is the records themselves.
+
+    "list all records" and "filter the records by region" name no entity or
+    column: the records of the matched tables are the answer set.
+    """
+    nouns = {_stem(word) for word in _asked_set_nouns((query or "").lower())}
+    if nouns:
+        return nouns <= _GENERIC_RECORD_NOUN_STEMS
+    match = re.search(
+        r"\b(?:how\s+many|number\s+of|count(?:\s+of)?|total(?:\s+number\s+of)?|"
+        r"sum(?:\s+of|\s+the)?|filter(?:\s+the)?)\s+"
+        r"(?:all\s+|every\s+|each\s+|the\s+)?([a-z]+)\b",
+        (query or ""),
+        re.IGNORECASE,
+    )
+    return bool(match and match.group(1).lower() in _GENERIC_RECORD_NOUNS)
+
+
+# Aggregate verbs and their quantity words. In a count/sum question ("sum the
+# amounts") these carry no entity of their own, so a word among them is not
+# evidence that the question names something outside the matched table.
+_AGGREGATE_ASK_WORDS = frozenset({
+    "how", "many", "much", "count", "counts", "counted", "counting",
+    "total", "totals", "number", "sum", "sums", "summed", "summing",
+    "average", "value", "values", "amount", "amounts",
+})
+
+_AGGREGATE_ASK_WORD_STEMS = {_stem(word) for word in _AGGREGATE_ASK_WORDS}
+
+_STRUCTURE_QUESTION_STOPWORDS = frozenset({
+    "a", "an", "the", "and", "or", "in", "on", "at", "to", "for", "from", "by",
+    "with", "of", "as", "is", "are", "was", "were", "be", "been", "being",
+    "this", "that", "these", "those", "which", "what", "who", "when", "where",
+})
+
+
+def _aggregate_ask_scoped_to_table(query: str, table: dict) -> bool:
+    """True for a count/sum question whose every content word the table records.
+
+    "sum the amounts" is an aggregate over the Amount column of the matched
+    table: the aggregate verbs and their quantity words are not entity names.
+    A content word matching no schema token would name something the answer
+    may have to look up elsewhere, so the question stays unbound.
+    """
+    content = [
+        word for word in _tokenize(query or "")
+        if word not in _STRUCTURE_QUESTION_STOPWORDS
+    ]
+    if not content:
+        return False
+    schema_tokens = set(_tokenize(str(table.get("title") or "")))
+    schema_tokens.update(_tokenize(" ".join(table.get("headers") or [])))
+    schema_stems = {_stem(token) for token in schema_tokens}
+    return all(
+        _stem(word) in _AGGREGATE_ASK_WORD_STEMS or _stem(word) in schema_stems
+        for word in content
+    )
 
 
 def _header_named_by(query_words: set[str], noun_stems: set[str], header: str) -> bool:
@@ -1885,15 +1996,19 @@ class HybridSearchService:
             if drop_metadata is None
             else ([drop_metadata] if isinstance(drop_metadata, dict) else list(drop_metadata))
         )
-        existing = self._cache.get_collection(collection_id)
-        if drop_filters:
-            chunks_to_drop = [RetrievedChunk.from_cache_record(record) for record in existing]
-            existing = [
-                record
-                for record, chunk in zip(existing, chunks_to_drop)
-                if not any(self._matches_filters(chunk, drop) for drop in drop_filters)
-            ]
-        self.index_records(collection_id, existing + records)
+        # Read, merge and replace as one operation. Several files may be uploaded
+        # concurrently to a conversation; without this lock each merge could read
+        # the same prior snapshot and overwrite another file's lexical records.
+        with self._lock:
+            existing = self._cache.get_collection(collection_id)
+            if drop_filters:
+                chunks_to_drop = [RetrievedChunk.from_cache_record(record) for record in existing]
+                existing = [
+                    record
+                    for record, chunk in zip(existing, chunks_to_drop)
+                    if not any(self._matches_filters(chunk, drop) for drop in drop_filters)
+                ]
+            self.index_records(collection_id, existing + records)
 
     def remove_collection(self, collection_id: str) -> None:
         self.index_chunks(collection_id, [])
@@ -2054,14 +2169,12 @@ class HybridSearchService:
                 metadata = dict(chunk.metadata or {})
                 metadata["visual_query_candidate"] = True
                 results.append(
-                    RetrievedChunk(
-                        **{
-                            **chunk.__dict__,
-                            "metadata": metadata,
-                            "keyword_rank": source_rank,
-                            "keyword_score": score,
-                            "rrf_score": score,
-                        }
+                    replace(
+                        chunk,
+                        metadata=metadata,
+                        keyword_rank=source_rank,
+                        keyword_score=score,
+                        rrf_score=score,
                     )
                 )
         return results
@@ -2225,15 +2338,13 @@ class HybridSearchService:
                 metadata = dict(chunk.metadata or {})
                 metadata["visual_query_candidate"] = True
                 selected.append(
-                    RetrievedChunk(
-                        **{
-                            **chunk.__dict__,
-                            "metadata": metadata,
-                            "keyword_score": source_scores[source_key],
-                            "keyword_rank": source_order.index(source_key) + 1,
-                            "semantic_score": 0.95 if source_scores[source_key] > 0 else 0.5,
-                            "rerank_score": 5.0 if source_scores[source_key] > 0 else 0.0,
-                        }
+                    replace(
+                        chunk,
+                        metadata=metadata,
+                        keyword_score=source_scores[source_key],
+                        keyword_rank=source_order.index(source_key) + 1,
+                        semantic_score=0.95 if source_scores[source_key] > 0 else 0.5,
+                        rerank_score=5.0 if source_scores[source_key] > 0 else 0.0,
                     )
                 )
         return selected
@@ -2304,20 +2415,36 @@ class HybridSearchService:
         ) if selected else []
 
     def _upload_scoped_filter(self, query: str, collection_id: str) -> dict[str, Any] | None:
-        """Narrow an upload-workspace question to the single file or language it names.
+        """Narrow an upload-workspace question to the specific file, member, or language it names.
 
         Candidate names are read from the chunks already indexed for this
-        conversation, so no project, file or language is hardcoded. An ask that
-        touches two uploads, or names none, gets no filter at all.
+        conversation, so no project, file or language is hardcoded. If the
+        question names a specific file inside a multi-file upload or ZIP archive,
+        narrow to that file first; an ask that touches two files, or names none,
+        gets no single-file filter.
         """
         loaded = self._get_bm25(collection_id)
         if not loaded:
             return None
         corpus = loaded[0]
         uploads: dict[str, set[str]] = {}
+        members: dict[str, set[str]] = {}
+        stem_to_files: dict[str, set[str]] = {}
+
         for chunk in corpus:
             metadata = chunk.metadata or {}
             upload_name = str(metadata.get("upload_filename") or "")
+            member_name = str(chunk.filename or metadata.get("filename") or "").strip()
+            if member_name:
+                m_aliases = members.setdefault(member_name, {member_name.casefold()})
+                for value in (metadata.get("original_path"), metadata.get("relative_path"), chunk.path):
+                    text = str(value or "").strip().replace("\\", "/").casefold()
+                    if text:
+                        m_aliases.add(text)
+                        m_aliases.add(text.rsplit("/", 1)[-1])
+                stem = Path(member_name).stem.casefold()
+                if len(stem) >= 3:
+                    stem_to_files.setdefault(stem, set()).add(member_name)
             if not upload_name:
                 continue
             aliases = uploads.setdefault(upload_name, {upload_name.casefold()})
@@ -2327,8 +2454,28 @@ class HybridSearchService:
                     aliases.add(text)
                     aliases.add(text.rsplit("/", 1)[-1])
 
+        q_lower = query.casefold()
+
         def mentions(alias: str) -> bool:
-            return re.search(rf"(?<![\w./-]){re.escape(alias)}(?![\w./-])", query.casefold()) is not None
+            return re.search(rf"(?<![\w./-]){re.escape(alias)}(?![\w./-])", q_lower) is not None
+
+        matched_members = {
+            name
+            for name, aliases in members.items()
+            if any(mentions(alias) for alias in aliases)
+        }
+        if len(matched_members) == 1:
+            return {"filename": next(iter(matched_members))}
+        if len(matched_members) > 1:
+            return None
+
+        # Also check unambiguous filename stems (e.g. "shorten auth" -> "auth.py").
+        matched_stems: set[str] = set()
+        for stem, names in stem_to_files.items():
+            if len(names) == 1 and mentions(stem):
+                matched_stems.update(names)
+        if len(matched_stems) == 1:
+            return {"filename": next(iter(matched_stems))}
 
         matched_uploads = {
             name
@@ -2615,14 +2762,40 @@ class HybridSearchService:
             if not self._matches_filters(chunk, metadata_filter):
                 continue
             results.append(
-                RetrievedChunk(
-                    **{**chunk.__dict__, "keyword_rank": len(results) + 1, "keyword_score": float(score)}
+                replace(
+                    chunk,
+                    keyword_rank=len(results) + 1,
+                    keyword_score=float(score),
                 )
             )
             if len(results) >= settings.keyword_top_k:
                 break
         self._log_chunks("keyword_retrieval", results, collection_id)
         return results
+
+    def keyword_candidates(
+        self,
+        query: str,
+        collection_id: str = "enterprise",
+        metadata_filter: dict[str, Any] | None = None,
+    ) -> list[RetrievedChunk]:
+        """BM25 candidates before fusion and reranking truncate the pool.
+
+        Callers that reason over several documents (for example comparative
+        analysis) need the lexical top hits even when the cross-encoder keeps
+        only a few of them for answer context. This exposes the same search
+        without changing the normal retrieval path.
+        """
+        if not query:
+            return []
+        try:
+            return self._keyword_search(query, collection_id, metadata_filter)
+        except Exception as exc:
+            logger.warning(
+                "keyword_candidate_retrieval_failed",
+                extra={"error": str(exc), "query": query},
+            )
+            return []
 
     def _semantic_search(
         self,
@@ -2937,9 +3110,25 @@ class HybridSearchService:
         max_chunks_override: int | None = None,
         character_limit_override: int | None = None,
     ) -> RetrievalResult:
-        budget = character_limit_override or settings.context_character_limit
         with timing_span("intent_detection_time"):
             intent = classify_query_intent(query) if query else None
+        # Adaptive retrieval depth (Workstream A): a complex question earns a
+        # bounded widening of the context window so complementary evidence for
+        # its sub-questions is not truncated away. The bonus is additive and
+        # capped, so simple factual lookups keep the configured budget and
+        # latency does not grow without bound.
+        _complexity = classify_query_complexity(query) if query else None
+        _adaptive_widen = bool(
+            settings.adaptive_retrieval_enabled
+            and _complexity is not None
+            and _complexity.is_complex
+        )
+        budget = character_limit_override or settings.context_character_limit
+        if _adaptive_widen and not character_limit_override:
+            budget = min(
+                settings.adaptive_character_cap,
+                budget + settings.adaptive_character_bonus,
+            )
         # Sprint 2 Phase 3: Leave Policy special case.
         # Leave Policy questions require 5+ distinct concepts (entitlement,
         # request process, approval, cancellation, carry-over). The default
@@ -2967,6 +3156,13 @@ class HybridSearchService:
             else broad_context_limit(query, settings.context_max_chunks) if query
             else settings.context_max_chunks
         )
+        if _adaptive_widen and max_chunks_override is None:
+            # Bounded additive widening: complex questions keep their
+            # complementary evidence, simple lookups keep the configured budget.
+            max_chunks = min(
+                settings.adaptive_top_k_cap,
+                max_chunks + settings.adaptive_context_bonus,
+            )
         selected: list[RetrievedChunk] = []
         citations: list[str] = []
         citation_details: list[dict[str, Any]] = []
@@ -3346,6 +3542,100 @@ class HybridSearchService:
             notes.append(note)
         return notes
 
+    def _assess_requirement_coverage(
+        self,
+        requirements: list[RetrievalRequirement],
+        chunks: list[RetrievedChunk],
+        threshold: float,
+    ) -> list[RetrievalRequirement]:
+        """Return requirements whose first-pass evidence is below ``threshold``.
+
+        Coverage is token overlap between the requirement text and the union of
+        retrieved chunk text, so several redundant passages from one source
+        cannot stand in for an absent second source.
+        """
+        if not requirements:
+            return []
+        covered_tokens: set[str] = set()
+        for chunk in chunks:
+            covered_tokens |= _coverage_tokens(chunk.text)
+        # A token shared by several requirements ("policy", "project") is not
+        # evidence that a specific requirement was retrieved; leave-policy text
+        # must not count as coverage for a security-policy requirement. Coverage
+        # is therefore measured on each requirement's distinctive tokens, with
+        # a fallback to all its tokens when nothing is distinctive.
+        token_sets = [
+            (requirement, _coverage_tokens(requirement.text))
+            for requirement in requirements
+        ]
+        frequencies: dict[str, int] = defaultdict(int)
+        for _, tokens in token_sets:
+            for token in tokens:
+                frequencies[token] += 1
+        uncovered: list[RetrievalRequirement] = []
+        for requirement, wanted in token_sets:
+            distinctive = {token for token in wanted if frequencies[token] == 1}
+            if _token_coverage(distinctive or wanted, covered_tokens) < threshold:
+                uncovered.append(requirement)
+        return uncovered
+
+    def _targeted_secondary_retrieval(
+        self,
+        requirements: list[RetrievalRequirement],
+        *,
+        collection_id: str,
+        metadata_filter: dict[str, Any] | None,
+        use_semantic: bool,
+        semantic_namespace: str | None,
+        visual_floor: float | None,
+        existing_ids: set[str],
+    ) -> list[RetrievedChunk]:
+        """Run one deeper pass for a bounded set of uncovered requirements.
+
+        This is not a recursive retry: each requirement is retrieved once at
+        ``adaptive_secondary_top_k`` depth, chunks already retrieved are
+        skipped, and a candidate must itself cover the requirement at the
+        configured overlap before it joins the context.
+        """
+        secondary: list[RetrievedChunk] = []
+        for requirement in requirements[: settings.adaptive_secondary_max_requirements]:
+            try:
+                candidates = self._retrieve_ranked(
+                    requirement.text,
+                    collection_id,
+                    metadata_filter,
+                    use_semantic,
+                    semantic_namespace,
+                    rerank_top_k=settings.adaptive_secondary_top_k,
+                    visual_floor=visual_floor if requirement.visual else None,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "adaptive_secondary_retrieval_failed",
+                    extra={"requirement": requirement.key, "error": str(exc)},
+                )
+                continue
+            wanted = _coverage_tokens(requirement.text)
+            for chunk in candidates:
+                if chunk.id in existing_ids:
+                    continue
+                if (
+                    _token_coverage(wanted, _coverage_tokens(chunk.text))
+                    <= settings.adaptive_secondary_min_overlap
+                ):
+                    # Strictly above the threshold: a candidate sharing only
+                    # the generic half of a two-word requirement ("policy") is
+                    # not evidence for the distinctive half ("security").
+                    continue
+                # Assignment, not setdefault: the retry knows which requirement
+                # this chunk repairs, and the cached corpus chunk may still
+                # carry an association from an earlier question.
+                chunk.metadata["requirement"] = requirement.key
+                chunk.metadata["coverage_retry"] = True
+                existing_ids.add(chunk.id)
+                secondary.append(chunk)
+        return secondary
+
     @timed_stage("hybrid_retrieval_time")
     def _retrieve_ranked(
         self,
@@ -3358,6 +3648,7 @@ class HybridSearchService:
         rerank_top_k: int | None = None,
         visual_floor: float | None = None,
         query_embedding: list[float] | None = None,
+        depth_bonus: int = 0,
     ) -> list[RetrievedChunk]:
         """Run the full retrieval+rerank pipeline and return the ranked chunks.
 
@@ -3365,6 +3656,10 @@ class HybridSearchService:
         requirement-aware path so each required source keeps a seat).
         ``visual_floor`` keeps image evidence whose semantic score clears the
         floor even when the CrossEncoder ranks it below the top-k boundary.
+        ``depth_bonus`` is the bounded, additive widening earned by a complex
+        question; it is applied on top of whatever top-k the intent already
+        chose and never reduces it. A bonus of zero leaves the pipeline
+        byte-identical to the fixed-depth behaviour.
         """
         timeout = settings.retrieval_timeout_seconds
         semantic: list[RetrievedChunk] = []
@@ -3461,6 +3756,14 @@ class HybridSearchService:
         elif _is_list_intent and effective_top_k is None:
             # LIST: use a larger top-k so all matched entities clear the rerank cut.
             effective_top_k = max(settings.rerank_top_k, _LIST_SEMANTIC_TOP_K)
+        if depth_bonus:
+            # Adaptive depth: widen the cut earned by a complex question on top
+            # of the intent's own choice, bounded by the configured cap. The
+            # candidate pool is raised to match so the extra seats can actually
+            # be filled instead of being pruned away before reranking.
+            base_top_k = effective_top_k if effective_top_k is not None else settings.rerank_top_k
+            effective_top_k = min(settings.adaptive_top_k_cap, base_top_k + depth_bonus)
+            candidate_limit = max(candidate_limit or 0, effective_top_k)
         with timing_span("reranking_time"):
             if effective_top_k is not None:
                 reranked = self._rerank(
@@ -3713,6 +4016,19 @@ class HybridSearchService:
             getattr(req, "visual", False) for req in (requirements or [])
         )
 
+        # Adaptive retrieval depth: a complex question (multi-part, comparative,
+        # procedural, analytical) earns a bounded additive widening of the
+        # rerank budget so each sub-question has room for its own evidence.
+        # Simple factual lookups keep the configured depth unchanged.
+        _complexity = classify_query_complexity(
+            search_query, requirement_count=len(requirements or [])
+        )
+        depth_bonus = (
+            settings.adaptive_depth_bonus
+            if settings.adaptive_retrieval_enabled and _complexity.is_complex
+            else 0
+        )
+
         if not requirements:
             ranked = self._retrieve_ranked(
                 search_query,
@@ -3722,6 +4038,7 @@ class HybridSearchService:
                 semantic_namespace,
                 visual_floor=visual_floor,
                 query_embedding=query_embedding,
+                depth_bonus=depth_bonus,
             )
             if route == "visual":
                 # A purely visual question must not fall back to a similarly
@@ -3754,6 +4071,7 @@ class HybridSearchService:
                 semantic_namespace,
                 visual_floor=visual_floor,
                 query_embedding=query_embedding,
+                depth_bonus=depth_bonus,
             )
             seen_ids = {chunk.id for chunk in merged}
             base_ranked = list(merged)
@@ -3793,9 +4111,67 @@ class HybridSearchService:
                 project_evidence = self._project_code_evidence(search_query, collection_id)
                 seen_ids.update(chunk.id for chunk in merged)
                 merged.extend(chunk for chunk in project_evidence if chunk.id not in seen_ids)
-            widen_retrieval = intent.broad or intent.kind in {
-                "cross_document", "comparison", "scenario_impact"
-            }
+
+            # Evidence-coverage assessment (Workstream A): after the per-
+            # requirement passes, check whether each requirement actually has
+            # its content words represented. A requirement that is still
+            # missing gets exactly one deeper, deduplicated pass; the repair is
+            # bounded by ``adaptive_secondary_max_requirements``.
+            if (
+                settings.adaptive_coverage_enabled
+                and _complexity.is_complex
+                and requirements
+            ):
+                first_pass = base_ranked + [
+                    chunk for group in requirement_groups for chunk in group
+                ]
+                uncovered = self._assess_requirement_coverage(
+                    requirements,
+                    first_pass,
+                    threshold=settings.adaptive_secondary_min_overlap,
+                )
+                recovered_keys: list[str] = []
+                secondary_count = 0
+                if uncovered:
+                    secondary = self._targeted_secondary_retrieval(
+                        uncovered,
+                        collection_id=collection_id,
+                        metadata_filter=effective_filter,
+                        use_semantic=use_semantic,
+                        semantic_namespace=semantic_namespace,
+                        visual_floor=visual_floor,
+                        existing_ids=seen_ids,
+                    )
+                    if secondary:
+                        by_requirement: dict[str, list[RetrievedChunk]] = {}
+                        for chunk in secondary:
+                            by_requirement.setdefault(
+                                chunk.metadata.get("requirement", "secondary"), []
+                            ).append(chunk)
+                        # Repaired groups lead the interleave so a coverage fix
+                        # is not pushed out by first-pass global hits.
+                        requirement_groups = (
+                            list(by_requirement.values()) + requirement_groups
+                        )
+                        recovered_keys = list(by_requirement)
+                        secondary_count = len(secondary)
+                logger.info(
+                    "adaptive_coverage_assessment",
+                    extra={
+                        "intent": intent.kind,
+                        "complexity": _complexity.level,
+                        "uncovered_requirements": [req.key for req in uncovered],
+                        "recovered_requirements": recovered_keys,
+                        "secondary_chunk_count": secondary_count,
+                        "coverage_threshold": settings.adaptive_secondary_min_overlap,
+                    },
+                )
+
+            widen_retrieval = (
+                intent.broad
+                or intent.kind in {"cross_document", "comparison", "scenario_impact"}
+                or (settings.adaptive_retrieval_enabled and _complexity.is_complex)
+            )
             if widen_retrieval and requirement_groups:
                 # Reserve opportunities for requirement-specific evidence among
                 # the global hits. Otherwise the global top-k can consume the
@@ -4648,11 +5024,14 @@ class HybridSearchService:
         # evidence, documents included. An unresolved comparison cue ("after a
         # leave-policy change") is a predicate, not a set ask: the question puts
         # "employees" in the sentence but does not ask for employee records.
-        # Returning the untouched result (even an empty one) also lets the
-        # agentic caller fall back to hybrid retrieval instead of treating the
-        # limitation note as authoritative evidence. A predicate that names a
-        # numeric threshold is the opposite case: it must never fall through to
-        # unfiltered records, so it keeps the unresolved-filter limitation.
+        # The untouched result also lets the agentic caller fall back to hybrid
+        # retrieval instead of treating a limitation note as authoritative
+        # evidence. A predicate that names a numeric threshold is the opposite
+        # case: it must never fall through to unfiltered records, so it keeps
+        # the unresolved-filter limitation. When no predicate is stated and
+        # ranking leads with the table's own rows, the records the question is
+        # about were found — they render, and the structured assembly drops the
+        # prose candidates that trailed them.
         if targets:
             has_filter_cue = bool(_FILTER_OPERATOR_CUE.search(query or ""))
             unresolved_numeric_predicate = bool(
@@ -4671,14 +5050,46 @@ class HybridSearchService:
                 or structured_date_filters(query, tables, targets)
                 or (
                     not cue_only_predicate
-                    and any(
-                        _question_asks_for_this_table_records(query, tables[sid])
-                        for sid in targets
+                    and (
+                        # "list all records" asks for the records themselves, so
+                        # the targets are the answer set however the rows are
+                        # spelled in the schema.
+                        _asks_for_generic_records(query)
+                        or (
+                            intent.operation in ("count", "sum")
+                            and any(
+                                _aggregate_ask_scoped_to_table(query, tables[sid])
+                                for sid in targets
+                            )
+                        )
+                        or any(
+                            _question_asks_for_this_table_records(query, tables[sid])
+                            or _query_names_table(set(_tokenize(query)), tables[sid])
+                            for sid in targets
+                        )
                     )
                 )
             )
-            if not bound and not unresolved_numeric_predicate:
-                return result
+            if not bound:
+                if unresolved_numeric_predicate:
+                    # A numeric threshold must never fall through to unfiltered
+                    # records; the unresolved-filter handling below reports it.
+                    pass
+                else:
+                    # A predicate cue the parser could not execute is not
+                    # evidence that the sentence's noun names the table: the
+                    # ask is about the communications, and the roster word
+                    # only shares a substring with the column. When ordinary
+                    # ranking already leads with a document, that prose is the
+                    # answer too. When ranking leads with the table's own
+                    # rows, the records the question is about were found —
+                    # render them and let the structured assembly drop the
+                    # prose candidates.
+                    leads_with_document = bool(result.chunks) and (
+                        (result.chunks[0].metadata or {}).get("source_type") == "document"
+                    )
+                    if cue_only_predicate or leads_with_document:
+                        return result
         if not targets:
             # Lexical scoring can miss the table a predicate belongs to: "which
             # employees does EMP021 manage?" scores no table above threshold,
@@ -4698,6 +5109,18 @@ class HybridSearchService:
             ]
             if adopted:
                 targets = adopted
+        if (
+            not targets
+            and intent.hints and set(intent.hints) & _GENERIC_RECORD_ASK_HINTS
+            and _asks_for_generic_records(query)
+            and not _FILTER_OPERATOR_CUE.search(query or "")
+        ):
+            # "list all records" names no column, entity or table: every parsed
+            # table is the record set the question asked for. Generic record
+            # nouns are scoring stopwords, so lexical scoring alone cannot
+            # select the targets. A filter cue keeps the unresolved-filter
+            # handling above instead of widening the record set.
+            targets = list(tables)
         if not targets:
             if _FILTER_OPERATOR_CUE.search(query or ""):
                 limitation = RetrievedChunk(
@@ -5396,6 +5819,28 @@ class HybridSearchService:
                         entry for entry in table.get("rows", [])
                         if entry_matches_lookup(entry)
                     ]
+                if references_an_unnamed_entity and base_answers_itself:
+                    # The row names the referenced person only by the code
+                    # another source keys them by, so that source is needed to
+                    # say who they are. When the question also names only
+                    # fields the base row already records, other sources that
+                    # merely share the identifier (an allocation keyed by
+                    # employee *and* project) add unasked columns and can
+                    # restate a field under a different meaning, so they join
+                    # only when they hold a field this question actually names.
+                    # An open question ("who is involved", "which project and
+                    # role") names no such fields and keeps the full join.
+                    directory_sids = store.directory_structured_ids()
+                    join_tables = {
+                        other_sid: other
+                        for other_sid, other in join_tables.items()
+                        if other_sid == sid
+                        or other_sid in directory_sids
+                        or missing_fields & {
+                            _norm_structured(header)
+                            for header in other.get("headers") or []
+                        }
+                    }
                 join = join_table(join_tables, sid)
                 if not join.records:
                     continue
@@ -5835,8 +6280,11 @@ class HybridSearchService:
                 and any(
                     _norm_structured(value) in lookup_ids
                     for value in re.findall(
-                        r"(?im)^\s*(?:Incident|Employee|Project) ID\s*:\s*([^\r\n]+)",
+                        # _build_context collapses the row's newlines, so the
+                        # ID field must not be anchored to a line start.
+                        r"(?:Incident|Employee|Project)[_ ]?ID\s*[:=]\s*([A-Za-z0-9_.-]+)",
                         chunk.text,
+                        re.IGNORECASE,
                     )
                 )
             ]

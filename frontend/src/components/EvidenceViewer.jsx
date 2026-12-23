@@ -32,7 +32,7 @@ import {
   PALE_PINK_COLOR,
   PALE_PINK_BORDER,
 } from '../utils/citationUtils';
-import { getDocumentPreview, getAccessToken, fetchCombinedEvidencePdf } from '../services/api';
+import { getDocumentPreview, fetchCombinedEvidencePdf } from '../services/api';
 
 if (typeof window !== 'undefined' && typeof pdfjs !== 'undefined' && pdfjs?.GlobalWorkerOptions) {
   try {
@@ -357,13 +357,8 @@ const EvidenceViewer = ({
     ? activeBBoxes
     : (activeCitationIndex === currentIndex ? initialHighlights : []);
 
-  // Prepare authenticated PDF file descriptor
-  const token = getAccessToken();
-  const pdfFileSource = combinedPdfUrl
-    ? combinedPdfUrl
-    : (typeof docUrl === 'string' && token
-        ? { url: docUrl, httpHeaders: { Authorization: `Bearer ${token}` } }
-        : docUrl);
+  // Session cookies authenticate the PDF request; no token is placed in the URL.
+  const pdfFileSource = combinedPdfUrl ? combinedPdfUrl : docUrl;
 
   const currentMeta = (combinedMapping || []).find((m) => m.combined_page === activeCombinedPage);
   const currentSourceDocName = currentMeta?.source_filename || activeCitation?.documentName || activeCitation?.filename || 'Document Preview';
@@ -379,27 +374,27 @@ const EvidenceViewer = ({
             {sourceType === 'spreadsheet' && <Table2 className="w-4 h-4 text-emerald-400" />}
             {sourceType === 'presentation' && <Presentation className="w-4 h-4 text-amber-400" />}
             {sourceType === 'image' && <ImageIcon className="w-4 h-4 text-primary" />}
-            {sourceType === 'document' && <FileCode className="w-4 h-4 text-sky-400" />}
+            {sourceType === 'document' && <FileCode className="w-4 h-4 text-primary" />}
             {sourceType === 'pdf' && <FileText className="w-4 h-4 text-primary" />}
             {sourceType === 'other' && <FileText className="w-4 h-4 text-muted" />}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-white truncate max-w-md" title={currentSourceDocName}>
+            <h3 className="text-[1.0625rem] font-semibold text-white truncate max-w-lg" title={currentSourceDocName}>
               {currentSourceDocName}
             </h3>
-            <div className="flex items-center gap-2 mt-0.5">
+            <div className="flex flex-wrap items-center gap-2 mt-0.5">
               {sourceType === 'pdf' && numPages > 1 ? (
-                <span className="text-[11px] font-mono text-primary-light">
+                <span className="text-[0.8125rem] font-mono text-primary-light">
                   {activeCombinedPage === 1
                     ? `Combined page 1 of ${numPages} | Evidence Index`
                     : `Combined page ${activeCombinedPage} of ${numPages} | Source: ${currentMeta?.source_filename || activeCitation?.documentName} | Original PDF page ${currentMeta?.original_page || targetPage}`}
                 </span>
               ) : (
-                <span className="text-[11px] font-medium text-primary-light">
+                <span className="text-[0.8125rem] font-medium text-primary-light">
                   {locationLabel}
                 </span>
               )}
-              <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-white/10 text-muted font-mono">
+              <span className="text-[0.8125rem] uppercase tracking-wider px-2 py-0.5 rounded bg-white/10 text-muted font-mono">
                 {sourceType}
               </span>
             </div>
@@ -409,7 +404,7 @@ const EvidenceViewer = ({
         {/* Multi-Citation Navigation Controls */}
         {citations && citations.length > 1 && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.05] border border-white/10">
-            <span className="text-xs text-muted font-medium">
+            <span className="text-sm text-muted font-medium">
               Citation <strong className="text-white">{activeCitationIndex + 1}</strong> of {citations.length}
             </span>
             <div className="flex items-center gap-1">
@@ -436,15 +431,15 @@ const EvidenceViewer = ({
         {/* Window Actions */}
         <div className="flex items-center gap-2">
           {sourceType === 'pdf' && (
-            <div className="flex items-center gap-1 mr-2 px-2 py-1 rounded-lg bg-white/[0.04] border border-white/5 text-xs text-muted">
+            <div className="flex items-center gap-1 mr-2 px-2 py-1 rounded-lg bg-white/[0.04] border border-white/5 text-sm text-muted">
               <button onClick={zoomOut} className="p-1 hover:text-white" title="Zoom out">
-                <ZoomOut className="w-3.5 h-3.5" />
+                <ZoomOut className="w-4 h-4" />
               </button>
-              <button onClick={() => setScale(1.0)} className="w-12 text-center font-mono hover:text-white cursor-pointer px-1 py-0.5 rounded hover:bg-white/10" title="Fit to Width">
+              <button onClick={() => setScale(1.0)} className="w-14 text-center font-mono hover:text-white cursor-pointer px-1 py-0.5 rounded hover:bg-white/10" title="Fit to Width">
                 {Math.round(scale * 100)}%
               </button>
               <button onClick={zoomIn} className="p-1 hover:text-white" title="Zoom in">
-                <ZoomIn className="w-3.5 h-3.5" />
+                <ZoomIn className="w-4 h-4" />
               </button>
             </div>
           )}
@@ -477,9 +472,9 @@ const EvidenceViewer = ({
 
       {/* Citations Tab Bar (for multi-citation cross-document jumping) */}
       {citations && citations.length > 1 && (
-        <div className="flex items-center gap-2 px-5 py-2 border-b border-white/5 bg-white/[0.01] overflow-x-auto">
-          <Layers className="w-3.5 h-3.5 text-muted flex-shrink-0" />
-          <span className="text-[11px] text-muted flex-shrink-0">Cited Sources:</span>
+        <div className="flex items-center gap-2 px-5 py-2.5 border-b border-white/5 bg-white/[0.01] overflow-x-auto">
+          <Layers className="w-4 h-4 text-muted flex-shrink-0" />
+          <span className="text-[0.8125rem] text-muted flex-shrink-0">Cited Sources:</span>
           {citations.map((cite, idx) => {
             const isSelected = idx === activeCitationIndex;
             const label = cite?.documentName || cite?.filename || `Source ${idx + 1}`;
@@ -488,14 +483,14 @@ const EvidenceViewer = ({
               <button
                 key={idx}
                 onClick={() => setActiveCitationIndex(idx)}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition-all flex-shrink-0 ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-all flex-shrink-0 ${
                   isSelected
                     ? 'bg-primary text-white font-medium shadow-md shadow-primary/20'
                     : 'bg-white/[0.04] text-muted hover:text-white hover:bg-white/[0.08]'
                 }`}
               >
-                <span className="truncate max-w-[140px]">{label}</span>
-                <span className="text-[10px] opacity-75 font-mono">({loc})</span>
+                <span className="truncate max-w-[160px]">{label}</span>
+                <span className="text-[0.8125rem] opacity-75 font-mono">({loc})</span>
               </button>
             );
           })}
@@ -522,13 +517,13 @@ const EvidenceViewer = ({
               )}
 
               {pdfError ? (
-                <div className="p-8 text-center flex flex-col items-center justify-center max-w-xl mx-auto gap-3">
-                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-3.5 py-2 rounded-xl border border-amber-500/20 text-xs">
+                <div className="p-8 text-center flex flex-col items-center justify-center max-w-2xl mx-auto gap-4">
+                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-4 py-2.5 rounded-xl border border-amber-500/20 text-sm">
                     <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                     <span>PDF rendering unavailable — showing retrieved evidence passage below</span>
                   </div>
                   {evidenceText && (
-                    <div className="w-full text-left p-4 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white/90 leading-relaxed font-sans shadow-inner">
+                    <div className="w-full text-left p-5 rounded-xl bg-white/[0.04] border border-white/10 text-[0.9375rem] text-white/90 leading-relaxed font-sans shadow-inner">
                       {evidenceText}
                     </div>
                   )}
@@ -536,6 +531,7 @@ const EvidenceViewer = ({
               ) : (
                 <Document
                   file={pdfFileSource}
+                  options={{ withCredentials: true }}
                   onLoadSuccess={({ numPages }) => {
                     setNumPages(numPages);
                     setPdfLoading(false);
@@ -564,12 +560,12 @@ const EvidenceViewer = ({
                           className="relative shadow-2xl rounded-lg overflow-hidden border border-white/10 bg-white flex flex-col items-center w-full"
                         >
                           {/* Non-obstructive page banner */}
-                          <div className="w-full bg-slate-900/90 border-b border-white/10 px-4 py-2 flex items-center justify-between text-xs text-slate-300 select-none">
+                          <div className="w-full bg-black/90 border-b border-white/10 px-4 py-2.5 flex items-center justify-between text-[0.8125rem] text-secondary-text select-none">
                             <div className="flex items-center gap-2 truncate">
                               <span className="font-semibold text-white">
                                 Combined page {pageNum} of {numPages}
                               </span>
-                              <span className="text-slate-400">|</span>
+                              <span className="text-muted">|</span>
                               {isIndexPage ? (
                                 <span className="text-primary-light font-medium">Evidence Verification Index</span>
                               ) : pageMeta ? (
@@ -583,7 +579,7 @@ const EvidenceViewer = ({
                               )}
                             </div>
                             {pageMeta?.evidence_summary && (
-                              <span className="text-[11px] text-pink-300/80 truncate max-w-xs font-mono hidden sm:inline" title={pageMeta.evidence_summary}>
+                              <span className="text-[0.8125rem] text-pink-300/80 truncate max-w-xs font-mono hidden sm:inline" title={pageMeta.evidence_summary}>
                                 {pageMeta.evidence_summary}
                               </span>
                             )}
@@ -638,8 +634,8 @@ const EvidenceViewer = ({
 
               {/* PDF Info Bar */}
               {!pdfError && highlights.length === 0 && (
-                <div className="mt-3 flex items-center gap-1.5 text-xs text-muted bg-white/[0.04] px-3 py-1.5 rounded-xl border border-white/5">
-                  <Info className="w-3.5 h-3.5 text-primary" />
+                <div className="mt-3 flex items-center gap-2 text-sm text-muted bg-white/[0.04] px-4 py-2 rounded-xl border border-white/5">
+                  <Info className="w-4 h-4 text-primary" />
                   <span>Viewing Page {activeCombinedPage}. Pale-pink highlights mark verified evidence.</span>
                 </div>
               )}
@@ -650,20 +646,20 @@ const EvidenceViewer = ({
           {sourceType === 'spreadsheet' && (
             <div className="w-full h-full flex flex-col bg-background/50 rounded-xl border border-white/10 overflow-hidden">
               {previewLoading && (
-                <div className="flex items-center justify-center h-64 text-muted gap-2">
+                <div className="flex items-center justify-center h-64 text-muted gap-2.5">
                   <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
-                  <span className="text-sm">Loading spreadsheet rows...</span>
+                  <span className="text-[0.9375rem]">Loading spreadsheet rows...</span>
                 </div>
               )}
 
               {previewError && (
-                <div className="p-8 text-center flex flex-col items-center justify-center max-w-xl mx-auto gap-3 my-auto">
-                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-3.5 py-2 rounded-xl border border-amber-500/20 text-xs">
+                <div className="p-8 text-center flex flex-col items-center justify-center max-w-2xl mx-auto gap-4 my-auto">
+                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-4 py-2.5 rounded-xl border border-amber-500/20 text-sm">
                     <Info className="w-4 h-4 flex-shrink-0" />
                     <span>Preview unavailable ({previewError}) — showing retrieved evidence passage below</span>
                   </div>
                   {evidenceText && (
-                    <div className="w-full text-left p-4 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white/90 leading-relaxed font-mono whitespace-pre-wrap">
+                    <div className="w-full text-left p-5 rounded-xl bg-white/[0.04] border border-white/10 text-[0.9375rem] text-white/90 leading-relaxed font-mono whitespace-pre-wrap">
                       {evidenceText}
                     </div>
                   )}
@@ -674,12 +670,12 @@ const EvidenceViewer = ({
                 <>
                   {/* Sheet Tabs */}
                   {previewData.sheet_names && previewData.sheet_names.length > 1 && (
-                    <div className="flex items-center gap-1 px-3 py-2 border-b border-white/10 bg-white/[0.02] overflow-x-auto">
+                    <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-white/10 bg-white/[0.02] overflow-x-auto">
                       {previewData.sheet_names.map((name) => (
                         <button
                           key={name}
                           onClick={() => setActiveSheet(name)}
-                          className={`px-3 py-1 rounded-md text-xs font-medium transition-colors ${
+                          className={`px-3.5 py-1.5 rounded-md text-sm font-medium transition-colors ${
                             (activeSheet || previewData.default_sheet) === name
                               ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                               : 'text-muted hover:text-white'
@@ -698,13 +694,13 @@ const EvidenceViewer = ({
                     const rows = currentSheetObj?.rows || [];
 
                     return (
-                      <div className="flex-1 overflow-auto">
-                        <table className="w-full text-left text-xs border-collapse font-mono">
+                      <div tabIndex={0} role="region" aria-label="Spreadsheet evidence preview" className="flex-1 overflow-auto">
+                        <table className="w-full text-left text-sm border-collapse font-mono">
                           <thead className="bg-white/[0.06] sticky top-0 z-10 border-b border-white/10">
                             <tr>
-                              <th className="px-3 py-2 text-muted font-semibold w-14 text-center border-r border-white/5">#</th>
+                              <th className="px-3.5 py-2.5 text-muted font-semibold w-14 text-center border-r border-white/5">#</th>
                               {headers.map((h, i) => (
-                                <th key={i} className="px-3 py-2 text-white/90 font-semibold border-r border-white/5 whitespace-nowrap">
+                                <th key={i} className="px-3.5 py-2.5 text-white/90 font-semibold border-r border-white/5 whitespace-nowrap">
                                   {h}
                                 </th>
                               ))}
@@ -725,10 +721,10 @@ const EvidenceViewer = ({
                                       : 'hover:bg-white/[0.02] text-white/80'
                                   }`}
                                 >
-                                  <td className={`px-3 py-2 text-center border-r border-white/5 ${
+                                  <td className={`px-3.5 py-2.5 text-center border-r border-white/5 ${
                                     isEvidenceRow ? 'text-emerald-300 font-bold bg-emerald-500/35 flex items-center justify-center gap-1' : 'text-muted'
                                   }`}>
-                                    {isEvidenceRow && <Highlighter className="w-3 h-3 text-emerald-300" />}
+                                    {isEvidenceRow && <Highlighter className="w-3.5 h-3.5 text-emerald-300" />}
                                     <span>{r.row}</span>
                                   </td>
                                   {(r.cells || []).map((cellVal, cIdx) => {
@@ -741,7 +737,7 @@ const EvidenceViewer = ({
                                       <td
                                         key={cIdx}
                                         data-evidence-cell={isEvidenceCell ? 'true' : undefined}
-                                        className={`px-3 py-2 border-r border-white/5 whitespace-nowrap ${
+                                        className={`px-3.5 py-2.5 border-r border-white/5 whitespace-nowrap ${
                                           isEvidenceCell
                                             ? 'bg-[#F8DDE6]/35 text-pink-200 font-semibold border-b border-[#F4A7BB]/50'
                                             : ''
@@ -766,22 +762,22 @@ const EvidenceViewer = ({
 
           {/* Presentation Viewer (PPTX) */}
           {sourceType === 'presentation' && (
-            <div className="w-full max-w-3xl flex flex-col gap-4">
+            <div className="w-full max-w-4xl flex flex-col gap-5">
               {previewLoading && (
-                <div className="flex items-center justify-center py-12 text-muted gap-2">
+                <div className="flex items-center justify-center py-12 text-muted gap-2.5">
                   <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-                  <span className="text-sm">Loading presentation slides...</span>
+                  <span className="text-[0.9375rem]">Loading presentation slides...</span>
                 </div>
               )}
 
               {previewError && (
-                <div className="p-8 text-center flex flex-col items-center justify-center max-w-xl mx-auto gap-3">
-                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-3.5 py-2 rounded-xl border border-amber-500/20 text-xs">
+                <div className="p-8 text-center flex flex-col items-center justify-center max-w-2xl mx-auto gap-4">
+                  <div className="flex items-center gap-2 text-amber-400 bg-amber-500/10 px-4 py-2.5 rounded-xl border border-amber-500/20 text-sm">
                     <Info className="w-4 h-4 flex-shrink-0" />
                     <span>Presentation preview unavailable — showing retrieved evidence passage below</span>
                   </div>
                   {evidenceText && (
-                    <div className="w-full text-left p-4 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white/90 leading-relaxed font-sans shadow-inner">
+                    <div className="w-full text-left p-5 rounded-xl bg-white/[0.04] border border-white/10 text-[0.9375rem] text-white/90 leading-relaxed font-sans shadow-inner">
                       {evidenceText}
                     </div>
                   )}
@@ -789,23 +785,23 @@ const EvidenceViewer = ({
               )}
 
               {previewData?.slides && !previewError && (
-                <div className="flex flex-col gap-4">
+                <div className="flex flex-col gap-5">
                   {previewData.slides
                     .filter((s) => !targetSlide || s.slide === currentSlideIndex)
                     .map((slide, idx) => (
                       <div
                         key={idx}
-                        className="p-6 rounded-2xl bg-white/[0.03] border border-amber-500/30 shadow-xl"
+                        className="p-7 rounded-2xl bg-white/[0.03] border border-amber-500/30 shadow-xl"
                       >
-                        <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-                          <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-medium text-xs">
+                        <div className="flex items-center justify-between pb-3.5 border-b border-white/10 mb-4">
+                          <span className="px-3 py-1 rounded-lg bg-amber-500/20 text-amber-300 font-medium text-sm">
                             Slide {slide.slide}
                           </span>
-                          <h4 className="text-base font-semibold text-white">
+                          <h4 className="text-[1.125rem] font-semibold text-white">
                             <HighlightedText text={slide.title} evidence={evidenceText} />
                           </h4>
                         </div>
-                        <div className="text-sm text-white/90 leading-relaxed whitespace-pre-wrap font-sans">
+                        <div className="text-[0.9375rem] sm:text-base text-white/90 leading-relaxed whitespace-pre-wrap font-sans">
                           <HighlightedText text={slide.text} evidence={evidenceText} />
                         </div>
                       </div>
@@ -817,17 +813,17 @@ const EvidenceViewer = ({
                       <button
                         onClick={() => setCurrentSlideIndex((s) => Math.max(s - 1, 1))}
                         disabled={currentSlideIndex <= 1}
-                        className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-xs disabled:opacity-30"
+                        className="px-4 py-2 rounded-lg bg-white/10 text-white text-sm font-medium disabled:opacity-30"
                       >
                         Previous Slide
                       </button>
-                      <span className="text-xs text-muted">
+                      <span className="text-sm text-muted">
                         Slide {currentSlideIndex} of {previewData.total_slides}
                       </span>
                       <button
                         onClick={() => setCurrentSlideIndex((s) => Math.min(s + 1, previewData.total_slides))}
                         disabled={currentSlideIndex >= previewData.total_slides}
-                        className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-xs disabled:opacity-30"
+                        className="px-4 py-2 rounded-lg bg-white/10 text-white text-sm font-medium disabled:opacity-30"
                       >
                         Next Slide
                       </button>
@@ -861,8 +857,8 @@ const EvidenceViewer = ({
                 ))}
               </div>
               {highlights.length === 0 && (
-                <div className="mt-2 flex items-center gap-1.5 text-xs text-glow/80 bg-primary/10 px-3 py-1 rounded-lg border border-primary/20">
-                  <Info className="w-3.5 h-3.5" />
+                <div className="mt-3 flex items-center gap-2 text-sm text-glow/80 bg-primary/10 px-3.5 py-1.5 rounded-lg border border-primary/20">
+                  <Info className="w-4 h-4" />
                   <span>Full image visual evidence (coordinate bounding-box unavailable)</span>
                 </div>
               )}
@@ -871,21 +867,21 @@ const EvidenceViewer = ({
 
           {/* Document Viewer (DOCX / TXT / Markdown) */}
           {(sourceType === 'document' || sourceType === 'other') && (
-            <div className="w-full max-w-3xl flex flex-col gap-4">
+            <div className="w-full max-w-4xl flex flex-col gap-5">
               {previewData?.sections ? (
                 previewData.sections.map((sec, idx) => (
-                  <div key={idx} className="p-5 rounded-xl bg-white/[0.03] border border-white/10">
-                    <h4 className="text-sm font-semibold text-sky-300 mb-2">
+                  <div key={idx} className="p-6 rounded-xl bg-white/[0.03] border border-white/10">
+                    <h4 className="text-[1.0625rem] font-semibold text-primary mb-2.5">
                       <HighlightedText text={sec.title} evidence={evidenceText} />
                     </h4>
-                    <p className="text-xs text-white/85 leading-relaxed whitespace-pre-wrap">
+                    <p className="text-[0.9375rem] text-white/85 leading-relaxed whitespace-pre-wrap">
                       <HighlightedText text={sec.text} evidence={evidenceText} />
                     </p>
                   </div>
                 ))
               ) : (
-                <div className="p-5 rounded-xl bg-white/[0.03] border border-white/10">
-                  <p className="text-xs text-white/85 leading-relaxed whitespace-pre-wrap">
+                <div className="p-6 rounded-xl bg-white/[0.03] border border-white/10">
+                  <p className="text-[0.9375rem] text-white/85 leading-relaxed whitespace-pre-wrap">
                     <HighlightedText text={evidenceText || 'Document content loaded.'} evidence={evidenceText} />
                   </p>
                 </div>
@@ -895,17 +891,17 @@ const EvidenceViewer = ({
         </div>
 
         {/* Evidence & Grounding Sidebar */}
-        <div className="w-full md:w-80 lg:w-96 border-t md:border-t-0 md:border-l border-white/10 bg-white/[0.015] p-4 flex flex-col gap-3 overflow-y-auto">
-          <div className="flex items-center gap-2 text-xs font-semibold text-white uppercase tracking-wider">
-            <Info className="w-3.5 h-3.5 text-primary" />
+        <div className="w-full md:w-80 lg:w-[400px] border-t md:border-t-0 md:border-l border-white/10 bg-white/[0.015] p-5 flex flex-col gap-4 overflow-y-auto">
+          <div className="flex items-center gap-2 text-sm font-semibold text-white uppercase tracking-wider">
+            <Info className="w-4 h-4 text-primary" />
             <span>Retrieved Evidence</span>
           </div>
 
           {evidenceText ? (
-            <div className="p-3.5 rounded-xl bg-[#F8DDE6]/10 border border-[#F4A7BB]/40 text-xs text-white/90 leading-relaxed font-sans shadow-inner">
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[10px] text-[#F4A7BB] font-mono font-semibold">GROUNDED PASSAGE</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#F8DDE6]/20 text-[#FCE7F0] font-mono border border-[#F4A7BB]/30">
+            <div className="p-4 rounded-xl bg-[#F8DDE6]/10 border border-[#F4A7BB]/40 text-sm text-white/90 leading-relaxed font-sans shadow-inner">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span className="text-[0.8125rem] text-[#F4A7BB] font-mono font-semibold">GROUNDED PASSAGE</span>
+                <span className="text-[0.8125rem] px-2 py-0.5 rounded bg-[#F8DDE6]/20 text-[#FCE7F0] font-mono border border-[#F4A7BB]/30">
                   Pale-Pink Highlight
                 </span>
               </div>
@@ -914,17 +910,17 @@ const EvidenceViewer = ({
               </div>
             </div>
           ) : (
-            <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/5 text-xs text-muted italic">
+            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 text-sm text-muted italic">
               Exact passage snippet unavailable. Displaying closest source location above.
             </div>
           )}
 
           {/* Location Details Card */}
-          <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-1.5 text-xs">
-            <span className="text-[10px] uppercase tracking-wider text-muted font-mono">Location Details</span>
-            <div className="flex justify-between text-white/80">
+          <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-2 text-sm">
+            <span className="text-[0.8125rem] uppercase tracking-wider text-muted font-mono">Location Details</span>
+            <div className="flex justify-between gap-2 text-white/80">
               <span className="text-muted">Document:</span>
-              <span className="font-medium truncate max-w-[160px]" title={currentSourceDocName}>
+              <span className="font-medium truncate max-w-[200px]" title={currentSourceDocName}>
                 {currentSourceDocName}
               </span>
             </div>
@@ -951,7 +947,7 @@ const EvidenceViewer = ({
                 <span className="text-muted">Filters executed over this source:</span>
                 <ul className="mt-1 space-y-0.5">
                   {appliedPredicates.map((predicate, i) => (
-                    <li key={i} className="font-mono text-xs text-sky-300 truncate" title={`${predicate.column} ${predicate.operator} ${predicate.value}`}>
+                    <li key={i} className="font-mono text-[0.8125rem] text-primary truncate" title={`${predicate.column} ${predicate.operator} ${predicate.value}`}>
                       {predicate.column} {predicate.operator} {String(predicate.value)}
                     </li>
                   ))}
@@ -968,11 +964,11 @@ const EvidenceViewer = ({
 
           {/* Evidence Index Summary (if combined PDF has multiple sources) */}
           {combinedMapping && combinedMapping.length > 1 && (
-            <div className="p-3 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-2 text-xs">
-              <span className="text-[10px] uppercase tracking-wider text-pink-300/80 font-mono font-semibold">
+            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col gap-2.5 text-sm">
+              <span className="text-[0.8125rem] uppercase tracking-wider text-pink-300/80 font-mono font-semibold">
                 Combined Evidence Mapping ({combinedMapping.length - 1} pages)
               </span>
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
                 {combinedMapping.map((entry, idx) => {
                   if (entry.combined_page === 1) return null;
                   const isActive = activeCombinedPage === entry.combined_page;
@@ -984,7 +980,7 @@ const EvidenceViewer = ({
                         const el = document.getElementById(`pdf-page-${entry.combined_page}`);
                         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
                       }}
-                      className={`w-full text-left p-1.5 rounded-lg text-[11px] transition-all flex items-start justify-between gap-2 ${
+                      className={`w-full text-left p-2.5 rounded-lg text-sm transition-all flex items-start justify-between gap-2 ${
                         isActive
                           ? 'bg-pink-500/20 text-white border border-pink-500/40'
                           : 'bg-white/[0.03] text-muted hover:text-white hover:bg-white/[0.06]'
@@ -992,9 +988,9 @@ const EvidenceViewer = ({
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-medium truncate text-white/90">{entry.source_filename}</div>
-                        <div className="text-[10px] text-muted">Orig Page {entry.original_page}</div>
+                        <div className="text-[0.8125rem] text-muted">Orig Page {entry.original_page}</div>
                       </div>
-                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-pink-200">
+                      <span className="font-mono text-[0.8125rem] px-2 py-0.5 rounded bg-white/10 text-pink-200">
                         p.{entry.combined_page}
                       </span>
                     </button>

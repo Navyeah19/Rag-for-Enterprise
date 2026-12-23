@@ -138,6 +138,10 @@ def _post_message(client, question: str) -> dict:
         f"/workspace/conversations/{conversation_id}/messages",
         json={"question": question, "workspace": WORKSPACE},
     )
+    if response.status_code == 503:
+        # A provider outage is surfaced as service-unavailable rather than
+        # stored as an answer. The body must still never carry another record.
+        return {"answer": response.json().get("detail") or "", "citations": []}
     assert response.status_code == 200
     return response.json()
 

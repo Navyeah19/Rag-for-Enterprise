@@ -58,7 +58,15 @@ from backend.services.evidence_contract import (
     validate_retrieval,
 )
 from backend.services.hybrid_search import hybrid_search_service
-from backend.services.llm_service import LLMError, generate_text, parse_json_response
+from backend.services.llm_service import (
+    LLMError,
+    clear_llm_failure,
+    clear_llm_provider_used,
+    generate_text,
+    get_llm_failure,
+    get_llm_provider_used,
+    parse_json_response,
+)
 from backend.services.providers.base import (
     output_budget_exhausted,
     record_output_budget_exhausted,
@@ -1536,6 +1544,10 @@ def run_agentic_rag(
         # generation at all, and a flag left over from an earlier request in this
         # worker thread would brand it incomplete.
         record_output_budget_exhausted(False)
+        # Planner/self-RAG stages may have failed and recovered; only the final
+        # answer generation decides whether the request itself failed.
+        clear_llm_failure()
+        clear_llm_provider_used()
         if record_evidence_absent:
             answer = record_evidence_refusal_answer()
         elif workspace == "upload" or memory_context or uploaded_files:
@@ -1548,6 +1560,10 @@ def run_agentic_rag(
             )
         else:
             answer = generate_answer(question, retrieval.context)
+
+    # A provider that could not produce an answer leaves a canned message. It
+    # must not be cached, cited or scored as if the model had answered.
+    llm_failure = get_llm_failure()
 
     # A provider that stopped at its output budget leaves a partial answer. It
     # is kept and reported as incomplete rather than stored as if finished, so
@@ -1567,6 +1583,8 @@ def run_agentic_rag(
     if use_semantic_cache and query_is_cacheable and query_embedding and answer and answer.strip():
         if answer_is_incomplete:
             logger.warning("semantic_cache_skipped_for_incomplete_answer", extra={"question": question})
+        elif llm_failure:
+            logger.warning("semantic_cache_skipped_for_llm_failure", extra={"question": question})
         else:
             semantic_cache.set(
                 query=question,
@@ -1606,6 +1624,8 @@ def run_agentic_rag(
         "workspace": workspace,
         "timings": current_timings(),
         "evidence_contract": contract.to_payload(),
+        "llm_failure": llm_failure,
+        "provider_used": get_llm_provider_used(),
     }
 
     _persist_agent_event(result, conversation_id, risk)

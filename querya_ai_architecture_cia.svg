@@ -1,0 +1,731 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1068 1120" width="1068" height="1120">
+  <foreignObject width="100%" height="100%">
+    <div xmlns="http://www.w3.org/1999/xhtml">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Querya AI Architecture with CIA, Google Drive & Email Automation</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+  body {
+    background-color: #FFFFFF;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 24px;
+    color: #1E1B4B;
+    -webkit-font-smoothing: antialiased;
+  }
+  .canvas {
+    width: 1020px;
+    background: #FFFFFF;
+    padding: 20px 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  /* Common Card Styling */
+  .card {
+    background: linear-gradient(180deg, #FAF8FF 0%, #F5F0FF 100%);
+    border: 1.5px solid #C4B5FD;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(124, 58, 237, 0.05);
+    text-align: center;
+    position: relative;
+  }
+
+  .title-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 700;
+    color: #1E1B4B;
+  }
+
+  .subtitle {
+    font-size: 12px;
+    color: #4C1D95;
+    margin-top: 4px;
+    font-weight: 500;
+  }
+
+  .subtext {
+    font-size: 11px;
+    color: #6D28D9;
+    margin-top: 2px;
+  }
+
+  .arrow-down {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 20px;
+    color: #7C3AED;
+  }
+
+  .arrow-down svg {
+    width: 18px;
+    height: 18px;
+    stroke: #7C3AED;
+    fill: none;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Stage 1 */
+  .stage-1 {
+    width: 100%;
+    padding: 12px 16px;
+  }
+
+  /* Stage 2 Row */
+  .stage-2-container {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .stage-2-main {
+    flex: 1;
+    padding: 12px 16px;
+  }
+
+  .pills-row {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 8px;
+  }
+
+  .pill {
+    padding: 4px 13px;
+    border-radius: 20px;
+    font-size: 11.5px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .pill-purple {
+    background: #EDE9FE;
+    color: #6D28D9;
+    border: 1px solid #DDD6FE;
+  }
+
+  .pill-blue {
+    background: #E0F2FE;
+    color: #0369A1;
+    border: 1px solid #BAE6FD;
+  }
+
+  .pill-amber {
+    background: #FEF3C7;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+  }
+
+  .cache-connector {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    width: 155px;
+    gap: 6px;
+  }
+
+  .connector-line {
+    display: flex;
+    align-items: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #4338CA;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .stage-2-cache {
+    width: 175px;
+    padding: 18px 12px;
+  }
+
+  /* Stage 3: Enterprise Ingestion & Hybrid Retrieval */
+  .stage-3 {
+    width: 100%;
+    padding: 10px 16px 14px 16px;
+  }
+
+  .stage-3-grid {
+    display: flex;
+    gap: 12px;
+    margin-top: 10px;
+    align-items: stretch;
+  }
+
+  .sub-card {
+    background: #FFFFFF;
+    border: 1.2px solid #DDD6FE;
+    border-radius: 8px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .sub-card-drive {
+    flex: 1.1;
+    background: linear-gradient(180deg, #F0FDF4 0%, #E8F5E9 100%);
+    border: 1.4px solid #86EFAC;
+  }
+
+  .sub-card-retrieval {
+    flex: 1;
+  }
+
+  /* Stage 4 Row */
+  .stage-4-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .stage-4-card {
+    flex: 1;
+    padding: 12px 10px;
+    height: 68px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .h-arrow {
+    color: #7C3AED;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+  }
+
+  .h-arrow svg {
+    width: 20px;
+    height: 20px;
+    stroke: #7C3AED;
+    fill: none;
+    stroke-width: 2.2;
+  }
+
+  /* Stage 5 */
+  .stage-5 {
+    width: 100%;
+    padding: 12px 16px;
+  }
+
+  /* Split Arrow Area */
+  .split-arrows-container {
+    width: 100%;
+    display: flex;
+    justify-content: space-around;
+    height: 22px;
+    position: relative;
+  }
+
+  .split-arrows-container svg {
+    width: 100%;
+    height: 22px;
+  }
+
+  /* Stage 6 Dual Paths */
+  .stage-6-row {
+    width: 100%;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .stage-6a-col {
+    flex: 0.92;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .stage-6a-card {
+    padding: 14px 16px;
+  }
+
+  .stage-7-card {
+    padding: 12px 16px;
+  }
+
+  .stage-6b-col {
+    flex: 1.18;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .stage-6b-card {
+    background: linear-gradient(180deg, #F0F9FF 0%, #E0F2FE 100%);
+    border: 1.8px solid #38BDF8;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.08);
+    padding: 14px 16px;
+  }
+
+  .cia-features-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    margin-top: 10px;
+    text-align: left;
+    padding: 0 10px;
+  }
+
+  .cia-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #0369A1;
+  }
+
+  .cia-item svg {
+    width: 15px;
+    height: 15px;
+    stroke: #0284C7;
+    fill: none;
+    stroke-width: 2;
+    flex-shrink: 0;
+  }
+
+  /* Mid Row between 7 and Impact Report */
+  .stage-7-and-report-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .stage-7-wrapper {
+    flex: 0.92;
+  }
+
+  .h-arrow-mid {
+    width: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .impact-report-wrapper {
+    flex: 1.18;
+  }
+
+  .impact-report-card {
+    padding: 12px 16px;
+  }
+
+  /* Delivery Row (Streaming & Email Automation) */
+  .delivery-row {
+    width: 100%;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .delivery-card-streaming {
+    flex: 0.95;
+    padding: 12px 16px;
+  }
+
+  .delivery-card-email {
+    flex: 1.15;
+    background: linear-gradient(180deg, #FFFBEB 0%, #FEF3C7 100%);
+    border: 1.6px solid #FBBF24;
+    box-shadow: 0 3px 10px rgba(245, 158, 11, 0.08);
+    padding: 12px 16px;
+  }
+
+  /* Converging Section */
+  .converging-container {
+    width: 100%;
+    height: 22px;
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .converging-container svg {
+    width: 100%;
+    height: 22px;
+  }
+
+  /* Stage 8 */
+  .stage-8 {
+    width: 100%;
+    padding: 12px 16px;
+  }
+
+  /* Icons */
+  .icon-svg {
+    width: 18px;
+    height: 18px;
+    stroke: #7C3AED;
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+  .icon-svg-blue {
+    stroke: #0284C7;
+  }
+  .icon-svg-green {
+    stroke: #16A34A;
+  }
+  .icon-svg-amber {
+    stroke: #D97706;
+  }
+</style>
+</head>
+<body>
+
+<div class="canvas">
+
+  <!-- 1. User Interface -->
+  <div class="card stage-1">
+    <div class="title-row">
+      <!-- Laptop Icon -->
+      <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/><path d="M7 20v-4"/><path d="M17 20v-4"/></svg>
+      <span>1. User Interface <span style="font-weight:500; color:#5B21B6;">(React + Vite)</span></span>
+    </div>
+    <div class="subtitle">Authentication &nbsp;|&nbsp; Enterprise Q&amp;A &nbsp;|&nbsp; Change Impact Analyzer &nbsp;|&nbsp; Google Drive Connector &nbsp;|&nbsp; Email Automation &nbsp;|&nbsp; Reports</div>
+  </div>
+
+  <div class="arrow-down">
+    <svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+  </div>
+
+  <!-- 2. Agentic AI & Cache -->
+  <div class="stage-2-container">
+    <div class="card stage-2-main">
+      <div class="title-row">
+        <!-- Brain Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-2.04z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-2.04z"/></svg>
+        <span>2. Agentic AI / Query Understanding</span>
+      </div>
+      <div class="subtitle">Intent Classification &nbsp;|&nbsp; Entity Extraction &nbsp;|&nbsp; Query Routing</div>
+      <div class="pills-row">
+        <span class="pill pill-purple">Enterprise Q&amp;A (RAG)</span>
+        <span class="pill pill-blue">Change Impact Analysis (CIA)</span>
+        <span class="pill pill-amber">Email Automation &amp; Alerts</span>
+      </div>
+    </div>
+
+    <!-- Bidirectional arrows to cache -->
+    <div class="cache-connector">
+      <div class="connector-line">
+        <span>Cache Hit (return answer)</span>
+        <svg width="18" height="12" viewBox="0 0 20 12" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round"><path d="M1 6h16M13 2l5 4-5 4"/></svg>
+      </div>
+      <div class="connector-line">
+        <svg width="18" height="12" viewBox="0 0 20 12" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round"><path d="M19 6H3M7 2L2 6l5 4"/></svg>
+        <span>Cache Miss (continue retrieval)</span>
+      </div>
+    </div>
+
+    <!-- Semantic Response Cache Card -->
+    <div class="card stage-2-cache">
+      <div class="title-row" style="flex-direction: column; gap:6px;">
+        <!-- Database Cylinder Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <span style="font-size:13.5px; text-align:center;">Semantic Response Cache</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow-down">
+    <svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+  </div>
+
+  <!-- 3. Enterprise Ingestion & Hybrid Retrieval -->
+  <div class="card stage-3">
+    <div class="title-row">
+      <span>3. Enterprise Ingestion &amp; Hybrid Retrieval</span>
+    </div>
+    <div class="stage-3-grid">
+      <!-- Google Drive Connection -->
+      <div class="sub-card sub-card-drive">
+        <!-- Google Drive Folder Icon -->
+        <svg class="icon-svg icon-svg-green" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 12 17 9 14"/><polyline points="12 17 15 14"/></svg>
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#14532D;">Google Drive Connection <span style="font-weight:600; color:#15803D;">(OAuth 2.0)</span></div>
+          <div class="subtext" style="color:#166534;">Docs, Sheets, Slides, PDFs &rarr; Auto-Sync &amp; Ingestion</div>
+        </div>
+      </div>
+      <!-- Semantic Search -->
+      <div class="sub-card sub-card-retrieval">
+        <svg class="icon-svg" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#1E1B4B;">Semantic Search <span style="font-weight:600; color:#6D28D9;">(Pinecone)</span></div>
+          <div class="subtext">[all-MiniLM-L6-v2, 384-dim]</div>
+        </div>
+      </div>
+      <!-- Keyword Search -->
+      <div class="sub-card sub-card-retrieval">
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <div>
+          <div style="font-size:13px; font-weight:700; color:#1E1B4B;">Keyword Search <span style="font-weight:600; color:#6D28D9;">(BM25)</span></div>
+          <div class="subtext">[Sparse Inverted Index]</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrow-down">
+    <svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+  </div>
+
+  <!-- 4. Reciprocal Rank Fusion & Ranking Pipeline -->
+  <div class="stage-4-row">
+    <div class="card stage-4-card">
+      <div class="title-row">
+        <!-- Network Nodes Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98"/><path d="m15.41 6.51-6.82 3.98"/></svg>
+        <span style="font-size:13px;">4. Reciprocal Rank Fusion (RRF)</span>
+      </div>
+    </div>
+
+    <div class="h-arrow">
+      <svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+    </div>
+
+    <div class="card stage-4-card">
+      <div class="title-row">
+        <!-- Document / Filter Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span style="font-size:13px;">Metadata / Structured Retrieval</span>
+      </div>
+      <div class="subtext">(filters, entity-based)</div>
+    </div>
+
+    <div class="h-arrow">
+      <svg viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></svg>
+    </div>
+
+    <div class="card stage-4-card">
+      <div class="title-row">
+        <!-- Cross-Encoder / Ranking Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.5 7.5 15.5 16.5"/><path d="M8.5 6h7"/></svg>
+        <span style="font-size:13px;">Cross-Encoder Reranking</span>
+      </div>
+      <div class="subtext">(relevance scoring)</div>
+    </div>
+  </div>
+
+  <div class="arrow-down">
+    <svg viewBox="0 0 24 24"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+  </div>
+
+  <!-- 5. Context Optimization -->
+  <div class="card stage-5">
+    <div class="title-row">
+      <!-- Layers Stack Icon -->
+      <svg class="icon-svg" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      <span>5. Context Optimization + Entity Grounding</span>
+    </div>
+    <div class="subtext" style="font-size:12px; margin-top:4px;">(deduplication, context reduction, relevant evidence selection)</div>
+  </div>
+
+  <!-- Split Branching Arrows to 6A and 6B -->
+  <div class="split-arrows-container">
+    <svg viewBox="0 0 1020 22" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M510 0 V5 L235 16 V22"/>
+      <path d="M230 17 l5 5 5-5"/>
+      <path d="M510 0 V5 L775 16 V22"/>
+      <path d="M770 17 l5 5 5-5"/>
+    </svg>
+  </div>
+
+  <!-- 6. Dual Execution Paths: 6A (RAG) & 6B (CIA) -->
+  <div class="stage-6-row">
+    
+    <!-- 6A Left Column -->
+    <div class="stage-6a-col">
+      <div class="card stage-6a-card">
+        <div class="title-row">
+          <!-- Chat Icon -->
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span style="font-size:14px;">6A. LLM Response Generation (RAG)</span>
+        </div>
+        <div class="subtitle" style="font-size:12px;">(NVIDIA Nemotron via Ollama)</div>
+        <div class="subtext" style="font-weight:600; margin-top:4px;">&rarr; Context-grounded answer</div>
+      </div>
+    </div>
+
+    <!-- 6B Right Column: Change Impact Analyzer (CIA) -->
+    <div class="stage-6b-col">
+      <div class="card stage-6b-card">
+        <div class="title-row">
+          <!-- Gear Icon Cyan -->
+          <svg class="icon-svg icon-svg-blue" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span style="font-size:14px; color:#0369A1;">6B. Change Impact Analyzer (CIA)</span>
+        </div>
+        <div class="subtitle" style="color:#0284C7; font-size:12px;">(Impact assessment from retrieved evidence)</div>
+
+        <!-- 6 Feature Sub-items in 2 Columns -->
+        <div class="cia-features-grid">
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M12 7v6M6 17v-4h12v4"/></svg>
+            <span>Entity Identification</span>
+          </div>
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+            <span>Evidence Classification</span>
+          </div>
+
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+            <span>Dependency Analysis</span>
+          </div>
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+            <span>Missing Information</span>
+          </div>
+
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span>Risk Assessment</span>
+          </div>
+          <div class="cia-item">
+            <svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+            <span>Recommendations</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vertical connectors between 6A/6B and 7/Impact Report -->
+  <div style="width: 100%; display: flex; justify-content: space-between; height: 18px;">
+    <div style="flex: 0.92; display: flex; justify-content: center; align-items: center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="#7C3AED" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+    </div>
+    <div style="width: 30px;"></div>
+    <div style="flex: 1.18; display: flex; justify-content: center; align-items: center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="#7C3AED" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+    </div>
+  </div>
+
+  <!-- Row with Stage 7 (left), Horizontal Arrow to Impact Report (right) -->
+  <div class="stage-7-and-report-row">
+    <!-- 7. Citation Card -->
+    <div class="stage-7-wrapper">
+      <div class="card stage-7-card">
+        <div class="title-row">
+          <svg class="icon-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h3"/></svg>
+          <span style="font-size:13.5px;">7. Citation and Source Attribution</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Horizontal connector arrow from 7 to Impact Report -->
+    <div class="h-arrow-mid">
+      <svg width="24" height="20" viewBox="0 0 24 20" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 10h18M14 4l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <!-- Impact Report Card -->
+    <div class="impact-report-wrapper">
+      <div class="card impact-report-card">
+        <div class="title-row">
+          <svg class="icon-svg" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+          <span style="font-size:13.5px;">Impact Report Generation</span>
+        </div>
+        <div class="subtext">(Summary, Dependencies, Risk, Recommendations)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vertical connectors to Dual Delivery Channels -->
+  <div style="width: 100%; display: flex; justify-content: space-between; height: 18px;">
+    <div style="flex: 0.95; display: flex; justify-content: center; align-items: center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="#7C3AED" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+    </div>
+    <div style="width: 16px;"></div>
+    <div style="flex: 1.15; display: flex; justify-content: center; align-items: center;">
+      <svg width="18" height="18" viewBox="0 0 24 24" stroke="#D97706" fill="none" stroke-width="2.2" stroke-linecap="round"><path d="M12 4v16M6 14l6 6 6-6"/></svg>
+    </div>
+  </div>
+
+  <!-- Dual Delivery: Streaming Response & Email Automation -->
+  <div class="delivery-row">
+    <!-- Streaming Response (Web UI) -->
+    <div class="card delivery-card-streaming">
+      <div class="title-row">
+        <!-- Broadcast Icon -->
+        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>
+        <span style="font-size:14px;">Streaming Response <span style="font-weight:500; color:#5B21B6;">(SSE)</span></span>
+      </div>
+      <div class="subtext">(progressive answer &amp; live analysis display)</div>
+    </div>
+
+    <!-- Email Automation (Gmail SMTP) -->
+    <div class="card delivery-card-email">
+      <div class="title-row">
+        <!-- Mail Icon Amber -->
+        <svg class="icon-svg icon-svg-amber" viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+        <span style="font-size:14px; color:#92400E;">Email Automation <span style="font-weight:600; color:#B45309;">(Gmail SMTP)</span></span>
+      </div>
+      <div class="subtext" style="color:#78350F;">Auto-Drafts, Risk Alerts, PDF Attachments &amp; STARTTLS Logs</div>
+    </div>
+  </div>
+
+  <!-- Converging arrows to Evaluation & Monitoring -->
+  <div class="converging-container">
+    <svg viewBox="0 0 1020 22" fill="none" stroke="#7C3AED" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M250 0 V6 L510 16 V22"/>
+      <path d="M770 0 V6 L510 16"/>
+      <path d="M505 17 l5 5 5-5"/>
+    </svg>
+  </div>
+
+  <!-- 8. Evaluation and Monitoring -->
+  <div class="card stage-8">
+    <div class="title-row">
+      <!-- Bar Chart Icon -->
+      <svg class="icon-svg" viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+      <span style="font-size:14px;">8. Evaluation and Monitoring</span>
+    </div>
+    <div class="subtext" style="font-size:12px; margin-top:3px;">(Faithfulness, Answer Relevancy, Context Precision, Context Recall, Citation Correctness, Email Delivery Rate, Response Latency)</div>
+  </div>
+
+</div>
+
+</body>
+</html>
+
+    </div>
+  </foreignObject>
+</svg>

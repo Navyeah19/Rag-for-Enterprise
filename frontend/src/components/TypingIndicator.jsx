@@ -17,7 +17,7 @@ const TypingIndicator = ({ stage = 'Thinking...' }) => {
           />
         ))}
       </div>
-      <span className="text-xs text-muted">{stage}</span>
+      <span className="text-sm text-muted">{stage}</span>
     </motion.div>
   );
 };

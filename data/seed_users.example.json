@@ -1,0 +1,16 @@
+{
+  "users": [
+    {
+      "email": "admin@example.com",
+      "name": "Administrator",
+      "role": "admin",
+      "password_env": "SEED_ADMIN_PASSWORD"
+    },
+    {
+      "email": "manager@example.com",
+      "name": "Manager",
+      "role": "manager",
+      "password_env": "SEED_MANAGER_PASSWORD"
+    }
+  ]
+}

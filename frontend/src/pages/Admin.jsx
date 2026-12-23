@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback, useMemo, Fragment } from 'react';
+import { useState, useEffect, useCallback, useMemo, useLayoutEffect, useRef, Fragment } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -6,7 +7,6 @@ import {
   Users,
   Boxes,
   Plug,
-  ScrollText,
   Bot,
   Mail,
   Trash2,
@@ -33,15 +33,17 @@ import {
   HelpCircle,
   Activity,
   FileText,
+  Cpu,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { MODES } from '../context/AppContext';
 import CountUp from '../components/CountUp';
 import EvaluationTab from '../components/EvaluationTab';
 import EmailTab from '../components/EmailTab';
+import GoogleDriveConnector from '../components/GoogleDriveConnector';
+import ModelUsageTab from '../components/ModelUsageTab';
 import {
   adminStats,
-  adminAudit,
-  adminAgentEvents,
   adminEvaluationSummary,
   adminEvaluationMetrics,
   adminEvaluationResults,
@@ -50,7 +52,6 @@ import {
   adminBenchmarkRuns,
   adminBenchmarkResult,
   adminBenchmarkRunRecords,
-  getEvaluationDataset,
   listUsers,
   createUser,
   updateUser,
@@ -64,88 +65,207 @@ import {
   addWorkspaceMember,
   removeWorkspaceMember,
   listConnectors,
-  createConnector,
   deleteConnector,
   runConnector,
   purgeExpiredSessions,
 } from '../services/api';
 
 const ROLES = ['admin', 'manager', 'employee', 'viewer'];
+const ADMIN_TABS = ['overview', 'users', 'workspaces', 'connectors', 'email', 'evaluation', 'models'];
+
+const initialAdminTab = () => {
+  if (typeof window === 'undefined') return 'overview';
+  const requested = new URLSearchParams(window.location.search).get('tab');
+  return ADMIN_TABS.includes(requested) ? requested : 'overview';
+};
 
 const EVAL_TARGET_MIN = 0.90;
 const EVAL_TARGET_PREFERRED = 0.95;
 const LATENCY_TARGET_MS = 10000;
 
+const ADMIN_TAB_ITEMS = [
+  { key: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { key: 'users', label: 'Users', icon: Users },
+  { key: 'workspaces', label: 'Workspaces', icon: Boxes },
+  { key: 'connectors', label: 'Connectors', icon: Plug },
+  { key: 'email', label: 'Email Assistant', icon: Mail },
+  { key: 'evaluation', label: 'Evaluation', icon: BarChart3 },
+  { key: 'models', label: 'Models & Usage', icon: Cpu },
+];
+
 const Tabs = ({ active, onChange }) => {
-  const tabs = [
-    { key: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { key: 'users', label: 'Users', icon: Users },
-    { key: 'workspaces', label: 'Workspaces', icon: Boxes },
-    { key: 'connectors', label: 'Connectors', icon: Plug },
-    { key: 'audit', label: 'Audit', icon: ScrollText },
-    { key: 'agent', label: 'Agent Events', icon: Bot },
-    { key: 'email', label: 'Email Assistant', icon: Mail },
-    { key: 'evaluation', label: 'Evaluation', icon: BarChart3 },
-  ];
+  const railRef = useRef(null);
+  const tabRefs = useRef({});
+  const activeRef = useRef(active);
+  activeRef.current = active;
+
+  const [hoveredKey, setHoveredKey] = useState(null);
+  const [indicator, setIndicator] = useState({ left: 0, width: 0 });
+  const [transitionsEnabled, setTransitionsEnabled] = useState(false);
+
+  const visualActive = hoveredKey ?? active;
+
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    const button = tabRefs.current[visualActive];
+    if (!rail || !button) return undefined;
+
+    const measure = () => {
+      const nextLeft = button.offsetLeft;
+      const nextWidth = button.offsetWidth;
+      setIndicator((prev) => (
+        prev.left === nextLeft && prev.width === nextWidth
+          ? prev
+          : { left: nextLeft, width: nextWidth }
+      ));
+    };
+
+    measure();
+
+    let cancelled = false;
+    let rafId = null;
+    if (!transitionsEnabled && button.offsetWidth > 0) {
+      rafId = window.requestAnimationFrame(() => {
+        if (!cancelled) setTransitionsEnabled(true);
+      });
+    }
+
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        if (!cancelled) measure();
+      });
+    }
+
+    let observer;
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+    } else {
+      observer = new ResizeObserver(measure);
+      observer.observe(rail);
+    }
+
+    return () => {
+      cancelled = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (observer) {
+        observer.disconnect();
+      } else {
+        window.removeEventListener('resize', measure);
+      }
+    };
+  }, [visualActive, transitionsEnabled]);
+
+  const handleMouseEnter = (key) => {
+    setHoveredKey(key);
+    if (activeRef.current === key) {
+      return;
+    }
+    activeRef.current = key;
+    onChange(key);
+  };
+
+  const handleRailMouseLeave = () => {
+    setHoveredKey(null);
+  };
+
+  const handleClick = (key) => {
+    setHoveredKey(null);
+    if (activeRef.current !== key) {
+      activeRef.current = key;
+      onChange(key);
+    }
+  };
+
+  const handleFocus = (event, key) => {
+    if (!event.currentTarget.matches?.(':focus-visible')) return;
+    setHoveredKey(null);
+    if (activeRef.current !== key) {
+      activeRef.current = key;
+      onChange(key);
+    }
+  };
+
   return (
-    <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white/[0.04] border border-border mb-6 overflow-x-auto">
-      {tabs.map(({ key, label, icon: Icon }) => (
+    <nav
+      className="admin-tab-rail mb-6"
+      aria-label="Admin sections"
+      ref={railRef}
+      onMouseLeave={handleRailMouseLeave}
+    >
+      <span
+        className="admin-tab-indicator"
+        aria-hidden="true"
+        style={{
+          width: `${indicator.width}px`,
+          transform: `translate3d(${indicator.left}px, 0, 0)`,
+          opacity: indicator.width > 0 ? 1 : 0,
+          transition: transitionsEnabled ? undefined : 'none',
+        }}
+      />
+      {ADMIN_TAB_ITEMS.map(({ key, label }) => (
         <button
           key={key}
-          onClick={() => onChange(key)}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all whitespace-nowrap ${
-            active === key
-              ? 'bg-primary/20 text-white border border-primary/30'
-              : 'text-muted hover:text-secondary-text border border-transparent'
-          }`}
+          ref={(element) => { tabRefs.current[key] = element; }}
+          type="button"
+          onClick={() => handleClick(key)}
+          onMouseEnter={() => handleMouseEnter(key)}
+          onFocus={(event) => handleFocus(event, key)}
+          aria-current={active === key ? 'page' : undefined}
+          className={`admin-tab-pill ${visualActive === key ? 'is-active' : ''}`}
         >
-          <Icon className="w-3.5 h-3.5" />
-          {label}
+          <motion.span className="admin-tab-label" whileTap={{ scale: 1.025 }} transition={{ duration: 0.16, ease: 'easeOut' }}>{label}</motion.span>
         </button>
       ))}
-    </div>
+    </nav>
   );
 };
 
 const StatCard = ({ icon: Icon, label, value, accent }) => (
-  <div className="admin-stat-card group p-5 rounded-2xl border transition-colors">
-    <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-surface-active/55 border border-border/10 mb-3">
-      <Icon className={`w-4 h-4 ${accent || 'text-glow'}`} />
-    </span>
-    <p className="text-[10px] uppercase tracking-widest text-muted mb-1">{label}</p>
-    <p className="text-2xl font-semibold text-white tabular-nums leading-none">
+  <div className="admin-overview-stat group border-b border-white/[0.09] px-4 py-6 transition-colors hover:bg-white/[0.025]">
+    <div className="flex min-w-0 items-center gap-3">
+      <Icon className={`h-5 w-5 shrink-0 ${accent || 'text-muted'}`} />
+      <p className="truncate text-[0.9375rem] font-medium text-secondary-text">{label}</p>
+    </div>
+    <p className="mt-4 text-4xl font-semibold leading-none tabular-nums tracking-tight text-white">
       <CountUp value={value ?? '—'} />
     </p>
   </div>
 );
 
 const OverviewTab = ({ stats, onPurge }) => (
-  <div className="space-y-5">
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+  <div className="space-y-10">
+    <section aria-labelledby="admin-overview-heading">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-2 text-[0.8125rem] font-semibold uppercase tracking-[0.12em] text-muted">Platform snapshot</p>
+          <h2 id="admin-overview-heading" className="text-[1.375rem] sm:text-2xl font-semibold tracking-tight text-white">Overview</h2>
+        </div>
+        <span className="text-sm text-muted">Workspace activity at a glance</span>
+      </div>
+      <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard icon={Users} label="Users" value={stats?.users} accent="text-success" />
       <StatCard icon={Boxes} label="Workspaces" value={stats?.workspaces} accent="text-glow" />
       <StatCard icon={LayoutDashboard} label="Conversations" value={stats?.conversations} />
       <StatCard icon={Bot} label="Messages" value={stats?.messages} accent="text-primary" />
-      <StatCard icon={Plug} label="Connectors" value={stats?.connectors} accent="text-secondary-text" />
       <StatCard icon={Mail} label="Email Log" value={stats?.email_log_entries} accent="text-glow" />
-      <StatCard icon={Bot} label="Agent Events" value={stats?.agent_events} accent="text-success" />
-      <StatCard icon={ScrollText} label="Audit Events" value={stats?.audit_events} />
+      <StatCard icon={Plug} label="Connectors" value={stats?.connectors} />
       <StatCard icon={LayoutDashboard} label="KB Documents" value={stats?.kb_documents} />
       <StatCard icon={Clock} label="Memory Entries" value={stats?.memory_entries} />
-    </div>
-    <div className="admin-stat-card p-5 rounded-2xl flex flex-wrap items-center justify-between gap-3">
+      </div>
+    </section>
+    <section className="flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.10] pt-8" aria-labelledby="session-housekeeping-heading">
       <div>
-        <p className="text-sm font-medium text-white">Session housekeeping</p>
-        <p className="text-[11px] text-muted">Remove refresh-token sessions that have expired.</p>
+        <h3 id="session-housekeeping-heading" className="text-[1.125rem] font-medium text-white">Session housekeeping</h3>
+        <p className="mt-1.5 text-[0.9375rem] text-muted">Remove refresh-token sessions that have expired.</p>
       </div>
       <button
         onClick={onPurge}
-        className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium text-error bg-error/10 border border-error/30 hover:bg-error/20 transition-colors"
+        className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-error bg-error/10 border border-error/30 hover:bg-error/20 transition-colors"
       >
-        <Trash2 className="w-3.5 h-3.5" />
+        <Trash2 className="w-4 h-4" />
         Purge expired sessions
       </button>
-    </div>
+    </section>
   </div>
 );
 
@@ -229,29 +349,29 @@ const UsersTab = ({ onChanged }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <form
         onSubmit={handleCreate}
-        className="p-4 rounded-2xl bg-white/[0.04] border border-border space-y-3"
+        className="p-6 rounded-2xl bg-white/[0.04] border border-border space-y-4"
       >
-        <p className="text-[10px] uppercase tracking-widest text-muted flex items-center gap-1.5">
-          <UserPlus className="w-3.5 h-3.5 text-primary" /> Create user
+        <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-muted flex items-center gap-2">
+          <UserPlus className="w-4 h-4 text-primary" /> Create user
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
           <input
             type="email"
             required
             placeholder="email@company.com"
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <input
             type="text"
             placeholder="Full name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <input
             type="password"
@@ -260,12 +380,12 @@ const UsersTab = ({ onChanged }) => {
             placeholder="Temporary password (min 8)"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <select
             value={form.role}
             onChange={(e) => setForm({ ...form, role: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white focus:outline-none focus:border-primary/50"
           >
             {ROLES.map((role) => (
               <option key={role} value={role} className="bg-background">
@@ -276,63 +396,63 @@ const UsersTab = ({ onChanged }) => {
         </div>
         <button
           type="submit"
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium gradient-btn text-white"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[0.9375rem] font-medium gradient-btn text-white"
         >
-          <Plus className="w-3.5 h-3.5" /> Create user
+          <Plus className="w-4 h-4" /> Create user
         </button>
       </form>
 
       <div className="rounded-2xl bg-white/[0.04] border border-border overflow-hidden">
-        <div className="px-4 py-3 border-b border-border flex items-center justify-between">
-          <p className="text-xs font-medium text-white">Users ({users.length})</p>
+        <div className="px-6 py-4 border-b border-border flex items-center justify-between">
+          <p className="text-[1.0625rem] font-medium text-white">Users ({users.length})</p>
         </div>
         {loading ? (
-          <p className="text-xs text-muted text-center py-8">Loading users...</p>
+          <p className="text-[0.9375rem] text-muted text-center py-10">Loading users...</p>
         ) : (
           <div className="divide-y divide-border">
             {users.map((target) => (
-              <div key={target.id} className="flex items-center gap-3 px-4 py-3">
+              <div key={target.id} className="flex flex-wrap items-center gap-3.5 px-6 py-4">
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-white truncate">
+                  <p className="text-[0.9375rem] text-white truncate">
                     {target.name || '—'} <span className="text-muted">· {target.email}</span>
                   </p>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/15 text-glow capitalize">
+                  <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                    <span className="text-[0.8125rem] px-2.5 py-0.5 rounded-full bg-primary/15 text-glow capitalize">
                       {target.role}
                     </span>
                     <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full capitalize ${
+                      className={`text-[0.8125rem] px-2.5 py-0.5 rounded-full capitalize ${
                         target.is_active ? 'bg-success/15 text-success' : 'bg-error/15 text-error'
                       }`}
                     >
                       {target.is_active ? 'active' : 'disabled'}
                     </span>
                     {target.id === user?.id && (
-                      <span className="text-[10px] text-muted">you</span>
+                      <span className="text-[0.8125rem] text-muted">you</span>
                     )}
                   </div>
                 </div>
                 <button
                   onClick={() => setResetFor(resetFor === target.id ? null : target.id)}
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] text-secondary-text bg-white/[0.04] border border-border hover:border-primary/40"
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm text-secondary-text bg-white/[0.04] border border-border hover:border-primary/40"
                   title="Reset password"
                 >
-                  <KeyRound className="w-3 h-3" />
+                  <KeyRound className="w-3.5 h-3.5" />
                   Reset
                 </button>
                 <button
                   onClick={() => handleToggleActive(target)}
-                  className="px-2.5 py-1.5 rounded-lg text-[10px] text-secondary-text bg-white/[0.04] border border-border hover:border-glow/40"
+                  className="px-3.5 py-2 rounded-lg text-sm text-secondary-text bg-white/[0.04] border border-border hover:border-glow/40"
                   title={target.is_active ? 'Disable' : 'Enable'}
                 >
                   {target.is_active ? 'Disable' : 'Enable'}
                 </button>
                 <button
                   onClick={() => handleDelete(target)}
-                  className="p-1.5 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40"
+                  className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40"
                   title="Delete user"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
@@ -342,8 +462,8 @@ const UsersTab = ({ onChanged }) => {
 
       {resetFor && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-6">
-          <div className="glass-card p-6 w-full max-w-sm space-y-4 rounded-2xl">
-            <p className="text-sm font-medium text-white">Reset password</p>
+          <div className="glass-card p-7 w-full max-w-md space-y-5 rounded-2xl">
+            <p className="text-[1.1875rem] font-semibold text-white">Reset password</p>
             <input
               type="password"
               autoFocus
@@ -351,21 +471,21 @@ const UsersTab = ({ onChanged }) => {
               placeholder="New password (min 8)"
               value={resetPassword}
               onChange={(e) => setResetPassword(e.target.value)}
-              className="w-full glass-input rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+              className="w-full glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
             />
-            <div className="flex gap-2">
+            <div className="flex gap-3">
               <button
                 onClick={() => handleReset({ id: resetFor })}
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium gradient-btn text-white"
+                className="flex-1 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-[0.9375rem] font-medium gradient-btn text-white"
               >
-                <Save className="w-3.5 h-3.5" /> Save
+                <Save className="w-4 h-4" /> Save
               </button>
               <button
                 onClick={() => {
                   setResetFor(null);
                   setResetPassword('');
                 }}
-                className="px-4 py-2.5 rounded-xl text-xs text-muted bg-white/[0.04] border border-border"
+                className="px-5 py-2.5 rounded-xl text-[0.9375rem] text-muted bg-white/[0.04] border border-border"
               >
                 Cancel
               </button>
@@ -460,51 +580,51 @@ const WorkspacesTab = ({ onChanged }) => {
   };
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleCreate} className="p-4 rounded-2xl bg-white/[0.04] border border-border space-y-3">
-        <p className="text-[10px] uppercase tracking-widest text-muted">Create workspace</p>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+    <div className="space-y-7">
+      <form onSubmit={handleCreate} className="p-6 rounded-2xl bg-white/[0.04] border border-border space-y-4">
+        <p className="text-[0.8125rem] font-semibold uppercase tracking-[0.1em] text-muted">Create workspace</p>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3.5">
           <input
             required
             placeholder="workspace-key"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <input
             placeholder="Display name"
             value={form.display_name}
             onChange={(e) => setForm({ ...form, display_name: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <input
             placeholder="Description"
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
+            className="glass-input rounded-xl px-4 py-3 text-[0.9375rem] text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
           />
           <button
             type="submit"
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium gradient-btn text-white"
+            className="flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-[0.9375rem] font-medium gradient-btn text-white"
           >
-            <Plus className="w-3.5 h-3.5" /> Create
+            <Plus className="w-4 h-4" /> Create
           </button>
         </div>
       </form>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         {workspaces.map((workspace) => (
-          <div key={workspace.name} className="rounded-2xl bg-white/[0.04] border border-border p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-white">{workspace.display_name || workspace.name}</p>
-                <p className="text-[11px] text-muted">
+          <div key={workspace.name} className="rounded-2xl bg-white/[0.04] border border-border p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[1.0625rem] font-medium text-white truncate">{workspace.display_name || workspace.name}</p>
+                <p className="text-sm text-muted mt-0.5">
                   {workspace.name} · {workspace.description || 'No description'}
                 </p>
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2 shrink-0">
                 <span
-                  className={`text-[10px] px-2 py-1 rounded-full ${
+                  className={`text-[0.8125rem] px-3 py-1 rounded-full ${
                     workspace.is_isolated ? 'bg-success/15 text-success' : 'bg-glow/15 text-glow'
                   }`}
                 >
@@ -512,25 +632,25 @@ const WorkspacesTab = ({ onChanged }) => {
                 </span>
                 <button
                   onClick={() => handleToggleIsolated(workspace)}
-                  className="p-1.5 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-glow hover:border-glow/40"
+                  className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-glow hover:border-glow/40"
                   title="Toggle isolation"
                 >
-                  <RefreshCw className="w-3 h-3" />
+                  <RefreshCw className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => handleDelete(workspace.name)}
                   disabled={workspace.name === 'enterprise' || workspace.name === 'upload'}
-                  className="p-1.5 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40 disabled:opacity-30"
+                  className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40 disabled:opacity-30"
                   title="Delete workspace"
                 >
-                  <Trash2 className="w-3 h-3" />
+                  <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <select
-                className="flex-1 glass-input rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
+                className="flex-1 glass-input rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none"
                 defaultValue=""
                 onChange={(e) => {
                   if (e.target.value) {
@@ -550,19 +670,19 @@ const WorkspacesTab = ({ onChanged }) => {
               </select>
               <button
                 onClick={() => loadMembers(workspace.name)}
-                className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-primary"
+                className="p-2.5 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-primary"
                 title="Refresh members"
               >
-                <RefreshCw className="w-3 h-3" />
+                <RefreshCw className="w-4 h-4" />
               </button>
             </div>
 
             {members[workspace.name]?.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 {members[workspace.name].map((m) => (
                   <span
                     key={m.user_id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] bg-white/[0.04] border border-border text-secondary-text"
+                    className="inline-flex items-center gap-2 px-3 py-1 rounded-lg text-[0.8125rem] bg-white/[0.04] border border-border text-secondary-text"
                   >
                     {m.email} <span className="text-primary capitalize">({m.role})</span>
                     <button
@@ -570,7 +690,7 @@ const WorkspacesTab = ({ onChanged }) => {
                       className="text-muted hover:text-error"
                       title="Remove member"
                     >
-                      <Trash2 className="w-2.5 h-2.5" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </span>
                 ))}
@@ -584,16 +704,15 @@ const WorkspacesTab = ({ onChanged }) => {
 };
 
 const ConnectorsTab = () => {
+  const navigate = useNavigate();
   const [connectors, setConnectors] = useState([]);
-  const [workspaces, setWorkspaces] = useState([]);
   const [running, setRunning] = useState(null);
-  const [form, setForm] = useState({ name: '', connector_type: 'local_folder', workspace: 'enterprise', config: '' });
+  // Hide disposable test fixtures from the day-to-day connector workspace.
+  const visibleConnectors = connectors.filter((connector) => !/^test-/i.test(connector.name || ''));
 
   const fetchAll = useCallback(async () => {
     try {
-      const [conns, ws] = await Promise.all([listConnectors(), listWorkspaces()]);
-      setConnectors(conns);
-      setWorkspaces(ws);
+      setConnectors(await listConnectors());
     } catch (error) {
       toast.error(error.message);
     }
@@ -611,29 +730,6 @@ const ConnectorsTab = () => {
     }, 2000);
     return () => clearInterval(interval);
   }, [connectors, fetchAll]);
-
-  const parseConfig = () => {
-    try {
-      const parsed = form.config.trim() ? JSON.parse(form.config) : {};
-      if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('config must be an object');
-      return parsed;
-    } catch (error) {
-      throw new Error(`Invalid config JSON: ${error.message}`);
-    }
-  };
-
-  const handleCreate = async (e) => {
-    e.preventDefault();
-    try {
-      const config = parseConfig();
-      await createConnector({ name: form.name, connector_type: form.connector_type, workspace: form.workspace, config });
-      toast.success('Connector created');
-      setForm({ name: '', connector_type: 'local_folder', workspace: 'enterprise', config: '' });
-      await fetchAll();
-    } catch (error) {
-      toast.error(error.message);
-    }
-  };
 
   const handleRun = async (connector) => {
     setRunning(connector.id);
@@ -667,92 +763,57 @@ const ConnectorsTab = () => {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <form onSubmit={handleCreate} className="p-4 rounded-2xl bg-white/[0.04] border border-border space-y-3">
-        <p className="text-[10px] uppercase tracking-widest text-muted">Create connector</p>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <input
-            required
-            placeholder="Connector name"
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50"
-          />
-          <select
-            value={form.connector_type}
-            onChange={(e) => setForm({ ...form, connector_type: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
-          >
-            <option value="local_folder" className="bg-background">local_folder</option>
-            <option value="git" className="bg-background">git</option>
-          </select>
-          <select
-            value={form.workspace}
-            onChange={(e) => setForm({ ...form, workspace: e.target.value })}
-            className="glass-input rounded-xl px-3 py-2 text-xs text-white focus:outline-none"
-          >
-            {workspaces.map((ws) => (
-              <option key={ws.name} value={ws.name} className="bg-background">
-                {ws.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="submit"
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-medium gradient-btn text-white"
-          >
-            <Plus className="w-3.5 h-3.5" /> Create
-          </button>
-        </div>
-        <textarea
-          placeholder='Config JSON, e.g. {"path": "/absolute/folder"} for local_folder, or {"repo": "https://github.com/org/repo.git", "branch": "main"} for git'
-          value={form.config}
-          onChange={(e) => setForm({ ...form, config: e.target.value })}
-          rows={2}
-          className="w-full glass-input rounded-xl px-3 py-2 text-xs text-white placeholder:text-muted focus:outline-none focus:border-primary/50 resize-none"
-        />
-      </form>
+  const handleDriveImported = ({ conversationId }) => {
+    navigate(`/chat/${MODES.UPLOAD}`, { state: { driveImportConversationId: conversationId } });
+  };
 
-      {connectors.length === 0 ? (
-        <p className="text-xs text-muted text-center py-8">No connectors yet. Create one to ingest a folder or repository.</p>
+  return (
+    <div className="space-y-7">
+      <GoogleDriveConnector onImported={handleDriveImported} />
+
+      {visibleConnectors.length === 0 ? (
+        <p className="text-[0.9375rem] text-muted text-center py-10">
+          {connectors.length > 0
+            ? 'No workspace connectors to show. Temporary test entries are hidden.'
+            : 'No connectors yet. Connect Google Drive above to ingest documents.'}
+        </p>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {connectors.map((connector) => (
-            <div key={connector.id} className="rounded-2xl bg-white/[0.04] border border-border p-4 space-y-2">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 min-w-0">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {visibleConnectors.map((connector) => (
+            <div key={connector.id} className="glass-card connector-card p-5 sm:p-6 space-y-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <Plug className="w-4 h-4 text-primary flex-shrink-0" />
-                  <p className="text-sm font-medium text-white truncate">{connector.name}</p>
+                  <p className="text-[1.0625rem] font-medium text-white truncate">{connector.name}</p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => handleRun(connector)}
                     disabled={running === connector.id || connector.status === 'running'}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] text-white bg-primary/20 border border-primary/30 hover:bg-primary/30 disabled:opacity-50"
+                    className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-primary/20 border border-primary/30 hover:bg-primary/30 disabled:opacity-50"
                   >
                     {running === connector.id || connector.status === 'running' ? (
-                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                     ) : (
-                      <Play className="w-3 h-3" />
+                      <Play className="w-3.5 h-3.5" />
                     )}
                     Run
                   </button>
                   <button
                     onClick={() => handleDelete(connector)}
-                    className="p-1.5 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40"
+                    className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40"
                     title="Delete connector"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-              <p className="text-[11px] text-muted">
+              <p className="text-sm text-muted">
                 {connector.type} · workspace: {connector.workspace}
               </p>
-              <div className="flex items-center gap-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-2.5 text-[0.8125rem]">
                 <span
-                  className={`px-2 py-0.5 rounded-full capitalize ${
+                  className={`px-2.5 py-1 rounded-full capitalize ${
                     connector.status === 'success'
                       ? 'bg-success/15 text-success'
                       : connector.status === 'failed'
@@ -770,7 +831,7 @@ const ConnectorsTab = () => {
                   <span className="text-muted">{new Date(connector.last_run_at).toLocaleString()}</span>
                 )}
               </div>
-              {connector.error && <p className="text-[11px] text-error">{connector.error}</p>}
+              {connector.error && <p className="text-sm text-error">{connector.error}</p>}
             </div>
           ))}
         </div>
@@ -779,60 +840,9 @@ const ConnectorsTab = () => {
   );
 };
 
-const LogTable = ({ rows, columns, render }) => (
-  <div className="rounded-2xl bg-white/[0.04] border border-border overflow-hidden">
-    <div className="px-4 py-3 border-b border-border flex items-center gap-2">
-      <ScrollText className="w-3.5 h-3.5 text-primary" />
-      <p className="text-xs font-medium text-white">{rows.length} entries</p>
-    </div>
-    <div className="max-h-[480px] overflow-y-auto divide-y divide-border">
-      {rows.length === 0 ? (
-        <p className="text-xs text-muted text-center py-8">No entries</p>
-      ) : (
-        rows.map((row, index) => (
-          <div key={`${index}-${row.id || row.created_at}`} className="px-4 py-3 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              {columns.map((column) => (
-                <span key={column.key} className="text-[11px]">
-                  {render(row, column)}
-                </span>
-              ))}
-            </div>
-            {row.detail && (
-              <pre className="text-[10px] text-muted whitespace-pre-wrap break-all font-mono">
-                {typeof row.detail === 'string' ? row.detail : JSON.stringify(row.detail, null, 2)}
-              </pre>
-            )}
-          </div>
-        ))
-      )}
-    </div>
-  </div>
-);
-
-const auditColumns = [
-  { key: 'created_at', label: 'time', class: 'text-muted' },
-  { key: 'action', label: 'action', class: 'text-white font-medium' },
-  { key: 'user_id', label: 'user', class: 'text-muted' },
-  { key: 'resource_type', label: 'resource', class: 'text-glow capitalize' },
-  { key: 'ip', label: 'ip', class: 'text-muted' },
-];
-
-const agentColumns = [
-  { key: 'created_at', label: 'time', class: 'text-muted' },
-  { key: 'conversation_id', label: 'conversation', class: 'text-muted' },
-  { key: 'agent_action', label: 'action', class: 'text-white font-medium' },
-  { key: 'risk_level', label: 'risk', class: '' },
-  { key: 'confidence', label: 'confidence', class: 'text-muted' },
-  { key: 'citations_count', label: 'citations', class: 'text-muted' },
-];
-
 const Admin = () => {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(initialAdminTab);
   const [stats, setStats] = useState(null);
-  const [audit, setAudit] = useState([]);
-  const [agentEvents, setAgentEvents] = useState([]);
-  const [evaluationKey, setEvaluationKey] = useState(0);
 
   const refreshStats = useCallback(async () => {
     try {
@@ -842,31 +852,9 @@ const Admin = () => {
     }
   }, []);
 
-  const fetchAudit = useCallback(async () => {
-    try {
-      setAudit(await adminAudit());
-    } catch (error) {
-      toast.error(error.message);
-    }
-  }, []);
-
-  const fetchAgentEvents = useCallback(async () => {
-    try {
-      setAgentEvents(await adminAgentEvents());
-    } catch (error) {
-      toast.error(error.message);
-    }
-  }, []);
-
   useEffect(() => {
     refreshStats();
   }, [refreshStats]);
-
-  useEffect(() => {
-    if (activeTab === 'audit') fetchAudit();
-    if (activeTab === 'agent') fetchAgentEvents();
-    if (activeTab === 'evaluation') setEvaluationKey(prev => prev + 1);
-  }, [activeTab, fetchAudit, fetchAgentEvents]);
 
   const handlePurge = async () => {
     try {
@@ -880,52 +868,29 @@ const Admin = () => {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="admin-page-header px-6 py-4 flex items-center justify-between">
+      <div className="admin-page-header px-6 sm:px-8 lg:px-10 py-5 flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg font-semibold text-white">Admin</h1>
-          <p className="text-[11px] text-muted">Platform administration, governance and observability</p>
+          <h1 className="text-[1.75rem] sm:text-[2rem] font-semibold tracking-tight text-white">Admin</h1>
+          <p className="text-[0.9375rem] text-muted mt-0.5">Platform administration, governance and observability</p>
         </div>
         <button
           onClick={refreshStats}
-          className="p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-white"
+          className="p-2.5 rounded-xl text-muted bg-white/[0.04] border border-border hover:text-white"
           title="Refresh"
         >
-          <RefreshCw className="w-4 h-4" />
+          <RefreshCw className="w-5 h-5" />
         </button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto px-6 sm:px-8 lg:px-10 py-6" style={{ scrollbarGutter: 'stable' }}>
         <Tabs active={activeTab} onChange={setActiveTab} />
         {activeTab === 'overview' && <OverviewTab stats={stats} onPurge={handlePurge} />}
         {activeTab === 'users' && <UsersTab onChanged={refreshStats} />}
         {activeTab === 'workspaces' && <WorkspacesTab onChanged={refreshStats} />}
         {activeTab === 'connectors' && <ConnectorsTab />}
-        {activeTab === 'audit' && <LogTable rows={audit} columns={auditColumns} render={(row, column) => <span className={column.class}>{row[column.key] ?? '—'}</span>} />}
-        {activeTab === 'agent' && (
-          <LogTable
-            rows={agentEvents}
-            columns={agentColumns}
-            render={(row, column) =>
-              column.key === 'risk_level' ? (
-                <span
-                  className={`px-2 py-0.5 rounded-full capitalize ${
-                    row.risk_level === 'high'
-                      ? 'bg-error/15 text-error'
-                      : row.risk_level === 'medium'
-                        ? 'bg-glow/15 text-glow'
-                        : 'bg-success/15 text-success'
-                  }`}
-                >
-                  {row.risk_level || 'low'}
-                </span>
-              ) : (
-                <span className={column.class}>{row[column.key] ?? '—'}</span>
-              )
-            }
-          />
-        )}
         {activeTab === 'email' && <EmailTab />}
-        {activeTab === 'evaluation' && <EvaluationTab key={evaluationKey} />}
+        {activeTab === 'evaluation' && <EvaluationTab />}
+        {activeTab === 'models' && <ModelUsageTab />}
       </div>
     </div>
   );

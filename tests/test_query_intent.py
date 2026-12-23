@@ -56,3 +56,18 @@ def test_summary_length_parser_honors_explicit_limits_and_defaults():
     assert parse_response_length("give me a brief summary of the handbook").words == 50
     assert "50" not in retrieval_query("summarize the employee handbook in 50 words")
     assert classify_query_intent("summarize the employee handbook in 50 words").kind == "summary"
+
+
+def test_shorten_and_explain_code_file_require_per_function_explanation_and_summary():
+    from backend.services.query_intent import answer_shape_directive
+
+    shorten_intent = classify_query_intent("shorten the code in auth.py")
+    assert shorten_intent.kind == "code_file_explanation"
+    assert shorten_intent.target == "auth.py"
+    shorten_rules = answer_shape_directive("shorten the code in auth.py")
+    assert "what each function" in shorten_rules.lower()
+    assert "shortened" in shorten_rules.lower()
+
+    explain_rules = answer_shape_directive("explain utils.py")
+    assert "what each function" in explain_rules.lower()
+    assert "### Summary" in explain_rules

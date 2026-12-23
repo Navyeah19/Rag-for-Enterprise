@@ -2,25 +2,42 @@ import axios from 'axios';
 
 export const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
-export const TOKEN_KEY = 'querya.access_token';
-export const REFRESH_KEY = 'querya.refresh_token';
+// Session credentials live in HttpOnly cookies set by the backend. The access
+// token is additionally held in memory only — never localStorage,
+// sessionStorage, or a JS-readable cookie — so API calls can travel as
+// Authorization: Bearer while direct file URLs keep using cookies. Only the
+// non-sensitive CSRF cookie is read to mirror it into the X-CSRF-Token header.
+const CSRF_COOKIE = 'querya_csrf';
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'TRACE']);
 
-export const getAccessToken = () => localStorage.getItem(TOKEN_KEY);
-export const getRefreshToken = () => localStorage.getItem(REFRESH_KEY);
+let accessToken = null;
 
-const setAuthTokens = ({ access_token, refresh_token }) => {
-  if (access_token) localStorage.setItem(TOKEN_KEY, access_token);
-  if (refresh_token) localStorage.setItem(REFRESH_KEY, refresh_token);
+export const setAccessToken = (token) => {
+  accessToken = typeof token === 'string' && token.trim() ? token : null;
 };
 
-export const clearAuthTokens = () => {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(REFRESH_KEY);
+export const clearAccessToken = () => {
+  accessToken = null;
+};
+
+export const getAccessToken = () => accessToken;
+
+const readCookie = (name) => {
+  if (typeof document === 'undefined') return null;
+  const pattern = new RegExp(`(?:^|; )${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}=([^;]*)`);
+  const match = document.cookie.match(pattern);
+  return match ? decodeURIComponent(match[1]) : null;
+};
+
+const csrfHeaders = () => {
+  const token = readCookie(CSRF_COOKIE);
+  return token ? { 'X-CSRF-Token': token } : {};
 };
 
 const api = axios.create({
   baseURL: API_URL,
   timeout: 600000,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -28,10 +45,13 @@ const api = axios.create({
 
 api.interceptors.request.use(
   (config) => {
-    const token = getAccessToken();
-    if (token) {
-      config.headers = config.headers || {};
-      config.headers.Authorization = `Bearer ${token}`;
+    config.headers = config.headers || {};
+    if (accessToken && !config._skipAuthHeader) {
+      config.headers.Authorization = `Bearer ${accessToken}`;
+    }
+    if (!SAFE_METHODS.has((config.method || 'get').toUpperCase())) {
+      const csrf = readCookie(CSRF_COOKIE);
+      if (csrf) config.headers['X-CSRF-Token'] = csrf;
     }
     return config;
   },
@@ -41,10 +61,18 @@ api.interceptors.request.use(
 let refreshingPromise = null;
 
 const refreshAccessToken = async () => {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) throw new Error('No refresh token');
-  const { data } = await axios.post(`${API_URL}/auth/refresh`, { refresh_token: refreshToken });
-  setAuthTokens(data);
+  // The refresh token travels only in the HttpOnly cookie. This request goes
+  // through the same instance (and request interceptor) as every other unsafe
+  // call, so X-CSRF-Token is attached to the real refresh request rather than
+  // being supplied ad hoc at one call site. `_skipAuthRefresh` prevents a 401
+  // from this request from recursively triggering another refresh, and
+  // `_skipAuthHeader` keeps a stale access token from riding along.
+  const { data } = await api.post('/auth/refresh', undefined, {
+    withCredentials: true,
+    _skipAuthRefresh: true,
+    _skipAuthHeader: true,
+  });
+  setAccessToken(data?.access_token);
   return data.access_token;
 };
 
@@ -52,21 +80,29 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 401 && original && !original._retried) {
+    if (
+      error.response?.status === 401 &&
+      original &&
+      !original._retried &&
+      !original._skipAuthRefresh
+    ) {
       original._retried = true;
       try {
         refreshingPromise = refreshingPromise || refreshAccessToken();
-        const token = await refreshingPromise;
+        await refreshingPromise;
         refreshingPromise = null;
-        original.headers = original.headers || {};
-        original.headers.Authorization = `Bearer ${token}`;
         return api(original);
       } catch (refreshError) {
         refreshingPromise = null;
-        clearAuthTokens();
+        clearAccessToken();
         window.dispatchEvent(new CustomEvent('querya:unauthorized'));
         return Promise.reject(refreshError);
       }
+    }
+    if (error.response?.status === 401) {
+      // Any 401 reaching this point is terminal: it was not retried with a
+      // freshly issued token, so the in-memory credential is no longer usable.
+      clearAccessToken();
     }
     const message =
       error.response?.data?.detail ||
@@ -86,9 +122,9 @@ export const login = async (email, password) => {
     const { data } = await axios.post(
       `${API_URL}/auth/login`,
       { email, password },
-      { timeout: LOGIN_TIMEOUT_MS }
+      { timeout: LOGIN_TIMEOUT_MS, withCredentials: true }
     );
-    setAuthTokens(data);
+    setAccessToken(data?.access_token);
     return data;
   } catch (error) {
     if (error.code === 'ECONNABORTED' || error.message?.includes('timeout') || error.message?.includes('timed out')) {
@@ -106,7 +142,8 @@ export const logout = async () => {
   try {
     await api.post('/auth/logout');
   } finally {
-    clearAuthTokens();
+    // Clear locally even when the request fails: the user asked to sign out.
+    clearAccessToken();
   }
 };
 
@@ -165,23 +202,25 @@ export const sendWorkspaceMessage = async (conversationId, question, workspace) 
   return data;
 };
 
-export const streamKnowledgeChat = async (question, metadataFilter = null, onChunk, onError, onDone, conversationId = null, signal = null) => {
-  const token = getAccessToken();
+export const streamKnowledgeChat = async (question, metadataFilter = null, onChunk, onError, onDone, conversationId = null, signal = null, forceProvider = null) => {
   const headers = {
     'Content-Type': 'application/json',
+    ...csrfHeaders(),
+    // Native fetch cannot use the Axios interceptor, so the in-memory token is
+    // attached here explicitly. Cookies remain enabled for the same request.
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
 
   try {
     const response = await fetch(`${API_URL}/knowledge/chat/stream`, {
       method: 'POST',
       headers,
+      credentials: 'include',
       body: JSON.stringify({
         question,
         metadata_filter: metadataFilter,
         conversation_id: conversationId,
+        ...(forceProvider ? { force_provider: forceProvider } : {}),
       }),
       signal,
     });
@@ -193,37 +232,59 @@ export const streamKnowledgeChat = async (question, metadataFilter = null, onChu
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let completionReceived = false;
+
+    const handleStreamLine = (line) => {
+      if (!line.trim()) return;
+      try {
+        const data = JSON.parse(line);
+        if (data.type === 'chunk' && onChunk) {
+          onChunk(data.content);
+        } else if (data.type === 'metadata' && onChunk) {
+          onChunk(null, data);
+        } else if (data.type === 'done' && onDone) {
+          completionReceived = true;
+          onDone(data);
+        } else if (data.type === 'error' && onError) {
+          completionReceived = true;
+          // The backend classifies provider failures, so the message is already
+          // user-facing. Keep the code/retryable flags for the retry affordance.
+          const error = new Error(data.error || 'The AI response service is temporarily unavailable. Please try again shortly.');
+          error.code = data.code;
+          error.retryable = Boolean(data.retryable);
+          error.fallbackUsed = Boolean(data.fallback_used);
+          error.providerOffline = Boolean(data.provider_offline);
+          onError(error);
+        } else if (data.type === 'cache_hit' && onDone) {
+          completionReceived = true;
+          onDone(data);
+        } else if (data.type === 'complete' && onDone) {
+          completionReceived = true;
+          onDone(data);
+        }
+      } catch (e) {
+        console.error('Error parsing stream line:', e, line);
+      }
+    };
 
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        buffer += decoder.decode();
+        if (buffer.trim()) handleStreamLine(buffer);
+        break;
+      }
 
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop(); // Keep incomplete line in buffer
 
       for (const line of lines) {
-        if (line.trim()) {
-          try {
-            const data = JSON.parse(line);
-            if (data.type === 'chunk' && onChunk) {
-              onChunk(data.content);
-            } else if (data.type === 'metadata' && onChunk) {
-              onChunk(null, data); // Metadata as second parameter
-            } else if (data.type === 'done' && onDone) {
-              onDone(data);
-            } else if (data.type === 'error' && onError) {
-              onError(new Error(data.error));
-            } else if (data.type === 'cache_hit' && onDone) {
-              onDone(data);
-            } else if (data.type === 'complete' && onDone) {
-              onDone(data);
-            }
-          } catch (e) {
-            console.error('Error parsing stream line:', e, line);
-          }
-        }
+        handleStreamLine(line);
       }
+    }
+    if (!completionReceived && onError) {
+      onError(new Error('The response stream ended before completion.'));
     }
   } catch (error) {
     if (error.name === 'AbortError') {
@@ -255,6 +316,18 @@ export const uploadConversationFile = async (conversationId, file, onProgress) =
   return data;
 };
 
+export const uploadConversationFiles = async (conversationId, files, onProgress) => {
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  const { data } = await api.post(`/workspace/conversations/${conversationId}/files/batch`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: (event) => {
+      if (onProgress && event.total) onProgress(Math.round((event.loaded * 100) / event.total));
+    },
+  });
+  return data;
+};
+
 export const reindexConversationFiles = async (conversationId) => {
   const { data } = await api.post(`/workspace/conversations/${conversationId}/files/reindex`);
   return data;
@@ -270,6 +343,14 @@ export const deleteConversationFile = async (conversationId, filename) => {
 export const reindexConversationFile = async (conversationId, filename) => {
   const { data } = await api.post(
     `/workspace/conversations/${conversationId}/files/${encodeURIComponent(filename)}/reindex`
+  );
+  return data;
+};
+
+export const getConversationFileChunks = async (conversationId, filename, limit = 100) => {
+  const { data } = await api.get(
+    `/workspace/conversations/${conversationId}/files/${encodeURIComponent(filename)}/chunks`,
+    { params: { limit } }
   );
   return data;
 };
@@ -295,6 +376,13 @@ export const recentMemory = async (limit = 10) => {
 
 export const kbListDocuments = async () => {
   const { data } = await api.get('/workspace/kb/documents');
+  return data;
+};
+
+export const kbGetDocumentChunks = async (filename, limit = 100) => {
+  const { data } = await api.get(`/workspace/kb/documents/${encodeURIComponent(filename)}/chunks`, {
+    params: { limit },
+  });
   return data;
 };
 
@@ -364,9 +452,7 @@ export const kbRunSync = async () => {
 };
 
 export const kbFileUrl = (filename) => {
-  const token = getAccessToken();
-  const base = `${API_URL}/workspace/kb/file/${encodeURIComponent(filename)}`;
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
+  return `${API_URL}/workspace/kb/file/${encodeURIComponent(filename)}`;
 };
 
 export const getDocumentPreview = async (previewUrl) => {
@@ -516,6 +602,64 @@ export const searchConnector = async (connectorId, question) => {
   return data;
 };
 
+export const getGoogleDriveConnection = async (workspace = 'upload') => {
+  const { data } = await api.get('/connectors/google-drive/connection', { params: { workspace } });
+  return data;
+};
+
+export const startGoogleDriveOAuth = async (workspace = 'upload', { returnPath = null } = {}) => {
+  const { data } = await api.get('/connectors/google-drive/oauth/start', {
+    params: {
+      workspace,
+      ...(returnPath ? { return_path: returnPath } : {}),
+    },
+  });
+  return data;
+};
+
+export const listGoogleDriveFiles = async ({
+  workspace = 'upload',
+  parentId = 'root',
+  pageToken = null,
+} = {}) => {
+  const { data } = await api.get('/connectors/google-drive/files', {
+    params: {
+      workspace,
+      parent_id: parentId,
+      ...(pageToken ? { page_token: pageToken } : {}),
+    },
+  });
+  return data;
+};
+
+export const importGoogleDriveToConversation = async (
+  conversationId,
+  selectedItems,
+  { background = false } = {}
+) => {
+  const { data } = await api.post('/connectors/google-drive/import-to-conversation', {
+    conversation_id: conversationId,
+    selected_items: selectedItems,
+    background,
+  });
+  return data;
+};
+
+export const getGoogleDriveImportJob = async (jobId) => {
+  const { data } = await api.get(`/connectors/google-drive/import-jobs/${jobId}`);
+  return data;
+};
+
+export const getGoogleDriveAccount = async (workspace = 'upload') => {
+  const { data } = await api.get('/connectors/google-drive/account', { params: { workspace } });
+  return data;
+};
+
+export const disconnectGoogleDrive = async (workspace = 'upload') => {
+  const { data } = await api.delete('/connectors/google-drive/connection', { params: { workspace } });
+  return data;
+};
+
 // ── Admin: user management ──────────────────────────────────────────────────
 
 export const listUsers = async () => {
@@ -552,6 +696,21 @@ export const adminStats = async () => {
   return data;
 };
 
+export const adminModelUsage = async () => {
+  const { data } = await api.get('/admin/models/usage');
+  return data;
+};
+
+export const adminSetActiveModel = async (selection) => {
+  const { data } = await api.put('/admin/models/active', selection);
+  return data;
+};
+
+export const adminSetModelLimit = async (payload) => {
+  const { data } = await api.put('/admin/models/limits', payload);
+  return data;
+};
+
 export const adminAudit = async (limit = 100) => {
   const { data } = await api.get('/admin/audit', { params: { limit } });
   return data;
@@ -574,16 +733,18 @@ export const purgeExpiredSessions = async () => {
 
 // ── Admin: evaluation ────────────────────────────────────────────────────────
 
-export const adminEvaluationSummary = async (runId = null) => {
+export const adminEvaluationSummary = async (runId = null, { signal } = {}) => {
   const { data } = await api.get('/admin/evaluation/summary', {
     params: runId ? { run_id: runId } : {},
+    signal,
   });
   return data;
 };
 
-export const adminEvaluationMetrics = async (runId = null) => {
+export const adminEvaluationMetrics = async (runId = null, { signal } = {}) => {
   const { data } = await api.get('/admin/evaluation/metrics', {
     params: runId ? { run_id: runId } : {},
+    signal,
   });
   return data;
 };
@@ -595,18 +756,40 @@ export const adminEvaluationResults = async (limit = 500, params = {}) => {
   return data;
 };
 
+export const adminEvaluationLiveResults = async (limit = 50, { signal, includeDetails = false } = {}) => {
+  const { data } = await api.get('/admin/evaluation/live-results', {
+    params: { limit, include_details: includeDetails },
+    signal,
+  });
+  return data;
+};
+
+export const adminEvaluationLiveResult = async (recordId) => {
+  const { data } = await api.get(`/admin/evaluation/live-results/${encodeURIComponent(recordId)}`);
+  return data;
+};
+
 export const adminStartBenchmark = async () => {
   const { data } = await api.post('/admin/evaluation/benchmark/start');
   return data;
 };
 
-export const adminBenchmarkStatus = async (runId) => {
-  const { data } = await api.get(`/admin/evaluation/benchmark/status/${runId}`);
+export const adminBenchmarkStatus = async (runId, { includeSummary = true, signal } = {}) => {
+  const { data } = await api.get(`/admin/evaluation/benchmark/status/${runId}`, {
+    params: { include_summary: includeSummary },
+    signal,
+  });
   return data;
 };
 
-export const adminBenchmarkRuns = async () => {
-  const { data } = await api.get('/admin/evaluation/benchmark/runs');
+export const adminBenchmarkRuns = async ({ limit, offset, signal } = {}) => {
+  const { data } = await api.get('/admin/evaluation/benchmark/runs', {
+    params: {
+      limit: limit ?? undefined,
+      offset: offset || undefined,
+    },
+    signal,
+  });
   return data;
 };
 
@@ -620,14 +803,17 @@ export const adminBenchmarkRunRecords = async (runId) => {
   return data;
 };
 
-export const getEvaluationDataset = async () => {
-  try {
-    const datasetModule = await import('../data/evaluation_dataset.json');
-    return datasetModule.default || datasetModule;
-  } catch (err) {
-    console.error('Failed to load evaluation dataset:', err);
-    throw new Error('Unable to load evaluation dataset: ' + (err.message || String(err)));
-  }
+export const adminEvaluationQuestions = async ({ category, search, page = 1, pageSize = 20 } = {}) => {
+  const { data } = await api.get('/admin/evaluation/questions', {
+    params: { category: category || undefined, search: search || undefined, page, page_size: pageSize },
+    headers: { 'Cache-Control': 'no-cache' },
+  });
+  return data;
+};
+
+export const adminRunBenchmarkQuestion = async (questionId, question) => {
+  const { data } = await api.post(`/admin/evaluation/questions/${encodeURIComponent(questionId)}/run`, { question });
+  return data;
 };
 
 // ── Email Agent & Delivery (Gmail SMTP) ───────────────────────────────────
@@ -670,4 +856,3 @@ export const compareChangeScenarios = async (payload) => {
 };
 
 export default api;
-

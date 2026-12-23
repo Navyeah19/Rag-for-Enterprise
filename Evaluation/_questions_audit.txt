@@ -1,290 +1,300 @@
-Q001	employee_directory.xlsx	Who is employee EMP001?	Employee_Directory.xlsx	unans=False
-Q002	employee_directory.xlsx	What is the official email of EMP001?	Employee_Directory.xlsx	unans=False
-Q003	employee_directory.xlsx	What department does Aarav Sharma work in?	Employee_Directory.xlsx	unans=False
-Q004	employee_directory.xlsx	What is Aarav Sharma's designation?	Employee_Directory.xlsx	unans=False
-Q005	employee_directory.xlsx	Which floor does Aarav Sharma work on?	Employee_Directory.xlsx	unans=False
-Q006	employee_directory.xlsx	When did Aarav Sharma join the company?	Employee_Directory.xlsx	unans=False
-Q007	employee_directory.xlsx	Who is employee EMP002?	Employee_Directory.xlsx	unans=False
-Q008	employee_directory.xlsx	What is Ananya Reddy's designation?	Employee_Directory.xlsx	unans=False
-Q009	employee_directory.xlsx	Which employees belong to AI Engineering?	Employee_Directory.xlsx	unans=False
-Q010	employee_directory.xlsx	Who is the Engineering Manager?	Employee_Directory.xlsx	unans=False
-Q011	employee_directory.xlsx	Who is the HR Director?	Employee_Directory.xlsx	unans=False
-Q012	employee_directory.xlsx	Who is the Finance Director?	Employee_Directory.xlsx	unans=False
-Q013	employee_directory.xlsx	Who is the Security Manager?	Employee_Directory.xlsx	unans=False
-Q014	employee_directory.xlsx	Who is the Cloud Architect?	Employee_Directory.xlsx	unans=False
-Q015	employee_directory.xlsx	Who is the VP of Product?	Employee_Directory.xlsx	unans=False
-Q016	employee_directory.xlsx	Which employees work in Cyber Security?	Employee_Directory.xlsx	unans=False
-Q017	employee_directory.xlsx	Which employees work in Finance?	Employee_Directory.xlsx	unans=False
-Q018	employee_directory.xlsx	Which employees work on Floor 3?	Employee_Directory.xlsx	unans=False
-Q019	employee_directory.xlsx	What is the official email of Rohan Deshmukh?	Employee_Directory.xlsx	unans=False
-Q020	employee_directory.xlsx	What department does Pranav Shekhar belong to?	Employee_Directory.xlsx	unans=False
-Q021	floor_plan.png	Where is the HR Department located?	floor_plan.png	unans=False
-Q022	floor_plan.png	Which room is assigned to the HR Director?	floor_plan.png	unans=False
-Q023	floor_plan.png	Where is the HR Meeting Room?	floor_plan.png	unans=False
-Q024	floor_plan.png	Where is Talent Acquisition located?	floor_plan.png	unans=False
-Q025	floor_plan.png	Where is Learning & Development located?	floor_plan.png	unans=False
-Q026	floor_plan.png	Where is the Finance Director's office?	floor_plan.png	unans=False
-Q027	floor_plan.png	Where is Financial Analysis located?	floor_plan.png	unans=False
-Q028	floor_plan.png	Which room is used for Budget Analysis?	floor_plan.png	unans=False
-Q029	floor_plan.png	Where is Accounts Management located?	floor_plan.png	unans=False
-Q030	floor_plan.png	Where is the Finance Meeting Room?	floor_plan.png	unans=False
-Q031	floor_plan.png	Where is AI Engineering located?	floor_plan.png	unans=False
-Q032	floor_plan.png	Where is Software Engineering located?	floor_plan.png	unans=False
-Q033	floor_plan.png	Where is Product Management located?	floor_plan.png	unans=False
-Q034	floor_plan.png	Where is Project Room 1 located?	floor_plan.png	unans=False
-Q035	floor_plan.png	Which project is associated with Project Room 1?	floor_plan.png	unans=False
-Q036	floor_plan.png	Which project is associated with Project Room 2?	floor_plan.png	unans=False
-Q037	floor_plan.png	Where is the Cyber Security Operations Center?	floor_plan.png	unans=False
-Q038	floor_plan.png	Where is the Network Operations room?	floor_plan.png	unans=False
-Q039	floor_plan.png	Where is the Incident Response Room?	floor_plan.png	unans=False
-Q040	floor_plan.png	Where is the IT Help Desk located?	floor_plan.png	unans=False
-Q041	hr_handbook.pdf	What information is maintained in the Employee Directory?	hr handbook.pdf	unans=False
-Q042	hr_handbook.pdf	What are the standard expectations for working hours?	hr handbook.pdf	unans=False
-Q043	hr_handbook.pdf	What should an employee do if they cannot attend work unexpectedly?	hr handbook.pdf	unans=False
-Q044	hr_handbook.pdf	What types of leave are covered by the handbook?	hr handbook.pdf	unans=False
-Q045	hr_handbook.pdf	Where should employees find specific leave entitlement values?	hr handbook.pdf	unans=False
-Q046	hr_handbook.pdf	How are employee reporting relationships determined?	hr handbook.pdf	unans=False
-Q047	hr_handbook.pdf	Where are project-specific reporting relationships maintained?	hr handbook.pdf	unans=False
-Q048	hr_handbook.pdf	What information can be included in a project assignment?	hr handbook.pdf	unans=False
-Q049	hr_handbook.pdf	What development activities are available to employees?	hr handbook.pdf	unans=False
-Q050	hr_handbook.pdf	What are the main workplace conduct expectations?	hr handbook.pdf	unans=False
-Q051	hr_handbook.pdf	What information is considered confidential?	hr handbook.pdf	unans=False
-Q052	hr_handbook.pdf	What should employees do to protect company information?	hr handbook.pdf	unans=False
-Q053	hr_handbook.pdf	What should employees do when working remotely?	hr handbook.pdf	unans=False
-Q054	hr_handbook.pdf	What information may be required for business expenses?	hr handbook.pdf	unans=False
-Q055	hr_handbook.pdf	What types of internal career movement are possible?	hr handbook.pdf	unans=False
-Q056	hr_handbook.pdf	Who can employees contact about workplace concerns?	hr handbook.pdf	unans=False
-Q057	hr_handbook.pdf	What may be included in the resignation and exit process?	hr handbook.pdf	unans=False
-Q058	hr_handbook.pdf	What equipment may be provided by the company?	hr handbook.pdf	unans=False
-Q059	hr_handbook.pdf	What employee benefits may be available?	hr handbook.pdf	unans=False
-Q060	hr_handbook.pdf	What are the steps involved in the employee exit process?	hr handbook.pdf	unans=False
-Q061	leave__policy.pdf	How many annual leave days do employees receive?	leave__policy.pdf	unans=False
-Q062	leave__policy.pdf	How many sick leave days are provided per year?	leave__policy.pdf	unans=False
-Q063	leave__policy.pdf	How many casual leave days are available?	leave__policy.pdf	unans=False
-Q064	leave__policy.pdf	How many personal leave days are available?	leave__policy.pdf	unans=False
-Q065	leave__policy.pdf	How many bereavement leave days are available?	leave__policy.pdf	unans=False
-Q066	leave__policy.pdf	Does sick leave carry forward?	leave__policy.pdf	unans=False
-Q067	leave__policy.pdf	Does casual leave carry forward?	leave__policy.pdf	unans=False
-Q068	leave__policy.pdf	How many annual leave days can be carried forward?	leave__policy.pdf	unans=False
-Q069	leave__policy.pdf	What happens to annual leave above the carry-forward limit?	leave__policy.pdf	unans=False
-Q070	leave__policy.pdf	How should annual leave normally be requested?	leave__policy.pdf	unans=False
-Q071	leave__policy.pdf	What is the general leave request process?	leave__policy.pdf	unans=False
-Q072	leave__policy.pdf	Who reviews a leave request before approval or rejection?	leave__policy.pdf	unans=False
-Q073	leave__policy.pdf	How is the leave balance updated?	leave__policy.pdf	unans=False
-Q074	leave__policy.pdf	What should employees do before taking planned leave during project	leave__policy.pdf	unans=False
-Q075	leave__policy.pdf	What project activities may require employees to coordinate coverage?	leave__policy.pdf	unans=False
-Q076	leave__policy.pdf	What should an employee do for an extended absence?	leave__policy.pdf	unans=False
-Q077	leave__policy.pdf	What should an employee do during an unplanned absence?	leave__policy.pdf	unans=False
-Q078	leave__policy.pdf	What are the leave rules during probation?	leave__policy.pdf	unans=False
-Q079	leave__policy.pdf	Where can employees view their available leave balance?	leave__policy.pdf	unans=False
-Q080	leave__policy.pdf	Who is responsible for maintaining the leave policy?	leave__policy.pdf	unans=False
-Q081	project_portfolio.pptx	Which projects are included in the portfolio?	Project Portfolio.pptx	unans=False
-Q082	project_portfolio.pptx	How many active projects are in the portfolio?	Project Portfolio.pptx	unans=False
-Q083	project_portfolio.pptx	What is the total revised portfolio budget?	Project Portfolio.pptx	unans=False
-Q084	project_portfolio.pptx	What is the total current expenditure?	Project Portfolio.pptx	unans=False
-Q085	project_portfolio.pptx	What is the overall budget utilization?	Project Portfolio.pptx	unans=False
-Q086	project_portfolio.pptx	How many employee assignments are mentioned in the portfolio?	Project Portfolio.pptx	unans=False
-Q087	project_portfolio.pptx	What is the revised budget of Project Alpha?	Project Portfolio.pptx	unans=False
-Q088	project_portfolio.pptx	How much has Project Alpha spent?	Project Portfolio.pptx	unans=False
-Q089	project_portfolio.pptx	What is Project Alpha's budget utilization?	Project Portfolio.pptx	unans=False
-Q090	project_portfolio.pptx	Who is the executive sponsor of Project Alpha?	Project Portfolio.pptx	unans=False
-Q091	project_portfolio.pptx	Who is the Engineering Manager for Project Alpha?	Project Portfolio.pptx	unans=False
-Q092	project_portfolio.pptx	What technologies are used by Project Alpha?	Project Portfolio.pptx	unans=False
-Q093	project_portfolio.pptx	What is Project Orion focused on?	Project Portfolio.pptx	unans=False
-Q094	project_portfolio.pptx	Which technologies are used by Project Orion?	Project Portfolio.pptx	unans=False
-Q095	project_portfolio.pptx	Who leads Project Orion?	Project Portfolio.pptx	unans=False
-Q096	project_portfolio.pptx	What is Project Atlas focused on?	Project Portfolio.pptx	unans=False
-Q097	project_portfolio.pptx	Which technologies are used by Project Atlas?	Project Portfolio.pptx	unans=False
-Q098	project_portfolio.pptx	What is Project Atlas's budget utilization?	Project Portfolio.pptx	unans=False
-Q099	project_portfolio.pptx	Which projects use AI technologies?	Project Portfolio.pptx	unans=False
-Q100	project_portfolio.pptx	Which departments are involved across the project portfolio?	Project Portfolio.pptx	unans=False
-Q101	project_allocation.xlsx	Who is assigned to Project Alpha?	project_allocation.xlsx	unans=False
-Q102	project_allocation.xlsx	Who is assigned to Project Orion?	project_allocation.xlsx	unans=False
-Q103	project_allocation.xlsx	Who is assigned to Project Phoenix?	project_allocation.xlsx	unans=False
-Q104	project_allocation.xlsx	Who is assigned to Project Atlas?	project_allocation.xlsx	unans=False
-Q105	project_allocation.xlsx	What project is EMP001 assigned to?	project_allocation.xlsx	unans=False
-Q106	project_allocation.xlsx	What is EMP001's project role?	project_allocation.xlsx	unans=False
-Q107	project_allocation.xlsx	What is EMP002's role in Project Alpha?	project_allocation.xlsx	unans=False
-Q108	project_allocation.xlsx	What percentage is EMP002 allocated to Project Alpha?	project_allocation.xlsx	unans=False
-Q109	project_allocation.xlsx	Who reports to EMP001 on Project Alpha?	project_allocation.xlsx	unans=False
-Q110	project_allocation.xlsx	Who is the reporting manager of EMP011?	project_allocation.xlsx	unans=False
-Q111	project_allocation.xlsx	Which project is EMP021 assigned to?	project_allocation.xlsx	unans=False
-Q112	project_allocation.xlsx	What is EMP021's role in Project Orion?	project_allocation.xlsx	unans=False
-Q113	project_allocation.xlsx	Which employees report to EMP021?	project_allocation.xlsx	unans=False
-Q114	project_allocation.xlsx	Which project is EMP039 assigned to?	project_allocation.xlsx	unans=False
-Q115	project_allocation.xlsx	What is EMP039's role in Project Atlas?	project_allocation.xlsx	unans=False
-Q116	project_allocation.xlsx	What is the allocation percentage of EMP039?	project_allocation.xlsx	unans=False
-Q117	project_allocation.xlsx	Which project does EMP043 work on?	project_allocation.xlsx	unans=False
-Q118	project_allocation.xlsx	Who is the Product Sponsor for Project Phoenix?	project_allocation.xlsx	unans=False
-Q119	project_allocation.xlsx	What is the allocation percentage of EMP001?	project_allocation.xlsx	unans=False
-Q120	project_allocation.xlsx	Who works on Project Apollo?	project_allocation.xlsx	unans=True
-Q121	security_policy.pdf	What are the core information security principles?	security policy.pdf	unans=False
-Q122	security_policy.pdf	What are users prohibited from doing with their accounts?	security policy.pdf	unans=False
-Q123	security_policy.pdf	What are the password requirements?	security policy.pdf	unans=False
-Q124	security_policy.pdf	What should employees do if credentials may be compromised?	security policy.pdf	unans=False
-Q125	security_policy.pdf	What is multi-factor authentication?	security policy.pdf	unans=False
-Q126	security_policy.pdf	What authentication methods are mentioned?	security policy.pdf	unans=False
-Q127	security_policy.pdf	What is the principle of least privilege?	security policy.pdf	unans=False
-Q128	security_policy.pdf	What factors determine access to company resources?	security policy.pdf	unans=False
-Q129	security_policy.pdf	Who should receive administrative privileges?	security policy.pdf	unans=False
-Q130	security_policy.pdf	What should employees do with unattended company devices?	security policy.pdf	unans=False
-Q131	security_policy.pdf	What should employees do if a company device is lost or stolen?	security policy.pdf	unans=False
-Q132	security_policy.pdf	What are the four data classification levels?	security policy.pdf	unans=False
-Q133	security_policy.pdf	What types of information are considered confidential?	security policy.pdf	unans=False
-Q134	security_policy.pdf	What types of information may be classified as restricted?	security policy.pdf	unans=False
-Q135	security_policy.pdf	How should confidential information be handled?	security policy.pdf	unans=False
-Q136	security_policy.pdf	What are the source-code security requirements?	security policy.pdf	unans=False
-Q137	security_policy.pdf	What are the warning signs of phishing?	security policy.pdf	unans=False
-Q138	security_policy.pdf	What should employees do when they suspect a security incident?	security policy.pdf	unans=False
-Q139	security_policy.pdf	What is the security incident response process?	security policy.pdf	unans=False
-Q140	security_policy.pdf	What should happen to employee access when they leave the organization?	security policy.pdf	unans=False
-Q141	software_requirements_specification.docx	What is the purpose of the Project Finance Analytics Dashboard?	Software Requirements Specification.docx	unans=False
-Q142	software_requirements_specification.docx	Which projects are covered by the dashboard?	Software Requirements Specification.docx	unans=False
-Q143	software_requirements_specification.docx	What does FR-01.1 require?	Software Requirements Specification.docx	unans=False
-Q144	software_requirements_specification.docx	What does the variance and alerting engine do?	Software Requirements Specification.docx	unans=False
-Q145	software_requirements_specification.docx	What budget utilization threshold triggers an alert?	Software Requirements Specification.docx	unans=False
-Q146	software_requirements_specification.docx	What burn-rate threshold triggers an alert?	Software Requirements Specification.docx	unans=False
-Q147	software_requirements_specification.docx	What is the baseline budget for Project Alpha?	Software Requirements Specification.docx	unans=False
-Q148	software_requirements_specification.docx	What is the baseline budget for Project Orion?	Software Requirements Specification.docx	unans=False
-Q149	software_requirements_specification.docx	What is the baseline budget for Project Phoenix?	Software Requirements Specification.docx	unans=False
-Q150	software_requirements_specification.docx	What is the baseline budget for Project Atlas?	Software Requirements Specification.docx	unans=False
-Q151	software_requirements_specification.docx	What does the OCR invoice processing requirement specify?	Software Requirements Specification.docx	unans=False
-Q152	software_requirements_specification.docx	What fields must be extracted from invoices?	Software Requirements Specification.docx	unans=False
-Q153	software_requirements_specification.docx	What is the purpose of policy compliance auditing?	Software Requirements Specification.docx	unans=False
-Q154	software_requirements_specification.docx	What is the purpose of the burn-rate simulator?	Software Requirements Specification.docx	unans=False
-Q155	software_requirements_specification.docx	What does run-rate projection calculate?	Software Requirements Specification.docx	unans=False
-Q156	software_requirements_specification.docx	What is the target for initial dashboard load time?	Software Requirements Specification.docx	unans=False
-Q157	software_requirements_specification.docx	What is the target OCR processing time?	Software Requirements Specification.docx	unans=False
-Q158	software_requirements_specification.docx	What is the required system uptime?	Software Requirements Specification.docx	unans=False
-Q159	software_requirements_specification.docx	What security protocols are specified for financial data?	Software Requirements Specification.docx	unans=False
-Q160	software_requirements_specification.docx	What does the audit ledger track?	Software Requirements Specification.docx	unans=False
-Q161	sprint_meeting_minutes.md	When was the Project Alpha sprint review held?	Sprint_Meeting_Minutes.md	unans=False
-Q162	sprint_meeting_minutes.md	Who led the Project Alpha meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q163	sprint_meeting_minutes.md	Who participated in the Project Alpha meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q164	sprint_meeting_minutes.md	What were the Project Alpha sprint objectives?	Sprint_Meeting_Minutes.md	unans=False
-Q165	sprint_meeting_minutes.md	What decision was made about the hybrid retrieval architecture?	Sprint_Meeting_Minutes.md	unans=False
-Q166	sprint_meeting_minutes.md	When was retrieval evaluation scheduled for Project Alpha?	Sprint_Meeting_Minutes.md	unans=False
-Q167	sprint_meeting_minutes.md	Who owned the retrieval evaluation action item?	Sprint_Meeting_Minutes.md	unans=False
-Q168	sprint_meeting_minutes.md	What risks were identified for Project Alpha?	Sprint_Meeting_Minutes.md	unans=False
-Q169	sprint_meeting_minutes.md	When was the Project Orion sprint planning meeting held?	Sprint_Meeting_Minutes.md	unans=False
-Q170	sprint_meeting_minutes.md	Who led the Project Orion meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q171	sprint_meeting_minutes.md	Who participated in the Project Orion meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q172	sprint_meeting_minutes.md	What were the Project Orion sprint objectives?	Sprint_Meeting_Minutes.md	unans=False
-Q173	sprint_meeting_minutes.md	What security decision was made during the Orion meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q174	sprint_meeting_minutes.md	Who owned the Orion security-alert review?	Sprint_Meeting_Minutes.md	unans=False
-Q175	sprint_meeting_minutes.md	When was the Project Phoenix meeting held?	Sprint_Meeting_Minutes.md	unans=False
-Q176	sprint_meeting_minutes.md	Who led the Project Phoenix meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q177	sprint_meeting_minutes.md	What were the Phoenix sprint objectives?	Sprint_Meeting_Minutes.md	unans=False
-Q178	sprint_meeting_minutes.md	When was the Project Atlas meeting held?	Sprint_Meeting_Minutes.md	unans=False
-Q179	sprint_meeting_minutes.md	Who led the Project Atlas meeting?	Sprint_Meeting_Minutes.md	unans=False
-Q180	sprint_meeting_minutes.md	What portfolio-level areas require coordination?	Sprint_Meeting_Minutes.md	unans=False
-Q181	vendor_contract.docx	What is the total active contract value?	vendor_contract.docx	unans=False
-Q182	vendor_contract.docx	Who is the vendor for CNT001?	vendor_contract.docx	unans=False
-Q183	vendor_contract.docx	What services does Vertex Cloud Services provide?	vendor_contract.docx	unans=False
-Q184	vendor_contract.docx	What is the value of CNT001?	vendor_contract.docx	unans=False
-Q185	vendor_contract.docx	Which projects are supported by CNT001?	vendor_contract.docx	unans=False
-Q186	vendor_contract.docx	What is the contract period for CNT001?	vendor_contract.docx	unans=False
-Q187	vendor_contract.docx	Who is the vendor for CNT002?	vendor_contract.docx	unans=False
-Q188	vendor_contract.docx	What services does SecureNet Solutions provide?	vendor_contract.docx	unans=False
-Q189	vendor_contract.docx	Which project is supported by CNT002?	vendor_contract.docx	unans=False
-Q190	vendor_contract.docx	What is the value of CNT002?	vendor_contract.docx	unans=False
-Q191	vendor_contract.docx	Who is the vendor for CNT003?	vendor_contract.docx	unans=False
-Q192	vendor_contract.docx	What services does DataCore Systems provide?	vendor_contract.docx	unans=False
-Q193	vendor_contract.docx	Which projects are supported by CNT003?	vendor_contract.docx	unans=False
-Q194	vendor_contract.docx	What is the value of CNT003?	vendor_contract.docx	unans=False
-Q195	vendor_contract.docx	Who is the vendor for CNT004?	vendor_contract.docx	unans=False
-Q196	vendor_contract.docx	What does TechEquip Solutions provide?	vendor_contract.docx	unans=False
-Q197	vendor_contract.docx	What area is associated with CNT004?	vendor_contract.docx	unans=False
-Q198	vendor_contract.docx	What are the standard vendor confidentiality requirements?	vendor_contract.docx	unans=False
-Q199	vendor_contract.docx	What information may be required for vendor payment approval?	vendor_contract.docx	unans=False
-Q200	vendor_contract.docx	What factors should be considered before renewing a vendor contract?	vendor_contract.docx	unans=False
-Q201	incident_log.csv	What happened in incident INC001?	incident_log.csv	unans=False
-Q202	incident_log.csv	Which employee was associated with INC001?	incident_log.csv	unans=False
-Q203	incident_log.csv	Which project was associated with INC001?	incident_log.csv	unans=False
-Q204	incident_log.csv	What was the severity of INC001?	incident_log.csv	unans=False
-Q205	incident_log.csv	How was INC001 detected?	incident_log.csv	unans=False
-Q206	incident_log.csv	Which team handled INC001?	incident_log.csv	unans=False
-Q207	incident_log.csv	What is the status of INC001?	incident_log.csv	unans=False
-Q208	incident_log.csv	When was INC001 resolved?	incident_log.csv	unans=False
-Q209	incident_log.csv	What happened in incident INC002?	incident_log.csv	unans=False
-Q210	incident_log.csv	Which employee was associated with INC002?	incident_log.csv	unans=False
-Q211	incident_log.csv	What project was associated with INC002?	incident_log.csv	unans=False
-Q212	incident_log.csv	What was the severity of INC002?	incident_log.csv	unans=False
-Q213	incident_log.csv	Which team handled INC002?	incident_log.csv	unans=False
-Q214	incident_log.csv	What happened in incident INC003?	incident_log.csv	unans=False
-Q215	incident_log.csv	What is the status of INC003?	incident_log.csv	unans=False
-Q216	incident_log.csv	Which employee was associated with INC004?	incident_log.csv	unans=False
-Q217	incident_log.csv	What type of incident was INC004?	incident_log.csv	unans=False
-Q218	incident_log.csv	Which project was associated with INC004?	incident_log.csv	unans=False
-Q219	incident_log.csv	What happened in INC005?	incident_log.csv	unans=False
-Q220	incident_log.csv	Which team was assigned to INC005?	incident_log.csv	unans=False
-Q221	incident_log.csv	What is EMP002's name, designation, and role in Project Alpha?	incident_log.csv	unans=False
-Q222	incident_log.csv	Who is EMP001 and what role does EMP001 have in Project Alpha?	incident_log.csv	unans=False
-Q223	incident_log.csv	What department does EMP021 belong to and what is their role in Project Orion?	incident_log.csv	unans=False
-Q224	incident_log.csv	Who is the reporting manager of EMP034, and what is that manager's	incident_log.csv	unans=False
-Q225	incident_log.csv	List the Project Alpha employees from AI Engineering with their project roles.	incident_log.csv	unans=False
-Q226	incident_log.csv	Which employees assigned to Project Orion belong to Cyber Security?	incident_log.csv	unans=False
-Q227	incident_log.csv	Which Project Phoenix employees belong to Product Management?	incident_log.csv	unans=False
-Q228	incident_log.csv	Which Project Atlas employees belong to Finance?	incident_log.csv	unans=False
-Q229	incident_log.csv	What is Project Alpha's budget and who is its executive sponsor?	incident_log.csv	unans=False
-Q230	incident_log.csv	What is Project Orion's budget and who leads the project?	incident_log.csv	unans=False
-Q231	incident_log.csv	Which technologies are associated with Project Alpha and which employees	incident_log.csv	unans=False
-Q232	incident_log.csv	Which technologies are associated with Project Orion and which employees are	incident_log.csv	unans=False
-Q233	incident_log.csv	Which projects have AI technology involvement and what are their project roles?	incident_log.csv	unans=False
-Q234	incident_log.csv	Which project has the highest budget utilization, and who has financial oversight	incident_log.csv	unans=False
-Q235	incident_log.csv	Where is Aarav Sharma's department located according to the office floor map?	incident_log.csv	unans=False
-Q236	incident_log.csv	Which floor is the Cyber Security department on, and which employees belong	incident_log.csv	unans=False
-Q237	incident_log.csv	Where is the Finance department located and who is the Finance Director?	incident_log.csv	unans=False
-Q238	incident_log.csv	Where is AI Engineering located and who is the VP of AI & Research?	incident_log.csv	unans=False
-Q239	incident_log.csv	What information does the HR Handbook say the Employee Directory provides,	incident_log.csv	unans=False
-Q240	incident_log.csv	Which department and designation does EMP028 have, and what does the	incident_log.csv	unans=False
-Q241	incident_log.csv	What is the annual leave entitlement, and where does the HR Handbook say	incident_log.csv	unans=False
-Q242	incident_log.csv	What is the carry-forward limit and what does the handbook say about leave	incident_log.csv	unans=False
-Q243	incident_log.csv	What should an employee do before taking planned leave when they have	incident_log.csv	unans=False
-Q244	incident_log.csv	How does the leave policy connect employee IDs with other enterprise records?	incident_log.csv	unans=False
-Q245	incident_log.csv	What security responsibilities apply to EMP001 according to the employee	incident_log.csv	unans=False
-Q246	incident_log.csv	What should an employee do if their credentials are compromised?	incident_log.csv	unans=False
-Q247	incident_log.csv	What happens to an employee's system access when they leave the company?	incident_log.csv	unans=False
-Q248	incident_log.csv	How are employee and project records used to support access decisions?	incident_log.csv	unans=False
-Q249	incident_log.csv	What security incident process should be followed for INC001?	incident_log.csv	unans=False
-Q250	incident_log.csv	Which employee was involved in INC001, and what security issue occurred?	incident_log.csv	unans=False
-Q251	incident_log.csv	Which project was associated with the high-severity incidents?	incident_log.csv	unans=False
-Q252	incident_log.csv	Which incidents were assigned to Cyber Security?	incident_log.csv	unans=False
-Q253	incident_log.csv	Which incident is still under investigation?	incident_log.csv	unans=False
-Q254	incident_log.csv	What detection methods were used for the recorded incidents?	incident_log.csv	unans=False
-Q255	incident_log.csv	What was discussed during the Project Alpha sprint review, and what is Project	incident_log.csv	unans=False
-Q256	incident_log.csv	What technologies does Project Orion use, and what were the Orion sprint	incident_log.csv	unans=False
-Q257	incident_log.csv	What risks were discussed for Project Atlas, and what is its budget utilization?	incident_log.csv	unans=False
-Q258	incident_log.csv	Which projects were discussed in the sprint meetings and are also included in	incident_log.csv	unans=False
-Q259	incident_log.csv	Which vendors support Project Alpha?	incident_log.csv	unans=False
-Q260	incident_log.csv	Which vendors support Project Orion?	incident_log.csv	unans=False
-Q261	incident_log.csv	Which projects are supported by DataCore Systems?	incident_log.csv	unans=False
-Q262	incident_log.csv	What is the total contract value of vendors supporting Project Alpha?	incident_log.csv	unans=False
-Q263	incident_log.csv	Which vendor provides cyber security services to Project Orion?	incident_log.csv	unans=False
-Q264	incident_log.csv	Which vendor provides cloud infrastructure to Project Orion?	incident_log.csv	unans=False
-Q265	incident_log.csv	What security requirements apply to vendor personnel?	incident_log.csv	unans=False
-Q266	incident_log.csv	What does the security policy say about third-party access, and what does the	incident_log.csv	unans=False
-Q267	incident_log.csv	What should happen to vendor access when it is no longer required?	incident_log.csv	unans=False
-Q268	incident_log.csv	What confidentiality requirements apply to vendors?	incident_log.csv	unans=False
-Q269	incident_log.csv	What project finance dashboard requirement involves checking invoice	incident_log.csv	unans=False
-Q270	incident_log.csv	What travel expense rule is referenced in the SRS, and which policy source	incident_log.csv	unans=False
-Q271	incident_log.csv	What projects are covered by the SRS and how do their baseline budgets	incident_log.csv	unans=False
-Q272	incident_log.csv	Which project has the highest budget utilization according to the portfolio?	incident_log.csv	unans=False
-Q273	incident_log.csv	What are the SRS requirements for monitoring project budget utilization?	incident_log.csv	unans=False
-Q274	incident_log.csv	Which projects are mentioned in both the SRS and Project Portfolio?	incident_log.csv	unans=False
-Q275	incident_log.csv	Who participated in the Project Alpha sprint review and what are their employee	incident_log.csv	unans=False
-Q276	incident_log.csv	Who participated in the Project Orion sprint planning meeting and what	incident_log.csv	unans=False
-Q277	incident_log.csv	Who led the Project Phoenix meeting and what is their designation?	incident_log.csv	unans=False
-Q278	incident_log.csv	Who led the Project Atlas meeting and what is their designation?	incident_log.csv	unans=False
-Q279	incident_log.csv	Who is the executive sponsor of Project Alpha, what is their designation, and	incident_log.csv	unans=False
-Q280	incident_log.csv	Who works on Project Orion, what departments do they represent, and what	incident_log.csv	unans=False
-Q281	incident_log.csv	Which employees from Cyber Security are assigned to Project Orion and what	incident_log.csv	unans=False
-Q282	incident_log.csv	Which project has Project Atlas's finance team, who leads that team, and what is	incident_log.csv	unans=False
-Q283	incident_log.csv	Which vendor supports Project Alpha's cloud infrastructure, and what security	incident_log.csv	unans=False
-Q284	incident_log.csv	Which employee was involved in INC001, what is their role, and which project	incident_log.csv	unans=False
-Q285	incident_log.csv	What is Project Alpha's budget, its executive sponsor, its Engineering Manager,	incident_log.csv	unans=False
-Q286	incident_log.csv	What security requirements apply to Project Orion, and which vendor provides	incident_log.csv	unans=False
-Q287	incident_log.csv	Which employees are involved in Project Phoenix, what departments are	incident_log.csv	unans=False
-Q288	incident_log.csv	What project risks were identified in the sprint minutes, and how do they relate to	incident_log.csv	unans=False
-Q289	incident_log.csv	Which documents should be consulted to determine an employee's identity,	incident_log.csv	unans=False
-Q290	incident_log.csv	Which sources would you use to answer a question about an employee's project,	incident_log.csv	unans=False
+Q001	HR Handbook and Employee Records	What is the purpose and scope of the revised HR Employee Handbook?
+Q002	HR Handbook and Employee Records	What is the document ID and version of the revised HR Employee Handbook?
+Q003	HR Handbook and Employee Records	Which source is authoritative for an employee's name, official email, department and designation?
+Q004	HR Handbook and Employee Records	Which source is authoritative for an employee's project role and allocation percentage?
+Q005	HR Handbook and Employee Records	Why must employee records be joined using the exact Employee ID?
+Q006	HR Handbook and Employee Records	What details should be recorded when proposing an HR policy change?
+Q007	HR Handbook and Employee Records	What is the difference between a confirmed dependency, an inferred impact and an unresolved question?
+Q008	HR Handbook and Employee Records	Does the handbook specify one universal daily start and finish time?
+Q009	HR Handbook and Employee Records	How should an employee report an unexpected absence?
+Q010	HR Handbook and Employee Records	What factors should be checked before changing working hours or remote-work arrangements?
+Q011	HR Handbook and Employee Records	Which document governs detailed leave entitlements?
+Q012	HR Handbook and Employee Records	Which document governs information protection requirements?
+Q013	HR Handbook and Employee Records	Where are employee equipment assignments maintained?
+Q014	HR Handbook and Employee Records	How do organizational reporting relationships differ from project reporting relationships?
+Q015	HR Handbook and Employee Records	What development activities may be available to employees?
+Q016	HR Handbook and Employee Records	What conduct is expected regarding harassment, discrimination and professional communication?
+Q017	HR Handbook and Employee Records	What information must not be copied into a general handbook?
+Q018	HR Handbook and Employee Records	What may be affected when an employee changes department, designation or manager?
+Q019	HR Handbook and Employee Records	What are the possible stages of the employee exit process?
+Q020	HR Handbook and Employee Records	Does the handbook specify a service-level deadline for removing an employee's account?
+Q021	Leave and Time-Off Policy	What is the Querya-specific annual/earned leave entitlement per calendar year?
+Q022	Leave and Time-Off Policy	What is the Querya-specific sick leave entitlement per calendar year?
+Q023	Leave and Time-Off Policy	What is the maximum casual leave entitlement per year?
+Q024	Leave and Time-Off Policy	How many personal leave days are listed in the Querya baseline?
+Q025	Leave and Time-Off Policy	What is the maximum bereavement leave listed for the death of an immediate family member?
+Q026	Leave and Time-Off Policy	How many annual leave days may be carried forward?
+Q027	Leave and Time-Off Policy	Do unused sick leave days carry forward?
+Q028	Leave and Time-Off Policy	Do unused casual leave days carry forward?
+Q029	Leave and Time-Off Policy	What happens to annual leave above the permitted carry-forward limit?
+Q030	Leave and Time-Off Policy	What is the documented sequence for submitting and approving a leave request?
+Q031	Leave and Time-Off Policy	Who reviews a leave request before approving or rejecting it?
+Q032	Leave and Time-Off Policy	Who or what updates the employee's leave balance after a decision?
+Q033	Leave and Time-Off Policy	Does the policy specify a universal approval turnaround time?
+Q034	Leave and Time-Off Policy	Does the source define a universal minimum booking increment for annual leave?
+Q035	Leave and Time-Off Policy	What does the policy say about leave eligibility during probation?
+Q036	Leave and Time-Off Policy	How should an employee handle an unexpected absence?
+Q037	Leave and Time-Off Policy	What should an employee do when an extended absence is required?
+Q038	Leave and Time-Off Policy	How should public holidays be treated in relation to employee leave balances?
+Q039	Leave and Time-Off Policy	What should employees do before making non-emergency commitments based on planned leave?
+Q040	Leave and Time-Off Policy	Which leave-policy values require HR confirmation before official implementation?
+Q041	Security Policy and Access Control	Who is within the scope of the IT & Information Security Policy?
+Q042	Security Policy and Access Control	What are the core security principles stated in the policy?
+Q043	Security Policy and Access Control	What account and password sharing behaviours are prohibited?
+Q044	Security Policy and Access Control	When should suspected credential compromise be reported?
+Q045	Security Policy and Access Control	When should multi-factor authentication be enabled?
+Q046	Security Policy and Access Control	What should a user do with an authentication request they did not initiate?
+Q047	Security Policy and Access Control	How should access be granted according to least privilege?
+Q048	Security Policy and Access Control	When should an employee's access be reviewed?
+Q049	Security Policy and Access Control	What information is classified as confidential?
+Q050	Security Policy and Access Control	What types of information may be classified as restricted?
+Q051	Security Policy and Access Control	What controls are required for company-issued devices?
+Q052	Security Policy and Access Control	What should an employee do after losing a company device?
+Q053	Security Policy and Access Control	What rules apply to source-code repositories?
+Q054	Security Policy and Access Control	What should a developer do if credentials are accidentally exposed?
+Q055	Security Policy and Access Control	How should recipients be verified before sending sensitive information?
+Q056	Security Policy and Access Control	What precautions apply to suspicious emails and unexpected attachments?
+Q057	Security Policy and Access Control	From which sources should software be installed?
+Q058	Security Policy and Access Control	What should an employee do when software installation requires elevated privileges?
+Q059	Security Policy and Access Control	What is the general security incident response sequence?
+Q060	Security Policy and Access Control	What does the policy say about automatic penalties for every security violation?
+Q061	Structured Employee Directory Queries	Which fields are stored in the Employee Directory?
+Q062	Structured Employee Directory Queries	Find the employee name and department for Employee ID EMP001.
+Q063	Structured Employee Directory Queries	Find the designation and office floor for Employee ID EMP002.
+Q064	Structured Employee Directory Queries	Find the official email for Employee ID EMP003.
+Q065	Structured Employee Directory Queries	Which department does EMP011 belong to?
+Q066	Structured Employee Directory Queries	What is the designation of EMP021?
+Q067	Structured Employee Directory Queries	Which office floor is recorded for EMP039?
+Q068	Structured Employee Directory Queries	What is the joining date recorded for EMP043?
+Q069	Structured Employee Directory Queries	How many employee records are present in the supplied Employee Directory?
+Q070	Structured Employee Directory Queries	How many distinct departments appear in the Employee Directory?
+Q071	Structured Employee Directory Queries	List the employees recorded under AI Engineering.
+Q072	Structured Employee Directory Queries	List the employees recorded under Cyber Security.
+Q073	Structured Employee Directory Queries	List the employees recorded under Finance.
+Q074	Structured Employee Directory Queries	List the employees recorded under Human Resources.
+Q075	Structured Employee Directory Queries	List the employees recorded under IT Support.
+Q076	Structured Employee Directory Queries	Which employees are recorded on Floor 1?
+Q077	Structured Employee Directory Queries	Which employees are recorded on Floor 2?
+Q078	Structured Employee Directory Queries	Which employees are recorded on Floor 3?
+Q079	Structured Employee Directory Queries	Are two employees with similar names necessarily the same person? Explain how to verify identity.
+Q080	Structured Employee Directory Queries	If a name and Employee ID appear inconsistent across sources, what should the system do?
+Q081	Structured Project Allocation Queries	Which fields are maintained in the Employee Project Allocation register?
+Q082	Structured Project Allocation Queries	Which project is EMP001 assigned to?
+Q083	Structured Project Allocation Queries	What is EMP001's project role and allocation percentage?
+Q084	Structured Project Allocation Queries	Which project is EMP002 assigned to?
+Q085	Structured Project Allocation Queries	What is EMP002's project role and allocation percentage?
+Q086	Structured Project Allocation Queries	Which project is EMP021 assigned to?
+Q087	Structured Project Allocation Queries	What is EMP021's project role and allocation percentage?
+Q088	Structured Project Allocation Queries	Who is recorded as the reporting manager for EMP021?
+Q089	Structured Project Allocation Queries	Which project is EMP039 assigned to?
+Q090	Structured Project Allocation Queries	What is EMP039's project role and allocation percentage?
+Q091	Structured Project Allocation Queries	Which project is EMP043 assigned to?
+Q092	Structured Project Allocation Queries	Which employees are assigned to Project Alpha?
+Q093	Structured Project Allocation Queries	Which employees are assigned to Project Orion?
+Q094	Structured Project Allocation Queries	Which employees are assigned to Project Phoenix?
+Q095	Structured Project Allocation Queries	Which employees are assigned to Project Atlas?
+Q096	Structured Project Allocation Queries	List the active assignments for a specified Employee ID and include start and end dates.
+Q097	Structured Project Allocation Queries	Which employees have an allocation below 100 percent?
+Q098	Structured Project Allocation Queries	Which employees have an assignment ending during 2026?
+Q099	Structured Project Allocation Queries	Are project reporting managers always identical to organizational managers?
+Q100	Structured Project Allocation Queries	Does the allocation register establish that an employee is authorized to approve a production release?
+Q101	Incident Log: Direct and Structured Queries	How many incident records are present in the supplied incident log?
+Q102	Incident Log: Direct and Structured Queries	What happened in incident INC001?
+Q103	Incident Log: Direct and Structured Queries	What is the severity and current status of INC001?
+Q104	Incident Log: Direct and Structured Queries	What detection method was used for INC001?
+Q105	Incident Log: Direct and Structured Queries	Which team was assigned INC001?
+Q106	Incident Log: Direct and Structured Queries	What is the resolution date recorded for INC001?
+Q107	Incident Log: Direct and Structured Queries	What happened in incident INC002?
+Q108	Incident Log: Direct and Structured Queries	What is the severity and status of INC002?
+Q109	Incident Log: Direct and Structured Queries	Which team was assigned INC002?
+Q110	Incident Log: Direct and Structured Queries	What happened in incident INC003?
+Q111	Incident Log: Direct and Structured Queries	What is the severity and status of INC003?
+Q112	Incident Log: Direct and Structured Queries	Which employee and project are associated with INC003?
+Q113	Incident Log: Direct and Structured Queries	Which team is assigned to INC003?
+Q114	Incident Log: Direct and Structured Queries	Does INC003 have a recorded resolution date?
+Q115	Incident Log: Direct and Structured Queries	What happened in incident INC004?
+Q116	Incident Log: Direct and Structured Queries	What is the severity and status of INC004?
+Q117	Incident Log: Direct and Structured Queries	What happened in incident INC005?
+Q118	Incident Log: Direct and Structured Queries	What is the severity and status of INC005?
+Q119	Incident Log: Direct and Structured Queries	Which incidents are marked High severity?
+Q120	Incident Log: Direct and Structured Queries	Which incidents are not marked Resolved?
+Q121	Incident Analysis and Security Scenarios	Compare the severity, status and assigned team for all incidents in the log.
+Q122	Incident Analysis and Security Scenarios	Which incident records show unsuccessful authentication attempts?
+Q123	Incident Analysis and Security Scenarios	Which incident records concern infrastructure or resource utilization?
+Q124	Incident Analysis and Security Scenarios	Which incident records concern unauthorized access or access violations?
+Q125	Incident Analysis and Security Scenarios	Which incident records concern network anomalies?
+Q126	Incident Analysis and Security Scenarios	Which incident records have no resolution date?
+Q127	Incident Analysis and Security Scenarios	Which high-severity incidents remain unresolved or under investigation?
+Q128	Incident Analysis and Security Scenarios	Are all high-severity incidents automatically closed after assignment to Cyber Security?
+Q129	Incident Analysis and Security Scenarios	What is the difference between the incident response sequence in the policy and the status of an individual incident?
+Q130	Incident Analysis and Security Scenarios	If an incident is marked Investigating, may the assistant say remediation is complete?
+Q131	Incident Analysis and Security Scenarios	How should a suspected credential compromise be reported according to the policy?
+Q132	Incident Analysis and Security Scenarios	An employee reports a suspicious login. Which policy steps should be followed?
+Q133	Incident Analysis and Security Scenarios	A company laptop is lost. What immediate action is required and which records may be relevant?
+Q134	Incident Analysis and Security Scenarios	A user accidentally shares confidential information. What incident category may apply and what should happen next?
+Q135	Incident Analysis and Security Scenarios	An employee receives an unexpected password-reset email. What precautions should they take?
+Q136	Incident Analysis and Security Scenarios	A high-severity alert appears in a project meeting record. Which source should confirm its incident-specific status?
+Q137	Incident Analysis and Security Scenarios	How should conflicting incident status information in meeting minutes and the incident log be presented?
+Q138	Incident Analysis and Security Scenarios	Can the meeting minutes prove that a particular incident has been closed?
+Q139	Incident Analysis and Security Scenarios	What evidence is needed before an incident can be described as resolved?
+Q140	Incident Analysis and Security Scenarios	What incident details should be restricted in a broadly visible impact report?
+Q141	Project Portfolio and Financial Metrics	How many active projects are included in the portfolio?
+Q142	Project Portfolio and Financial Metrics	Name the four projects in the portfolio.
+Q143	Project Portfolio and Financial Metrics	What is the total revised portfolio budget?
+Q144	Project Portfolio and Financial Metrics	What is the total current expenditure stated in the portfolio overview?
+Q145	Project Portfolio and Financial Metrics	What overall budget utilization is stated in the portfolio overview?
+Q146	Project Portfolio and Financial Metrics	How many employee assignments are mentioned in the portfolio?
+Q147	Project Portfolio and Financial Metrics	What is Project Alpha's approved budget?
+Q148	Project Portfolio and Financial Metrics	What is Project Alpha's revised budget?
+Q149	Project Portfolio and Financial Metrics	What is Project Alpha's expenditure and remaining budget?
+Q150	Project Portfolio and Financial Metrics	What is Project Alpha's utilization percentage?
+Q151	Project Portfolio and Financial Metrics	What is Project Orion's revised budget and expenditure?
+Q152	Project Portfolio and Financial Metrics	What is Project Orion's remaining budget and utilization?
+Q153	Project Portfolio and Financial Metrics	What is Project Phoenix's revised budget and expenditure?
+Q154	Project Portfolio and Financial Metrics	What is Project Phoenix's remaining budget and utilization?
+Q155	Project Portfolio and Financial Metrics	What is Project Atlas's revised budget and expenditure?
+Q156	Project Portfolio and Financial Metrics	What is Project Atlas's remaining budget and utilization?
+Q157	Project Portfolio and Financial Metrics	Which project has the highest utilization percentage in the portfolio table?
+Q158	Project Portfolio and Financial Metrics	Which project has the lowest utilization percentage in the portfolio table?
+Q159	Project Portfolio and Financial Metrics	Which projects focus on AI technologies according to the portfolio presentation?
+Q160	Project Portfolio and Financial Metrics	What technologies and business focus are associated with Project Atlas?
+Q161	Project Portfolio, Leadership and Technology	Who is the executive sponsor identified for Project Alpha?
+Q162	Project Portfolio, Leadership and Technology	Who is identified as Engineering Manager for Project Alpha?
+Q163	Project Portfolio, Leadership and Technology	What is Project Alpha's technology focus?
+Q164	Project Portfolio, Leadership and Technology	What technologies are associated with Project Alpha?
+Q165	Project Portfolio, Leadership and Technology	What is Project Orion's business or technical focus?
+Q166	Project Portfolio, Leadership and Technology	Which technologies are identified for Project Orion?
+Q167	Project Portfolio, Leadership and Technology	Who leads Project Orion according to the portfolio presentation?
+Q168	Project Portfolio, Leadership and Technology	What is Project Phoenix's technology focus?
+Q169	Project Portfolio, Leadership and Technology	What is Project Atlas's business application focus?
+Q170	Project Portfolio, Leadership and Technology	Which technologies are associated with Project Atlas?
+Q171	Project Portfolio, Leadership and Technology	Which departments are named as contributors across the portfolio?
+Q172	Project Portfolio, Leadership and Technology	What does the portfolio say about cross-functional collaboration?
+Q173	Project Portfolio, Leadership and Technology	What governance practices are highlighted in the portfolio presentation?
+Q174	Project Portfolio, Leadership and Technology	What is the relationship between approved budget and revised budget in the financial summary?
+Q175	Project Portfolio, Leadership and Technology	Calculate the remaining budget for Project Alpha from the revised budget and spend.
+Q176	Project Portfolio, Leadership and Technology	Calculate the remaining budget for Project Orion from the revised budget and spend.
+Q177	Project Portfolio, Leadership and Technology	Compare the utilization percentages of Alpha, Orion, Phoenix and Atlas.
+Q178	Project Portfolio, Leadership and Technology	Do portfolio budget figures prove that a particular invoice has been approved or paid?
+Q179	Project Portfolio, Leadership and Technology	Are portfolio financial values necessarily live ERP balances?
+Q180	Project Portfolio, Leadership and Technology	What validation should be performed before treating portfolio figures as current ledger values?
+Q181	Software Requirements Specification	What is the purpose of the Project Finance Analytics Dashboard?
+Q182	Software Requirements Specification	Which projects are in scope for the dashboard?
+Q183	Software Requirements Specification	Who are the primary user personas described in the SRS?
+Q184	Software Requirements Specification	What access does the VP of Finance have according to the SRS?
+Q185	Software Requirements Specification	What access is provided to Project Managers?
+Q186	Software Requirements Specification	What access is provided to Compliance Auditors?
+Q187	Software Requirements Specification	What does FR-01 require for portfolio and budget management?
+Q188	Software Requirements Specification	At what budget utilization threshold should a project be flagged?
+Q189	Software Requirements Specification	What burn-rate velocity threshold is specified in FR-01?
+Q190	Software Requirements Specification	What financial data freshness information should the system display?
+Q191	Software Requirements Specification	What does FR-02 require for scanned invoice ingestion?
+Q192	Software Requirements Specification	Which invoice fields should OCR extract?
+Q193	Software Requirements Specification	What should happen when an extracted invoice field has low confidence?
+Q194	Software Requirements Specification	What does FR-03 require for scenario planning?
+Q195	Software Requirements Specification	Should a hypothetical scenario modify the approved budget or ERP records?
+Q196	Software Requirements Specification	What are the stated initial dashboard-load performance targets?
+Q197	Software Requirements Specification	What OCR processing target is specified for a single-page invoice image?
+Q198	Software Requirements Specification	What synchronization target is specified for nightly data synchronization?
+Q199	Software Requirements Specification	What availability target and business-hour window are specified?
+Q200	Software Requirements Specification	What does FR-04 through FR-11 require from the Change Impact & Risk Analyzer?
+Q201	Cross-Document Employee, Project and Reporting	Using Employee Directory and Project Allocation, identify the department and project role of EMP002.
+Q202	Cross-Document Employee, Project and Reporting	Using Employee Directory and Project Allocation, identify the department and project assignment of EMP021.
+Q203	Cross-Document Employee, Project and Reporting	Join EMP039's directory record with the project allocation record and summarize the supported details.
+Q204	Cross-Document Employee, Project and Reporting	Which source should be used for an employee's official email and which for their project assignment?
+Q205	Cross-Document Employee, Project and Reporting	How should the system join employee identity with project allocation records?
+Q206	Cross-Document Employee, Project and Reporting	If an employee changes department, what project, access and equipment impacts should be checked?
+Q207	Cross-Document Employee, Project and Reporting	If an employee changes project, which records and teams may need review?
+Q208	Cross-Document Employee, Project and Reporting	Compare an employee's organizational department with their project role without treating them as the same field.
+Q209	Cross-Document Employee, Project and Reporting	Can a project reporting manager be assumed to be the employee's HR manager?
+Q210	Cross-Document Employee, Project and Reporting	How should the assistant handle different reporting managers shown in organization and project records?
+Q211	Cross-Document Employee, Project and Reporting	Which employee records are needed to identify the team affected by a leave request?
+Q212	Cross-Document Employee, Project and Reporting	How can project allocation data help identify coverage needs for planned leave?
+Q213	Cross-Document Employee, Project and Reporting	If an employee assigned to a production release requests leave, what should be checked?
+Q214	Cross-Document Employee, Project and Reporting	If an employee assigned to a security incident requests leave, what coverage gap should be identified?
+Q215	Cross-Document Employee, Project and Reporting	Can the allocation register alone authorize a backup person to approve a release?
+Q216	Cross-Document Employee, Project and Reporting	What additional evidence is needed to confirm an approved backup for an employee?
+Q217	Cross-Document Employee, Project and Reporting	How could a role change affect access permissions and repository access?
+Q218	Cross-Document Employee, Project and Reporting	How could a resignation affect projects, assets, vendor accounts and approvals?
+Q219	Cross-Document Employee, Project and Reporting	What records should be checked before removing an employee's access?
+Q220	Cross-Document Employee, Project and Reporting	How should a cross-document answer cite employee identity and project assignment evidence?
+Q221	Cross-Document Security, Incident and Vendor	How does the security policy connect incident reporting with the incident log?
+Q222	Cross-Document Security, Incident and Vendor	How do the security policy and incident log together describe INC003?
+Q223	Cross-Document Security, Incident and Vendor	How should the assistant reconcile a meeting decision about high-severity alerts with the incident log?
+Q224	Cross-Document Security, Incident and Vendor	Which vendor contract is associated with cyber security services for Project Orion?
+Q225	Cross-Document Security, Incident and Vendor	What services does SecureNet Solutions provide according to the vendor register?
+Q226	Cross-Document Security, Incident and Vendor	Does the vendor register authorize SecureNet to replace the organization's security team?
+Q227	Cross-Document Security, Incident and Vendor	Which vendor supports cloud infrastructure for Alpha and Orion?
+Q228	Cross-Document Security, Incident and Vendor	What security obligations apply to vendor personnel?
+Q229	Cross-Document Security, Incident and Vendor	What should be reviewed before a vendor's access is removed?
+Q230	Cross-Document Security, Incident and Vendor	How do vendor termination and security offboarding requirements relate?
+Q231	Cross-Document Security, Incident and Vendor	Which sources should be checked when a vendor contract scope changes?
+Q232	Cross-Document Security, Incident and Vendor	What evidence is needed to identify actual vendor accounts and credentials?
+Q233	Cross-Document Security, Incident and Vendor	Can the vendor register alone identify every technical account held by a supplier?
+Q234	Cross-Document Security, Incident and Vendor	If a vendor is terminated, what candidate impacts should be investigated?
+Q235	Cross-Document Security, Incident and Vendor	How should an unresolved security incident affect a vendor transition plan?
+Q236	Cross-Document Security, Incident and Vendor	What must be confirmed before relying on a replacement vendor for continuity?
+Q237	Cross-Document Security, Incident and Vendor	How should confidential incident details be handled in a vendor impact report?
+Q238	Cross-Document Security, Incident and Vendor	What evidence is needed before stating that vendor access has been revoked?
+Q239	Cross-Document Security, Incident and Vendor	Which teams may need to review a vendor change affecting security services?
+Q240	Cross-Document Security, Incident and Vendor	Distinguish documented vendor obligations from inferred operational consequences in a scenario.
+Q241	Cross-Document Leave, Staffing and Project Delivery	How does the HR handbook direct employees to the dedicated leave policy?
+Q242	Cross-Document Leave, Staffing and Project Delivery	Which source contains the detailed annual leave entitlement?
+Q243	Cross-Document Leave, Staffing and Project Delivery	Which records connect an employee's identity to project assignments?
+Q244	Cross-Document Leave, Staffing and Project Delivery	How should leave approval account for project-critical activities?
+Q245	Cross-Document Leave, Staffing and Project Delivery	Which project activities are explicitly identified as critical for coverage planning?
+Q246	Cross-Document Leave, Staffing and Project Delivery	If an employee assigned to Project Orion requests annual leave, what evidence should be checked?
+Q247	Cross-Document Leave, Staffing and Project Delivery	If an employee assigned to Project Alpha requests leave during a release, what should be coordinated?
+Q248	Cross-Document Leave, Staffing and Project Delivery	How should a leave request be handled when the employee's project backup is undocumented?
+Q249	Cross-Document Leave, Staffing and Project Delivery	Does the leave policy establish a universal approval turnaround time?
+Q250	Cross-Document Leave, Staffing and Project Delivery	Does the policy specify a universal probation leave rule?
+Q251	Cross-Document Leave, Staffing and Project Delivery	What is the distinction between emergency absence notification and formal HR-system recording?
+Q252	Cross-Document Leave, Staffing and Project Delivery	Which fields should a complete leave request record preserve?
+Q253	Cross-Document Leave, Staffing and Project Delivery	How might a proposed annual leave increase affect HR systems and project staffing?
+Q254	Cross-Document Leave, Staffing and Project Delivery	What should HR update if the annual leave carry-forward limit changes?
+Q255	Cross-Document Leave, Staffing and Project Delivery	Which employee communications may need revision after a leave-policy change?
+Q256	Cross-Document Leave, Staffing and Project Delivery	How should already-approved future leave be considered during a policy revision?
+Q257	Cross-Document Leave, Staffing and Project Delivery	How should an assistant respond when asked for an individual leave balance but no authorized balance record is available?
+Q258	Cross-Document Leave, Staffing and Project Delivery	Can a project allocation record prove an employee's remaining leave balance?
+Q259	Cross-Document Leave, Staffing and Project Delivery	How should a leave-related conflict between two documents be reported?
+Q260	Cross-Document Leave, Staffing and Project Delivery	What must be approved before a revised leave policy is implemented?
+Q261	Floor Map, Rooms and Facilities	Which departments are located on Floor 1 according to the office floor map?
+Q262	Floor Map, Rooms and Facilities	Which departments or functions are located on Floor 2?
+Q263	Floor Map, Rooms and Facilities	Which departments or functions are located on Floor 3?
+Q264	Floor Map, Rooms and Facilities	Where is the HR Department located?
+Q265	Floor Map, Rooms and Facilities	What is the room number for the HR Director?
+Q266	Floor Map, Rooms and Facilities	Where is the HR Meeting Room located?
+Q267	Floor Map, Rooms and Facilities	Where is Talent Acquisition located?
+Q268	Floor Map, Rooms and Facilities	Where is Learning & Development located?
+Q269	Floor Map, Rooms and Facilities	Where is the Finance Director located?
+Q270	Floor Map, Rooms and Facilities	Where is Financial Analysis located?
+Q271	Floor Map, Rooms and Facilities	Where is Budget Analysis located?
+Q272	Floor Map, Rooms and Facilities	Where is Accounts Management located?
+Q273	Floor Map, Rooms and Facilities	Where is the Finance Meeting Room located?
+Q274	Floor Map, Rooms and Facilities	Where is AI Engineering located?
+Q275	Floor Map, Rooms and Facilities	Where is Software Engineering located?
+Q276	Floor Map, Rooms and Facilities	Where is Product Management located?
+Q277	Floor Map, Rooms and Facilities	Where are Project Room 1 (Alpha) and Project Room 2 (Orion)?
+Q278	Floor Map, Rooms and Facilities	Where are the Cyber Security Operations Center and Security Engineering located?
+Q279	Floor Map, Rooms and Facilities	Where are the Server Room, Backup & Storage and IT Help Desk located?
+Q280	Floor Map, Rooms and Facilities	Which common facilities are shown on each floor and where is the main entrance?
+Q281	Change Impact, Contradictions, Missing Evidence and Reasoning	What metadata should a change-impact record capture for a proposed document change?
+Q282	Change Impact, Contradictions, Missing Evidence and Reasoning	How should confirmed, inferred and unresolved impacts be distinguished?
+Q283	Change Impact, Contradictions, Missing Evidence and Reasoning	What evidence should accompany each item in an impact table?
+Q284	Change Impact, Contradictions, Missing Evidence and Reasoning	What should the system do when two sources contain conflicting employee or project information?
+Q285	Change Impact, Contradictions, Missing Evidence and Reasoning	What is the documented conflict inside the revised leave policy?
+Q286	Change Impact, Contradictions, Missing Evidence and Reasoning	Why must the Enterprise Corp leave provisions not be silently combined with Querya's baseline?
+Q287	Change Impact, Contradictions, Missing Evidence and Reasoning	What should HR confirm before the revised leave policy is treated as approved?
+Q288	Change Impact, Contradictions, Missing Evidence and Reasoning	What is the difference between a target performance metric and a verified achieved result in the SRS?
+Q289	Change Impact, Contradictions, Missing Evidence and Reasoning	What should the assistant do when an SRS numeric bound is missing or malformed?
+Q290	Change Impact, Contradictions, Missing Evidence and Reasoning	How should a proposed change to the SRS budget-alert threshold be assessed?
+Q291	Change Impact, Contradictions, Missing Evidence and Reasoning	What components may be affected by changing an invoice OCR requirement?
+Q292	Change Impact, Contradictions, Missing Evidence and Reasoning	What must be checked before changing a data integration or pipeline?
+Q293	Change Impact, Contradictions, Missing Evidence and Reasoning	What does the vendor register say is not established by its summary regarding termination rights?
+Q294	Change Impact, Contradictions, Missing Evidence and Reasoning	Which contract details must be obtained from the executed agreement rather than inferred?
+Q295	Change Impact, Contradictions, Missing Evidence and Reasoning	What should the system do if asked for a contract notice period that is absent from the register?
+Q296	Change Impact, Contradictions, Missing Evidence and Reasoning	What should happen if a user asks about a project called Apollo that is not in the supplied portfolio?
+Q297	Change Impact, Contradictions, Missing Evidence and Reasoning	What should happen if a requested employee ID is not present in the directory?
+Q298	Change Impact, Contradictions, Missing Evidence and Reasoning	What should happen if a user asks for an incident resolution date when the log has no date?
+Q299	Change Impact, Contradictions, Missing Evidence and Reasoning	How should the assistant respond when a requested room or department cannot be located on the floor map?
+Q300	Change Impact, Contradictions, Missing Evidence and Reasoning	Give an evidence-based impact analysis for a hypothetical vendor, staffing, policy or system change, clearly separating facts, inference and open questions.

@@ -392,7 +392,7 @@ def test_queued_live_evaluation_persists_status_and_reference_na(tmp_path):
 
 
 def test_evaluation_files_are_never_indexed(tmp_path):
-    eval_pdf = Path(__file__).resolve().parents[1] / "Evaluation" / "Test_Questions.pdf"
+    eval_pdf = Path(__file__).resolve().parents[1] / "Evaluation" / "Querya_New_Dataset_300_Test_Questions.pdf"
     assert is_evaluation_artifact(eval_pdf)
     try:
         load_file(eval_pdf)

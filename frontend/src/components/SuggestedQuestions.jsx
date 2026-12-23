@@ -13,7 +13,7 @@ const SuggestedQuestions = ({ questions, onSelect }) => {
           whileHover={{ scale: 1.015, borderColor: 'rgb(var(--accent-rgb) / 0.42)' }}
           whileTap={{ scale: 0.98 }}
           onClick={() => onSelect(question)}
-          className="flex items-center justify-between gap-3 p-4 glass-card text-left text-sm text-secondary-text hover:text-white transition-colors group"
+          className="flex items-center justify-between gap-3 p-4 sm:p-5 glass-card text-left text-[0.9375rem] text-secondary-text hover:text-white transition-colors group"
         >
           <span>{question}</span>
           <ArrowRight className="w-4 h-4 text-muted group-hover:text-primary transition-colors flex-shrink-0" />

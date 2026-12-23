@@ -1,35 +1,217 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useDropzone } from 'react-dropzone';
-import { Upload, FileText, HardDrive, X, Trash2, CheckCircle2, RefreshCw } from 'lucide-react';
+import toast from 'react-hot-toast';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FileText,
+  HardDrive,
+  Layers,
+  RefreshCw,
+  Trash2,
+  Upload,
+  X,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
+import { getConversationFileChunks } from '../services/api';
 import { formatFileSize } from '../hooks/useUploads';
+import { isSupportedUploadName, MAX_CHAT_UPLOAD_FILES } from '../utils/uploadTypes';
+import ChunkDetailsList from './ChunkDetailsList';
 
-const CODE_EXTENSIONS = [
-  '.py', '.java', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.c', '.h', '.cpp',
-  '.cc', '.cxx', '.hpp', '.cs', '.go', '.rs', '.php', '.rb', '.kt', '.kts', '.swift',
-  '.scala', '.dart', '.sql', '.sh', '.bash', '.shell', '.ps1', '.html', '.htm', '.css',
-  '.scss', '.less', '.vue', '.json', '.xml', '.yaml', '.yml', '.toml', '.ini', '.conf',
-  '.cfg', '.config', '.properties', '.gradle',
-];
+const getFileTypeBadge = (filename) => {
+  const parts = String(filename || '').split('.');
+  if (parts.length > 1) {
+    const ext = parts.pop().trim().toUpperCase();
+    if (ext && ext.length <= 8) return ext;
+  }
+  return 'FILE';
+};
 
 const IngestionReport = ({ report }) => {
   if (!report) return null;
   const languages = Object.keys(report.languages || {});
   const problems = (report.entries || []).filter((entry) => entry.status !== 'indexed');
   return (
-    <div className="mt-2 pl-6 space-y-1">
-      <p className="text-[10px] text-muted">
+    <div className="rounded-lg bg-white/[0.03] border border-border px-3.5 py-2.5 space-y-1">
+      <p className="text-[0.8125rem] text-muted">
         {report.discovered} files in archive · {report.indexed} indexed, {report.skipped} skipped,
         {report.excluded} excluded, {report.failed} failed
       </p>
-      {languages.length > 0 && <p className="text-[10px] text-muted">Languages: {languages.join(', ')}</p>}
+      {languages.length > 0 && <p className="text-[0.8125rem] text-muted">Languages: {languages.join(', ')}</p>}
       {problems.slice(0, 3).map((entry) => (
-        <p key={`${entry.path}-${entry.status}`} className="text-[10px] text-muted truncate">
+        <p key={`${entry.path}-${entry.status}`} className="text-[0.8125rem] text-muted truncate">
           {entry.path}: {entry.reason || entry.status}
         </p>
       ))}
-      {problems.length > 3 && <p className="text-[10px] text-muted">…and {problems.length - 3} more</p>}
-      {report.entries_truncated && <p className="text-[10px] text-muted">Details truncated.</p>}
+      {problems.length > 3 && <p className="text-[0.8125rem] text-muted">…and {problems.length - 3} more</p>}
+      {report.entries_truncated && <p className="text-[0.8125rem] text-muted">Details truncated.</p>}
+    </div>
+  );
+};
+
+const UploadedFileRow = ({ file, conversationId, onReindex, onRemove }) => {
+  const [expanded, setExpanded] = useState(false);
+  const [chunkData, setChunkData] = useState(null);
+  const [chunksLoading, setChunksLoading] = useState(false);
+  const [chunksError, setChunksError] = useState('');
+
+  const fileName = file.filename || file.name;
+  const fileType = getFileTypeBadge(fileName);
+  const rawChunkCount = file.chunk_count ?? file.metadata?.chunk_count ?? null;
+  const chunkCount = rawChunkCount === null ? null : Number(rawChunkCount);
+  const status = file.status || 'indexed';
+  const isProcessing = ['queued', 'processing', 'uploading'].includes(status);
+  const isFailed = status === 'failed' || status === 'error';
+
+  const loadChunks = useCallback(async () => {
+    if (!conversationId || !fileName) return;
+    setChunksLoading(true);
+    setChunksError('');
+    try {
+      const data = await getConversationFileChunks(conversationId, fileName);
+      setChunkData(data);
+    } catch (error) {
+      setChunksError(error.message || 'Failed to load chunks.');
+    } finally {
+      setChunksLoading(false);
+    }
+  }, [conversationId, fileName]);
+
+  const handleToggleExpand = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next && !chunkData && !chunksLoading) {
+      loadChunks();
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-white/[0.04] border border-border overflow-hidden">
+      <div className="p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3 min-w-0 flex-1">
+          <div className="w-11 h-11 rounded-lg bg-white/[0.05] border border-border flex items-center justify-center flex-shrink-0">
+            <FileText className="w-5 h-5 text-primary" />
+          </div>
+
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-[0.9375rem] font-medium text-white break-words">{fileName}</p>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[0.8125rem] font-medium text-white/90 bg-white/[0.08] border border-border">
+                {fileType}
+              </span>
+              {chunkCount !== null && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.8125rem] font-medium text-glow bg-white/[0.05] border border-border tabular-nums">
+                  <Layers className="w-3.5 h-3.5" />
+                  {chunkCount} {chunkCount === 1 ? 'chunk' : 'chunks'}
+                </span>
+              )}
+              {isProcessing ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.8125rem] font-medium bg-white/[0.05] text-glow border border-border">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {status === 'processing' ? 'Indexing...' : status}
+                </span>
+              ) : isFailed ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.8125rem] font-medium bg-error/10 text-error border border-error/25">
+                  <AlertCircle className="w-3.5 h-3.5" />
+                  {status}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[0.8125rem] font-medium bg-success/10 text-success border border-success/20">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Indexed
+                </span>
+              )}
+            </div>
+
+            <p className="text-[0.8125rem] text-muted">
+              {formatFileSize(file.size)}
+              {status === 'processing'
+                ? ' · indexing in background'
+                : status && status !== 'indexed'
+                  ? ` · ${status}`
+                  : ''}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {conversationId && (
+            <button
+              type="button"
+              onClick={handleToggleExpand}
+              aria-expanded={expanded}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[0.8125rem] font-medium text-white bg-white/[0.06] border border-border hover:border-primary/50 transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5 text-glow" />
+              <span>{expanded ? 'Hide chunks' : 'Details & chunks'}</span>
+              {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </button>
+          )}
+          {conversationId && (
+            <button
+              type="button"
+              onClick={() => onReindex(conversationId, fileName)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-[0.8125rem] font-medium text-secondary-text bg-white/[0.04] border border-border hover:text-white hover:border-primary/40 transition-colors"
+              title="Re-index file"
+              aria-label="Re-index file"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Re-index</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onRemove(conversationId, fileName)}
+            className="inline-flex items-center justify-center p-2 rounded-lg text-muted bg-white/[0.04] border border-border hover:text-error hover:border-error/40 transition-colors"
+            title="Remove file"
+            aria-label="Remove file"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {file.metadata?.ingestion_error && (
+        <p className="px-4 pb-3 text-[0.8125rem] text-error">{file.metadata.ingestion_error}</p>
+      )}
+      {file.metadata?.ingestion_report && (
+        <div className="px-4 pb-3">
+          <IngestionReport report={file.metadata.ingestion_report} />
+        </div>
+      )}
+
+      {expanded && (
+        <div className="border-t border-border bg-black/15 px-4 py-4 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[0.8125rem]">
+            <div className="rounded-lg bg-white/[0.03] border border-border px-3 py-2">
+              <p className="text-muted">Upload status</p>
+              <p className="text-secondary-text mt-0.5 capitalize">{status}</p>
+            </div>
+            <div className="rounded-lg bg-white/[0.03] border border-border px-3 py-2">
+              <p className="text-muted">File size</p>
+              <p className="text-secondary-text mt-0.5">{formatFileSize(file.size)}</p>
+            </div>
+            <div className="rounded-lg bg-white/[0.03] border border-border px-3 py-2">
+              <p className="text-muted">Content hash</p>
+              <p className="font-mono text-secondary-text mt-0.5">
+                {file.content_hash ? `${String(file.content_hash).slice(0, 16)}…` : '—'}
+              </p>
+            </div>
+          </div>
+
+          <ChunkDetailsList
+            data={chunkData}
+            loading={chunksLoading}
+            error={chunksError}
+            onRetry={loadChunks}
+            onRefresh={loadChunks}
+            emptyMessage="No indexed chunks are available for this file yet."
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -44,187 +226,155 @@ const UploadPanel = ({
   onRemove,
   onReindex,
   onClearAll,
+  onEnsureConversation,
+  onRefreshFiles,
 }) => {
+  const hasProcessingFiles = files.some((file) => ['queued', 'processing', 'uploading'].includes(file.status));
+
+  useEffect(() => {
+    if (!hasProcessingFiles || !conversationId || !onRefreshFiles) return undefined;
+    const interval = window.setInterval(() => onRefreshFiles(conversationId), 1200);
+    return () => window.clearInterval(interval);
+  }, [conversationId, hasProcessingFiles, onRefreshFiles]);
+
   const onDrop = useCallback(
-    (acceptedFiles) => {
-      if (acceptedFiles.length > 0 && conversationId) onUpload(conversationId, acceptedFiles);
+    async (acceptedFiles, fileRejections) => {
+      if (fileRejections.some((rejection) => rejection.errors.some((error) => error.code === 'too-many-files'))) {
+        toast.error(`Choose up to ${MAX_CHAT_UPLOAD_FILES} files at a time.`);
+      }
+      const supportedFiles = acceptedFiles.filter((file) => isSupportedUploadName(file.name));
+      if (supportedFiles.length > 0 && supportedFiles.length !== acceptedFiles.length) {
+        toast.error('Some selected files are not supported and were skipped.');
+      }
+      if (supportedFiles.length === 0 && fileRejections.length === 0) {
+        toast.error('Choose supported documents, data, images, source code, or ZIP files.');
+      }
+      if (supportedFiles.length === 0) return;
+      let targetConversationId = conversationId;
+      if (!targetConversationId && onEnsureConversation) {
+        targetConversationId = await onEnsureConversation();
+      }
+      if (targetConversationId) onUpload(targetConversationId, supportedFiles);
     },
-    [conversationId, onUpload]
+    [conversationId, onEnsureConversation, onUpload]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: {
-      'application/pdf': ['.pdf'],
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
-      'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
-      'application/msword': ['.doc'],
-      'text/csv': ['.csv'],
-      'application/zip': ['.zip'],
-      'application/x-zip-compressed': ['.zip'],
-      'image/png': ['.png'],
-      'image/jpeg': ['.jpg', '.jpeg'],
-      'image/webp': ['.webp'],
-      'text/plain': ['.txt', '.md', '.rst', '.env.example', 'requirements.txt', 'Dockerfile', ...CODE_EXTENSIONS],
-      'text/markdown': ['.md', '.rst'],
-      'text/javascript': ['.js', '.jsx', '.mjs', '.cjs'],
-      'application/javascript': ['.js', '.jsx', '.mjs', '.cjs'],
-      'application/typescript': ['.ts', '.tsx'],
-      'application/json': ['.json'],
-      'application/xml': ['.xml'],
-      'application/x-yaml': ['.yaml', '.yml'],
-      'text/yaml': ['.yaml', '.yml'],
-      'text/html': ['.html', '.htm'],
-      'text/css': ['.css', '.scss', '.less'],
-      'text/x-python': ['.py'],
-      'text/x-java-source': ['.java'],
-      'text/x-c': ['.c', '.cpp', '.cc', '.cxx', '.h', '.hpp'],
-      'text/x-sh': ['.sh', '.bash', '.shell'],
-      'text/x-sql': ['.sql'],
-      'application/octet-stream': CODE_EXTENSIONS,
-    },
-    disabled: uploading || !conversationId,
+    maxFiles: MAX_CHAT_UPLOAD_FILES,
+    disabled: uploading || (!conversationId && !onEnsureConversation),
   });
 
+  const totalChunks = files.reduce((sum, file) => sum + Number(file.chunk_count ?? file.metadata?.chunk_count ?? 0), 0);
+
   return (
-    <motion.aside
-      initial={{ x: 20, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      className="querya-right-panel flex flex-col h-full w-full min-w-0 overflow-hidden"
-    >
-      <div className="p-5 border-b border-border">
-        <h2 className="text-sm font-semibold text-white">Upload documents</h2>
-        <p className="text-[10px] text-muted mt-0.5">
-          {conversationId ? 'Private to this conversation' : 'Start a chat to enable uploads'}
-        </p>
-      </div>
+    <section className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between border-b border-border pb-5">
+        <div>
+          <h2 className="text-[1.5rem] sm:text-[1.75rem] font-semibold text-white tracking-tight">
+            Upload documents
+          </h2>
+          <p className="text-[0.9375rem] text-secondary-text mt-1">
+            {conversationId ? 'Private to this conversation' : 'Start a chat to enable uploads'}
+          </p>
+        </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-5">
-        <div
-          {...getRootProps()}
-          className={`relative p-6 rounded-card border-2 border-dashed transition-all cursor-pointer ${
-            isDragActive
-              ? 'border-primary bg-primary/10'
-              : 'border-border hover:border-primary/40 hover:bg-white/[0.03]'
-          } ${uploading || !conversationId ? 'pointer-events-none opacity-60' : ''}`}
-        >
-          <input {...getInputProps()} />
-          <div className="flex flex-col items-center gap-2 text-center">
-            <div className="w-10 h-10 rounded-xl bg-primary/20 flex items-center justify-center">
-              <Upload className="w-5 h-5 text-primary" />
-            </div>
-            <p className="text-xs text-secondary-text">
-              {isDragActive ? 'Drop files here...' : 'Drag & drop ZIP archives, source code, or supported documents'}
-            </p>
-            <p className="text-[10px] text-muted">or click to browse</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-border">
+            <HardDrive className="w-4 h-4 text-primary" />
+            <span className="text-sm text-muted">Storage Used</span>
+            <span className="text-[0.9375rem] font-medium text-white tabular-nums">
+              {formatFileSize(storageUsed)}
+            </span>
           </div>
-
-          {uploading && (
-            <div className="absolute inset-x-4 bottom-3">
-              <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-                <motion.div
-                  className="h-full bg-gradient-to-r from-primary to-secondary"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${uploadProgress}%` }}
-                />
-              </div>
-              <p className="text-[10px] text-muted text-center mt-1">{uploadProgress}%</p>
+          {totalChunks > 0 && (
+            <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-border">
+              <Layers className="w-4 h-4 text-glow" />
+              <span className="text-sm text-muted">Chunks</span>
+              <span className="text-[0.9375rem] font-medium text-white tabular-nums">{totalChunks}</span>
             </div>
           )}
         </div>
+      </div>
 
-        <div className="flex items-center justify-between p-3 rounded-xl bg-white/[0.04] border border-border">
-          <div className="flex items-center gap-2">
-            <HardDrive className="w-4 h-4 text-primary" />
-            <span className="text-xs text-muted">Storage Used</span>
+      <div
+        {...getRootProps()}
+        className={`relative p-8 rounded-card border-2 border-dashed transition-all cursor-pointer ${
+          isDragActive
+            ? 'border-primary bg-primary/10'
+            : 'border-border hover:border-primary/40 hover:bg-white/[0.03]'
+        } ${uploading || (!conversationId && !onEnsureConversation) ? 'pointer-events-none opacity-60' : ''}`}
+      >
+        <input {...getInputProps()} />
+        <div className="flex flex-col items-center gap-2.5 text-center">
+          <div className="w-12 h-12 rounded-xl bg-primary/20 flex items-center justify-center">
+            <Upload className="w-5 h-5 text-primary" />
           </div>
-          <span className="text-sm font-medium text-white">{formatFileSize(storageUsed)}</span>
+          <p className="text-[0.9375rem] text-secondary-text leading-relaxed">
+            {isDragActive ? 'Drop files here...' : 'Drop documents, spreadsheets, images, ZIP archives, or source code'}
+          </p>
+          <p className="text-[0.8125rem] text-muted">
+            or click to browse · up to {MAX_CHAT_UPLOAD_FILES} files at once
+          </p>
         </div>
 
-        {files.length > 0 && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-success/10 border border-success/20">
-            <CheckCircle2 className="w-4 h-4 text-success" />
-            <span className="text-xs text-success">Documents indexed &amp; ready</span>
+        {uploading && (
+          <div className="absolute inset-x-6 bottom-3">
+            <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-gradient-to-r from-primary to-secondary"
+                initial={{ width: 0 }}
+                animate={{ width: `${uploadProgress}%` }}
+              />
+            </div>
+            <p className="text-[0.8125rem] text-muted text-center mt-1">{uploadProgress}%</p>
           </div>
         )}
-
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-[10px] uppercase tracking-widest text-muted">
-              Uploaded Files ({files.length})
-            </p>
-            {files.length > 0 && (
-              <button
-                onClick={() => conversationId && onClearAll(conversationId)}
-                className="flex items-center gap-1 text-[10px] text-muted hover:text-error transition-colors"
-              >
-                <Trash2 className="w-3 h-3" />
-                Clear All
-              </button>
-            )}
-          </div>
-
-          {files.length === 0 ? (
-            <p className="text-xs text-muted text-center py-6">No files uploaded yet</p>
-          ) : (
-            <div className="space-y-2">
-              {files.map((file) => (
-                <motion.div
-                  key={file.id || file.filename}
-                  initial={{ opacity: 0, x: 10 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  className="p-2.5 rounded-xl bg-white/[0.04] border border-border group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <FileText className="w-4 h-4 text-primary flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs text-white truncate">{file.filename || file.name}</p>
-                      <p className="text-[10px] text-muted">
-                        {formatFileSize(file.size)}
-                        {file.status && file.status !== 'indexed' ? ` · ${file.status}` : ''}
-                      </p>
-                    </div>
-                    {conversationId && (
-                      <button
-                        onClick={() => onReindex(conversationId, file.filename || file.name)}
-                        className="p-1 text-muted hover:text-primary opacity-0 group-hover:opacity-100 transition-all"
-                        title="Re-index file"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                    <button
-                      onClick={() => onRemove(conversationId, file.filename || file.name)}
-                      className="p-1 text-muted hover:text-error opacity-0 group-hover:opacity-100 transition-all"
-                      title="Remove file"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <IngestionReport report={file.metadata?.ingestion_report} />
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
 
-      {files.length > 0 && conversationId && (
-        <div className="p-4 border-t border-border">
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onClearAll(conversationId)}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-medium text-error bg-error/10 border border-error/20 hover:bg-error/20 transition-colors"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Clear Uploads
-          </motion.button>
+      {files.length > 0 && (
+        <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-success/10 border border-success/20">
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
+          <span className="text-sm text-success">Documents indexed &amp; ready</span>
         </div>
       )}
-    </motion.aside>
+
+      <div className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[0.875rem] font-semibold uppercase tracking-[0.08em] text-muted">
+            Uploaded Files ({files.length})
+          </p>
+          {files.length > 0 && conversationId && (
+            <button
+              type="button"
+              onClick={() => onClearAll(conversationId)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm font-medium text-error bg-error/10 border border-error/20 hover:bg-error/20 transition-colors"
+            >
+              <Trash2 className="w-4 h-4" />
+              Clear Uploads
+            </button>
+          )}
+        </div>
+
+        {files.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border p-10 text-center text-sm text-muted">
+            No files uploaded yet
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {files.map((file) => (
+              <UploadedFileRow
+                key={file.id || file.filename}
+                file={file}
+                conversationId={conversationId}
+                onReindex={onReindex}
+                onRemove={onRemove}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
   );
 };
 

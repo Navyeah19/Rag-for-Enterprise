@@ -59,7 +59,10 @@ _ASK_VERBS = frozenset(
     "which what who whose list show display enumerate retrieve find name".split()
 )
 _COUNT_ASK = re.compile(r"\b(?:how\s+many|number\s+of|count(?:\s+of)?)\b")
-_PLURAL_NOUN = re.compile(r"\b([a-z][a-z_-]{1,24})s\b")
+# A quantifier says how many records are wanted, but "for each field" is a
+# distributive request about one record's columns, not a request for a set.
+_SET_QUANTIFIERS = frozenset({"all", "every", "each", "full", "complete", "entire"})
+_FIELD_META_NOUNS = frozenset({"field", "attribute"})
 
 _SUPERLATIVES: tuple[tuple[str, re.Pattern], ...] = (
     ("max", re.compile(r"\b(?:highest|largest|greatest|maximum|max|top|most)\b", re.I)),
@@ -398,6 +401,64 @@ def _asked_head_nouns(query: str) -> set[str]:
     return out
 
 
+def _asks_for_record_set(
+    query: str,
+    tables: dict[str, dict],
+    subjects: tuple[str, ...],
+) -> bool:
+    """Whether an ask verb governs a plural record noun rather than a field.
+
+    A plural word alone is not a set request: "show the supporting source for
+    each field" asks about one record's columns, while "which incidents ..."
+    asks for records. The noun must name records — a container noun or a table's
+    own column — and a singular column that merely ends in "s" (``status``) is
+    not plural. ``each``/``all`` count records and therefore apply only to a
+    noun that names them, never to a field.
+    """
+    if not _INTERROGATIVE_SET_ASK.search(query or ""):
+        return False
+    tokens = re.findall(r"[a-z]+", str(query or "").lower())
+    header_words: set[str] = set()
+    header_stems: set[str] = set()
+    for sid in subjects or tuple(tables):
+        for header in tables[sid].get("headers") or []:
+            words = re.findall(r"[a-z]+", str(header).lower())
+            header_words.update(words)
+            header_stems.update(_stem(word) for word in words)
+
+    for index, token in enumerate(tokens):
+        if token not in _ASK_VERBS:
+            continue
+        content = [
+            word
+            for word in tokens[index + 1 :]
+            if len(word) > 1 and word not in _QUESTION_SCAFFOLDING
+        ][:5]
+        for position, word in enumerate(content):
+            if word in _FIELD_META_NOUNS:
+                continue
+            if word in _SET_QUANTIFIERS:
+                following = content[position + 1] if position + 1 < len(content) else ""
+                if following and following not in _FIELD_META_NOUNS and (
+                    following in _SET_NOUNS
+                    or following in header_words
+                    or (following.endswith("s") and following[:-1] in header_words)
+                ):
+                    return True
+                continue
+            if word in _SET_NOUNS:
+                return True
+            if word in header_words:
+                continue
+            if word.endswith("s") and (
+                word[:-1] in _SET_NOUNS
+                or word[:-1] in header_words
+                or _stem(word) in header_stems
+            ):
+                return True
+    return False
+
+
 @dataclass(frozen=True)
 class StructuredPlan:
     """A query plan proved against the corpus schema."""
@@ -479,7 +540,7 @@ def plan_structured_query(query: str, tables: dict[str, dict]) -> StructuredPlan
                 mentioned.append(header)
 
     superlative = _superlative(text, tables, subjects, profiles)
-    set_ask = bool(_INTERROGATIVE_SET_ASK.search(text)) and bool(_PLURAL_NOUN.search(text))
+    set_ask = _asks_for_record_set(text, tables, subjects)
     count_ask = bool(_COUNT_ASK.search(text))
 
     if not mentioned:

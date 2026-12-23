@@ -719,48 +719,60 @@ def generate_email_draft_from_command(
     4. Uses Nemotron LLM to compose grounded email subject and body.
     5. Returns draft preview without sending.
     """
-    from backend.services.agent_service import tool_rag_search
+    from backend.services.hybrid_search import hybrid_search_service
     from backend.services.llm_service import generate_text, parse_json_response
     from backend.services.employee_directory_service import resolve_recipient
 
     target_recipient = recipient or extract_recipient_from_text(command)
-    
+    target_recipient_name = ""
+
     # If no direct email, try employee directory resolution
     if not target_recipient:
         emp = resolve_recipient(command)
-        if emp and emp.get("email"):
-            target_recipient = emp["email"]
+        if emp:
+            target_recipient_name = str(emp.get("name") or emp.get("employee_name") or "").strip()
+            if emp.get("email"):
+                target_recipient = emp["email"]
 
     target_topic = topic or extract_topic_from_command(command) or command
 
     if not target_topic:
         target_topic = "Enterprise Overview"
 
-    # Step 4 & 5: Retrieve relevant knowledge via RAG pipeline
-    retrieval = tool_rag_search(
-        query=target_topic,
-        collection_id=f"{settings.upload_namespace_prefix}{session_id}" if session_id and workspace == "upload" else "enterprise",
-        session_id=session_id,
-        workspace=workspace,
+    # Fast focused retrieval for email drafting: skip heavy multi-step planning
+    # and cap context length so draft generation responds much faster.
+    collection_id = (
+        f"{settings.upload_namespace_prefix}{session_id}"
+        if session_id and workspace == "upload"
+        else "enterprise"
+    )
+    retrieval = hybrid_search_service.retrieve(
+        target_topic,
+        collection_id=collection_id,
+        semantic_namespace=collection_id,
+        allow_auto_filter=True,
     )
 
-    context_text = retrieval.context or "No specific documentation found."
+    raw_context = retrieval.context or "No specific documentation found."
+    context_text = raw_context[:5000]
     citations = retrieval.citations or []
 
-    # Step 6: Use Nemotron LLM to compose a grounded email subject and body
-    prompt = f"""You are an enterprise AI assistant composing an email draft for a colleague.
+    greeting_target = target_recipient_name or "Colleague"
 
+    # Compose a concise, grounded email subject and body quickly
+    prompt = f"""Compose a concise, professional enterprise email draft from the verified context below.
+
+Recipient Name: {greeting_target}
 Topic / Request: {target_topic}
 
-Verified Enterprise Knowledge Context:
+Verified Context:
 {context_text}
 
 Instructions:
-1. Generate an appropriate, professional email subject line.
-2. Generate a clear, well-structured, polite email body that accurately summarizes the facts from the verified context.
-3. If specific policies, steps, or numbers are in the context, present them cleanly.
-4. Do not hallucinate facts outside the context.
-5. Return ONLY a valid JSON object with the following structure:
+1. Write a clear, concise subject line.
+2. Start with "Dear {greeting_target}," and summarize the key verified facts cleanly.
+3. Do not invent facts outside the context.
+4. Return ONLY valid JSON:
 {{
   "subject": "Subject line here",
   "body": "Email body content here"
@@ -768,7 +780,7 @@ Instructions:
 """
 
     subject = f"{target_topic.title()} — Querya Enterprise"
-    body = f"Dear Colleague,\n\nPlease find the requested information regarding {target_topic} below:\n\n{context_text}"
+    body = f"Dear {greeting_target},\n\nPlease find the requested information regarding {target_topic} below:\n\n{context_text}"
 
     try:
         response_text = generate_text(prompt)
@@ -783,6 +795,7 @@ Instructions:
 
     return {
         "recipient": target_recipient or "",
+        "recipient_name": target_recipient_name,
         "subject": subject,
         "body": body,
         "topic": target_topic,

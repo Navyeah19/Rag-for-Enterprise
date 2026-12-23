@@ -17,9 +17,16 @@ import logging
 import httpx
 
 from backend.config import settings
+from backend.services.llm_reliability import (
+    classify_http_failure,
+    classify_rate_limited_response,
+    looks_like_quota_exhaustion,
+    parse_retry_after,
+)
 from backend.services.providers.base import (
     ProviderError,
     ProviderErrorCode,
+    record_provider_usage,
     record_output_budget_exhausted,
 )
 
@@ -40,7 +47,15 @@ class OllamaLLMProvider:
 
     name = "ollama"
 
-    def __init__(self, client: httpx.Client | None = None):
+    def __init__(
+        self,
+        client: httpx.Client | None = None,
+        *,
+        model: str | None = None,
+        base_url: str | None = None,
+    ):
+        self.model = model or settings.generation_model
+        self._base_url = (base_url or settings.ollama_base_url).rstrip("/")
         self._client = client or httpx.Client(
             timeout=settings.ollama_timeout_seconds,
             limits=httpx.Limits(max_keepalive_connections=10, max_connections=20),
@@ -65,7 +80,7 @@ class OllamaLLMProvider:
         num_predict = max(int(num_predict), 512)
 
         payload = {
-            "model": settings.generation_model,
+            "model": self.model,
             "prompt": prompt,
             "stream": False,
             # Reasoning models (e.g. nemotron-3-nano) burn the output budget
@@ -82,7 +97,7 @@ class OllamaLLMProvider:
 
         try:
             response = self._client.post(
-                f"{settings.ollama_base_url}/api/generate",
+                f"{self._base_url}/api/generate",
                 json=payload,
             )
             data = self._decode_response(response, payload)
@@ -96,13 +111,14 @@ class OllamaLLMProvider:
             ) from exc
 
         text = (data.get("response") or "").strip()
+        record_provider_usage(data.get("prompt_eval_count"), data.get("eval_count"))
         # ``done_reason`` is Ollama's own statement about why decoding ended.
         # "length" means generation stopped at ``num_predict``, not at a
         # finished answer, so the caller must not treat the text as complete.
         record_output_budget_exhausted(str(data.get("done_reason") or "").casefold() == "length")
         if not text:
             raise ProviderError(
-                f"Ollama model '{settings.generation_model}' returned an empty response.",
+                f"Ollama model '{self.model}' returned an empty response.",
                 code=ProviderErrorCode.EMPTY_RESPONSE,
                 retryable=True,
             )
@@ -110,7 +126,7 @@ class OllamaLLMProvider:
         logger.info(
             "ollama_generate_completed",
             extra={
-                "model": settings.generation_model,
+                "model": self.model,
                 "prompt_eval_count": data.get("prompt_eval_count"),
                 "eval_count": data.get("eval_count"),
                 "done_reason": data.get("done_reason"),
@@ -130,7 +146,7 @@ class OllamaLLMProvider:
         num_predict = max(int(num_predict), 512)
 
         payload = {
-            "model": settings.generation_model,
+            "model": self.model,
             "prompt": prompt,
             "stream": True,
             "think": settings.ollama_think_enabled,
@@ -145,11 +161,16 @@ class OllamaLLMProvider:
         try:
             with self._client.stream(
                 "POST",
-                f"{settings.ollama_base_url}/api/generate",
+                f"{self._base_url}/api/generate",
                 json=payload,
                 timeout=settings.ollama_timeout_seconds,
             ) as response:
-                response.raise_for_status()
+                status_code = getattr(response, "status_code", 200)
+                if isinstance(status_code, int) and status_code >= 400:
+                    # ``raise_for_status`` cannot read the body inside a stream
+                    # context; read it so the quota/rate markers can be parsed.
+                    response.read()
+                    raise _stream_http_error(response)
                 full_text = ""
                 for line in response.iter_lines():
                     if not line:
@@ -162,10 +183,11 @@ class OllamaLLMProvider:
                                 full_text += chunk
                                 yield chunk
                             if chunk_data.get("done"):
+                                record_provider_usage(chunk_data.get("prompt_eval_count"), chunk_data.get("eval_count"))
                                 logger.info(
                                     "ollama_stream_completed",
                                     extra={
-                                        "model": settings.generation_model,
+                                        "model": self.model,
                                         "prompt_eval_count": chunk_data.get("prompt_eval_count"),
                                         "eval_count": chunk_data.get("eval_count"),
                                         "done_reason": chunk_data.get("done_reason"),
@@ -174,29 +196,23 @@ class OllamaLLMProvider:
                                     },
                                 )
                                 break
+                    except ProviderError:
+                        raise
                     except Exception as exc:
                         logger.warning("ollama_stream_chunk_error", extra={"error": str(exc)})
                         continue
 
                 if not full_text.strip():
                     raise ProviderError(
-                        f"Ollama model '{settings.generation_model}' returned an empty streamed response.",
+                        f"Ollama model '{self.model}' returned an empty streamed response.",
                         code=ProviderErrorCode.EMPTY_RESPONSE,
                         retryable=True,
                     )
 
+        except ProviderError:
+            raise
         except httpx.HTTPStatusError as exc:
-            if exc.response.status_code == 429:
-                raise ProviderError(
-                    "Ollama returned HTTP 429 (rate limited).",
-                    code=ProviderErrorCode.RATE_LIMITED,
-                    retryable=True,
-                ) from exc
-            raise ProviderError(
-                f"Ollama HTTP {exc.response.status_code}: {exc.response.text[:400]}",
-                code=ProviderErrorCode.APPLICATION_ERROR,
-                retryable=False,
-            ) from exc
+            raise _stream_http_error(exc.response) from exc
         except Exception as exc:
             raise ProviderError(
                 f"Ollama streaming failed: {exc}",
@@ -211,17 +227,7 @@ class OllamaLLMProvider:
             data = json.loads(line)
             error = data.get("error")
             if error:
-                if _looks_like_context_overflow(str(error)):
-                    raise ProviderError(
-                        f"Ollama context overflow: {error}",
-                        code=ProviderErrorCode.CONTEXT_TOO_LARGE,
-                        retryable=False,
-                    )
-                raise ProviderError(
-                    f"Ollama error: {error}",
-                    code=ProviderErrorCode.INVALID_REQUEST,
-                    retryable=False,
-                )
+                raise _in_body_error(str(error))
             return data
         except json.JSONDecodeError:
             return None
@@ -232,27 +238,19 @@ class OllamaLLMProvider:
 
     def _decode_response(self, response: httpx.Response, payload: dict) -> dict:
         """Turn an HTTP response into parsed JSON, with typed errors."""
-        if response.status_code == 429:
-            raise ProviderError(
-                "Ollama returned HTTP 429 (rate limited).",
-                code=ProviderErrorCode.RATE_LIMITED,
-                retryable=True,
-            )
         if response.status_code >= 400:
             detail = response.text[:400]
+            # Context overflow is a prompt-shape problem the caller can act on,
+            # so it keeps precedence over the generic HTTP classification.
             if _looks_like_context_overflow(detail):
                 raise ProviderError(
                     f"Ollama HTTP {response.status_code}: {detail}",
                     code=ProviderErrorCode.CONTEXT_TOO_LARGE,
                     retryable=False,
                 )
-            raise ProviderError(
-                f"Ollama HTTP {response.status_code}: {detail}",
-                code=ProviderErrorCode.INVALID_REQUEST
-                if 400 <= response.status_code < 500
-                else ProviderErrorCode.APPLICATION_ERROR,
-                retryable=False,
-            )
+            if response.status_code == 429:
+                raise classify_rate_limited_response(response, detail)
+            raise classify_http_failure(response.status_code, detail)
         try:
             data = response.json()
         except Exception as exc:
@@ -263,18 +261,51 @@ class OllamaLLMProvider:
             ) from exc
         error = data.get("error")
         if error:
-            if _looks_like_context_overflow(str(error)):
-                raise ProviderError(
-                    f"Ollama context overflow: {error}",
-                    code=ProviderErrorCode.CONTEXT_TOO_LARGE,
-                    retryable=False,
-                )
-            raise ProviderError(
-                f"Ollama error: {error}",
-                code=ProviderErrorCode.INVALID_REQUEST,
-                retryable=False,
-            )
+            raise _in_body_error(str(error))
         return data
+
+
+def _stream_http_error(response) -> ProviderError:
+    try:
+        text = response.text
+        body = text[:400] if isinstance(text, str) else ""
+    except Exception:
+        body = ""
+    code = getattr(response, "status_code", None)
+    if code == 429:
+        return classify_rate_limited_response(response, body)
+    return classify_http_failure(int(code), body)
+
+
+def _in_body_error(message: str) -> ProviderError:
+    """Classify an ``{"error": ...}`` payload returned with HTTP 200."""
+    if _looks_like_context_overflow(message):
+        return ProviderError(
+            f"Ollama context overflow: {message}",
+            code=ProviderErrorCode.CONTEXT_TOO_LARGE,
+            retryable=False,
+        )
+    if looks_like_quota_exhaustion(message):
+        return ProviderError(
+            f"Ollama error: {message}",
+            code=ProviderErrorCode.QUOTA_EXHAUSTED,
+            retryable=False,
+            retry_after=parse_retry_after(None, message),
+            fallback_eligible=True,
+        )
+    if "rate limit" in message.lower() or "429" in message:
+        return ProviderError(
+            f"Ollama error: {message}",
+            code=ProviderErrorCode.RATE_LIMITED,
+            retryable=True,
+            retry_after=parse_retry_after(None, message),
+            fallback_eligible=True,
+        )
+    return ProviderError(
+        f"Ollama error: {message}",
+        code=ProviderErrorCode.INVALID_REQUEST,
+        retryable=False,
+    )
 
 
 def _looks_like_context_overflow(message: str) -> bool:

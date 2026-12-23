@@ -9,17 +9,21 @@ revocable on logout. Passwords are stored as scrypt hashes.
 from __future__ import annotations
 
 import datetime
+import secrets
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from backend.config import settings
 from backend.services.security_service import (
     VALID_ROLES,
+    bearer_token,
     client_ip,
+    cookie_values,
     create_access_token,
     create_refresh_token,
+    csrf_token_valid,
     decode_access_token,
     get_current_user,
     hash_password,
@@ -39,7 +43,87 @@ def _refresh_expiry() -> str:
     ).isoformat()
 
 
-def _token_pair(user: dict, request: Request, user_agent: str | None = None) -> dict:
+def _cookie_kwargs(path: str, *, http_only: bool) -> dict[str, Any]:
+    return {
+        "path": path,
+        "httponly": http_only,
+        "secure": settings.auth_cookie_secure,
+        "samesite": settings.auth_cookie_samesite,
+        "domain": settings.auth_cookie_domain,
+    }
+
+
+def _set_auth_cookies(
+    response: Response,
+    *,
+    access_token: str,
+    refresh_token: str,
+    csrf_token: str,
+) -> None:
+    """Persist credentials in HttpOnly cookies and expose only the CSRF token.
+
+    The refresh cookie is scoped to ``/auth`` so it is never sent to ordinary
+    API routes. The CSRF cookie must be readable by JavaScript for the
+    double-submit header, so it is deliberately not HttpOnly.
+    """
+    response.set_cookie(
+        settings.access_cookie_name,
+        access_token,
+        max_age=settings.access_token_minutes * 60,
+        **_cookie_kwargs("/", http_only=True),
+    )
+    response.set_cookie(
+        settings.refresh_cookie_name,
+        refresh_token,
+        max_age=settings.refresh_token_days * 86400,
+        **_cookie_kwargs("/auth", http_only=True),
+    )
+    response.set_cookie(
+        settings.csrf_cookie_name,
+        csrf_token,
+        max_age=settings.refresh_token_days * 86400,
+        **_cookie_kwargs("/", http_only=False),
+    )
+
+
+def _clear_auth_cookies(response: Response) -> None:
+    response.delete_cookie(
+        settings.access_cookie_name,
+        path="/",
+        domain=settings.auth_cookie_domain,
+    )
+    response.delete_cookie(
+        settings.refresh_cookie_name,
+        path="/auth",
+        domain=settings.auth_cookie_domain,
+    )
+    response.delete_cookie(
+        settings.csrf_cookie_name,
+        path="/",
+        domain=settings.auth_cookie_domain,
+    )
+
+
+def _cookie_csrf_valid(request: Request) -> bool:
+    # Shares the duplicate-cookie-tolerant double-submit check used by
+    # cookie-authenticated API routes.
+    return csrf_token_valid(request)
+
+
+def _session_expired(session: dict) -> bool:
+    try:
+        expiry = datetime.datetime.fromisoformat(session.get("expires_at", ""))
+    except (TypeError, ValueError):
+        return True
+    return expiry < datetime.datetime.now(datetime.timezone.utc)
+
+
+def _token_pair(
+    user: dict,
+    request: Request,
+    response: Response,
+    user_agent: str | None = None,
+) -> dict:
     refresh_token = create_refresh_token()
     session = storage.create_session(
         user["id"],
@@ -47,12 +131,20 @@ def _token_pair(user: dict, request: Request, user_agent: str | None = None) -> 
         _refresh_expiry(),
         user_agent=user_agent,
     )
+    access_token = create_access_token(user["id"], user["role"])
+    csrf_token = secrets.token_urlsafe(32)
+    _set_auth_cookies(
+        response,
+        access_token=access_token,
+        refresh_token=refresh_token,
+        csrf_token=csrf_token,
+    )
     return {
-        "access_token": create_access_token(user["id"], user["role"]),
-        "refresh_token": refresh_token,
+        "access_token": access_token,
         "token_type": "bearer",
         "expires_in": settings.access_token_minutes * 60,
         "session_id": session["id"],
+        "csrf_token": csrf_token,
         "user": _public_user(user),
     }
 
@@ -79,7 +171,9 @@ class LoginRequest(BaseModel):
 
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    # Optional so browser clients can refresh from the HttpOnly cookie. A body
+    # token remains accepted for non-browser clients during migration.
+    refresh_token: str | None = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -105,7 +199,7 @@ class ResetPasswordRequest(BaseModel):
 
 
 @router.post("/login")
-def login(request: LoginRequest, http_request: Request):
+def login(request: LoginRequest, http_request: Request, response: Response):
     user = storage.get_user_credentials(request.email)
     if not user or not verify_password(request.password, user["password_hash"]):
         storage.record_audit(
@@ -125,27 +219,71 @@ def login(request: LoginRequest, http_request: Request):
         resource_id=user["id"],
         ip=client_ip(http_request),
     )
-    return _token_pair(user, http_request, http_request.headers.get("user-agent"))
+    return _token_pair(
+        user,
+        http_request,
+        response,
+        http_request.headers.get("user-agent"),
+    )
 
 
 @router.post("/refresh")
-def refresh(request: RefreshRequest, http_request: Request):
-    session = storage.get_session_by_refresh(request.refresh_token)
-    if not session or session.get("revoked"):
+def refresh(
+    http_request: Request,
+    response: Response,
+    request: RefreshRequest | None = None,
+):
+    body_token = request.refresh_token.strip() if request and request.refresh_token else None
+    cookie_tokens = cookie_values(http_request, settings.refresh_cookie_name)
+    # A cookie-presented refresh must also present the CSRF header. Body tokens
+    # are only accepted as a one-time migration path for non-browser clients.
+    if cookie_tokens and not body_token and not _cookie_csrf_valid(http_request):
+        raise HTTPException(status_code=403, detail="CSRF token missing or invalid")
+    presented = [body_token] if body_token else cookie_tokens
+    if not presented:
         raise HTTPException(status_code=401, detail="Invalid refresh token")
-    expiry = session.get("expires_at", "")
-    try:
-        expired = datetime.datetime.fromisoformat(expiry) < datetime.datetime.now(
-            datetime.timezone.utc
-        )
-    except ValueError:
-        expired = True
-    if expired:
-        storage.revoke_session(session["id"])
+    sessions = [
+        (token, session)
+        for token in presented
+        if (session := storage.get_session_by_refresh(token))
+    ]
+    if not sessions:
+        raise HTTPException(status_code=401, detail="Invalid refresh token")
+    # Duplicate cookies can hold both a rotated-out and the current token; a
+    # live session wins so a stale duplicate cannot trigger false reuse or
+    # shadow the valid credential.
+    live = next(
+        (
+            session
+            for _, session in sessions
+            if not session.get("revoked") and not _session_expired(session)
+        ),
+        None,
+    )
+    if live is None:
+        revoked = next((session for _, session in sessions if session.get("revoked")), None)
+        if revoked:
+            # A revoked token being presented again means it leaked or was replayed.
+            storage.revoke_user_sessions(revoked["user_id"])
+            storage.record_audit(
+                "auth.refresh_reuse_detected",
+                user_id=revoked["user_id"],
+                resource_type="auth",
+                resource_id=revoked["user_id"],
+                ip=client_ip(http_request),
+            )
+            _clear_auth_cookies(response)
+            raise HTTPException(status_code=401, detail="Refresh token reuse detected")
+        for _, session in sessions:
+            storage.revoke_session(session["id"])
+        _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="Refresh token expired")
+    session = live
     user = storage.get_user_by_id(session["user_id"])
     if not user or not user.get("is_active"):
+        _clear_auth_cookies(response)
         raise HTTPException(status_code=401, detail="User not found or inactive")
+    # Rotate: the presented session is retired before a new pair is issued.
     storage.revoke_session(session["id"])
     storage.record_audit(
         "auth.refresh",
@@ -154,16 +292,33 @@ def refresh(request: RefreshRequest, http_request: Request):
         resource_id=user["id"],
         ip=client_ip(http_request),
     )
-    return _token_pair(user, http_request, http_request.headers.get("user-agent"))
+    return _token_pair(
+        user,
+        http_request,
+        response,
+        http_request.headers.get("user-agent"),
+    )
 
 
 @router.post("/logout")
-def logout(request: Request, user: dict = Depends(get_current_user)):
-    token = request.headers.get("authorization", "").replace("Bearer ", "")
-    payload = decode_access_token(token)
+def logout(
+    request: Request,
+    response: Response,
+    user: dict = Depends(get_current_user),
+):
+    token = bearer_token(None, request)
+    payload = decode_access_token(token) if token else None
+    if not payload:
+        # Cookie fallback: try every duplicate until one decodes, matching the
+        # duplicate-tolerant resolution used by the auth dependencies.
+        for candidate in cookie_values(request, settings.access_cookie_name):
+            payload = decode_access_token(candidate)
+            if payload:
+                break
     session_id = None
     # Best effort: revoke the current user's active sessions.
     storage.revoke_user_sessions(user["id"])
+    _clear_auth_cookies(response)
     if payload:
         session_id = payload.get("jti")
     storage.record_audit(

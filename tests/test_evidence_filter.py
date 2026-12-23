@@ -319,3 +319,91 @@ def test_relevance_filter_relative_cluster_preserves_sibling_and_drops_noise():
     assert [c.id for c in kept.chunks] == ["c1", "c2"]
     assert kept.citations == ["policy.pdf"]
 
+
+def _scenario_result():
+    """Two sources, one of which supports a single line of a long answer."""
+    policy = RetrievedChunk(
+        id="p1",
+        text=(
+            "The incident response sequence is detection, reporting, security assessment, "
+            "containment, investigation, remediation, recovery and closure. Escalate a ticket "
+            "that exceeds its service target, affects several teams, or raises a compliance "
+            "concern. Record the incident identifier, date, category, severity, description, "
+            "status and assigned personnel for every incident."
+        ),
+        filename="security_policy.pdf",
+        path="kb/security_policy.pdf",
+        rerank_score=0.4,
+    )
+    minutes = RetrievedChunk(
+        id="m1",
+        text="Weekly standup noted the refreshment rota and the new coffee supplier.",
+        filename="05_Sprint_Meeting_Minutes_Revised.md",
+        path="kb/05_Sprint_Meeting_Minutes_Revised.md",
+        rerank_score=0.2,
+    )
+    return RetrievalResult(
+        chunks=[policy, minutes],
+        context=policy.text + "\n\n" + minutes.text,
+        citations=[policy.filename, minutes.filename],
+        citation_details=[_detail(policy.filename, policy.text, 0.4), _detail(minutes.filename, minutes.text, 0.2)],
+    )
+
+
+SCENARIO_ANSWER = (
+    "### Documented procedures\n\n"
+    "- Report a suspected incident through the designated process; the documented sequence runs "
+    "from detection through reporting, security assessment, containment, investigation, "
+    "remediation, recovery and closure. **Source:** security_policy.pdf, p. 2, §8.\n"
+    "- Escalate when a ticket exceeds its service target, affects multiple teams, needs "
+    "specialist access, or raises security and compliance concerns. **Source:** "
+    "security_policy.pdf, p. 3, §3.\n"
+    "- The high-severity incidents in the register were resolved or are still under "
+    "investigation by the security team, and the closing entries record resolution dates. "
+    "**Source:** security_policy.pdf, chunk 4.\n\n"
+    "### Recommended response\n\n"
+    "Report the new incident promptly, begin the documented assessment and containment "
+    "sequence, and keep the unresolved incident open until its investigation closes. The "
+    "routing decision recorded in 05_Sprint_Meeting_Minutes_Revised.md sends high-severity "
+    "security alerts to the security team for review.\n\n"
+    "No critical classification or response-time target is documented in these passages, so "
+    "the recommended ordering above is a recommendation rather than a recorded rule, and it "
+    "should be confirmed with the team that owns the register before it is applied."
+)
+
+
+def test_grounding_filter_keeps_a_source_the_answer_names_by_file():
+    result = _scenario_result()
+    minutes = result.chunks[-1]
+    # Premise: the minutes chunk supports one clause of a long multi-source answer,
+    # so its overlap with the answer sits under the grounding floor.
+    assert ef._grounding_overlap(SCENARIO_ANSWER, minutes.text) < settings.evidence_grounding_threshold
+
+    grounded = ef.filter_by_grounding(result, SCENARIO_ANSWER)
+
+    assert {chunk.id for chunk in grounded.chunks} == {"p1", "m1"}
+    assert "05_Sprint_Meeting_Minutes_Revised.md" in grounded.citations
+    # Exact source references keep their original names and order.
+    assert grounded.citations == ["security_policy.pdf", "05_Sprint_Meeting_Minutes_Revised.md"]
+
+
+def test_grounding_filter_still_drops_an_unnamed_weak_source():
+    result = _scenario_result()
+    answer = SCENARIO_ANSWER.replace(
+        "05_Sprint_Meeting_Minutes_Revised.md", "the sprint meeting notes"
+    )
+    assert ef._grounding_overlap(answer, result.chunks[-1].text) < settings.evidence_grounding_threshold
+
+    grounded = ef.filter_by_grounding(result, answer)
+
+    assert [chunk.id for chunk in grounded.chunks] == ["p1"]
+    assert grounded.citations == ["security_policy.pdf"]
+
+
+def test_details_filter_keeps_a_source_the_answer_names_by_file():
+    details = _scenario_result().citation_details
+    assert [d["documentName"] for d in ef.filter_details_by_grounding(details, SCENARIO_ANSWER)] == [
+        "security_policy.pdf",
+        "05_Sprint_Meeting_Minutes_Revised.md",
+    ]
+

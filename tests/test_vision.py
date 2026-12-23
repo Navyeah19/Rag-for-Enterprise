@@ -235,6 +235,18 @@ def test_a_question_about_written_sources_is_not_routed_image_only():
     assert classify_query("Which document describes the release process?") != "visual"
 
 
+def test_explicit_visual_request_patterns_route_as_visual():
+    """Queries that explicitly ask for diagrams/images should route as visual even if they contain document-related words."""
+    # Regression test for queries 3, 4, 5 from the failure cases
+    assert classify_query("Find the diagram showing how documents and images are processed in our enterprise knowledge system. Explain each processing stage and how the output reaches the RAG pipeline.") == "visual"
+    assert classify_query("Examine the dashboard images in our knowledge base. What numeric metrics are displayed? Report the exact values and their labels, and cite the image that contains each value.") == "visual"
+    assert classify_query("Find the image illustrating our OCR or document-processing workflow. First explain what the image shows. Then identify which steps extract text and which handle structured data, citing the visual evidence for each step.") == "visual"
+    # Additional explicit visual request patterns
+    assert classify_query("Retrieve the architecture diagram and explain the data sources") == "visual"
+    assert classify_query("Show me the dashboard that displays sales metrics") == "visual"
+    assert classify_query("Examine the chart showing quarterly revenue") == "visual"
+
+
 @pytest.mark.parametrize(
     "question",
     [

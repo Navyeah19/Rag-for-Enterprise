@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 import time
 import uuid
 
 from backend.services.agent_service import run_agentic_rag
 from backend.services.evaluation_service import capture_live_evaluation_artifacts, schedule_live_evaluation
-from backend.services.security_service import get_current_user
+from backend.services.security_service import conversation_access_allowed, get_current_user
+from backend.services.storage_service import storage
 
 router = APIRouter(prefix="/agent", tags=["Agentic RAG"])
 
@@ -30,7 +31,17 @@ def agent_chat(request: AgentChatRequest, user: dict = Depends(get_current_user)
     Also handles email commands (e.g. "Send this answer to navya@example.com"
     or "Email today's conversation to HR") — the persisted transcript is
     loaded automatically from ``conversation_id`` when provided.
+
+    A supplied ``conversation_id`` is authorized before any transcript is read
+    or emailed, so callers cannot exfiltrate another user's conversation.
     """
+    if request.conversation_id:
+        conversation = storage.get_conversation(request.conversation_id)
+        if not conversation:
+            raise HTTPException(status_code=404, detail="Conversation not found")
+        if not conversation_access_allowed(conversation, user):
+            raise HTTPException(status_code=403, detail="No access to this conversation")
+
     request_id = uuid.uuid4().hex
     started = time.perf_counter()
     result = run_agentic_rag(

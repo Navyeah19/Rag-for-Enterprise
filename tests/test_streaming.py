@@ -203,6 +203,8 @@ def test_stream_endpoint_refuses_a_record_question_supported_only_by_unrelated_d
     events = [json.loads(line) for line in body.splitlines() if line.strip()]
     answer = "".join(event.get("content", "") for event in events if event["type"] == "chunk")
     assert answer == "I couldn't find this information in the enterprise knowledge base."
+    completion = next(event for event in events if event["type"] == "done")
+    assert completion["answer"] == answer
     assert steps not in answer
     # Nothing from this retrieval supports the answer, so nothing is presented
     # as a citation — in the metadata sent before generation as well as at the end.

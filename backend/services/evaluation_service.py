@@ -55,7 +55,64 @@ LIVE_RESULTS_SUBDIR = "live"
 RUNS_SUBDIR = "runs"
 LIVE_HISTORY_LIMIT = 50
 
+# Dashboard reads happen far more often than evaluation artifacts change. Each
+# cache entry is validated against file timestamps/sizes on every read, so a
+# completed run, a new live record, or an edited dataset invalidates itself
+# without a manual purge or a time-based staleness window.
+_CACHE_LOCK = threading.Lock()
+_DATASET_CACHE: dict[str, tuple[tuple, list[BenchmarkQuestion]]] = {}
+_MANIFEST_CACHE: dict[str, tuple[tuple, dict[str, Any]]] = {}
+_METRIC_RECORD_CACHE: dict[tuple[str, str | None, bool], tuple[tuple, list[dict[str, Any]]]] = {}
+_LIVE_RECORD_CACHE: dict[str, tuple[tuple, list[LiveEvaluationRecord]]] = {}
+_DATASET_CACHE_LIMIT = 4
+_MANIFEST_CACHE_LIMIT = 256
+_METRIC_RECORD_CACHE_LIMIT = 8
+_LIVE_RECORD_CACHE_LIMIT = 2
+
 RagAnswerFn = Callable[..., Mapping[str, Any]]
+
+
+def _path_signature(path: Path) -> tuple[Any, ...]:
+    try:
+        stat = path.stat()
+    except OSError:
+        return ("missing",)
+    return (stat.st_mtime_ns, stat.st_size, getattr(stat, "st_ino", 0))
+
+
+def _directory_signature(directory: Path) -> tuple[Any, ...]:
+    try:
+        entries = []
+        for path in directory.glob("*.json"):
+            stat = path.stat()
+            entries.append((path.name, stat.st_mtime_ns, stat.st_size))
+    except OSError:
+        return ("missing",)
+    return tuple(sorted(entries))
+
+
+def _cache_lookup(cache: dict, key: Any, signature: tuple[Any, ...]):
+    with _CACHE_LOCK:
+        cached = cache.get(key)
+    if cached is not None and cached[0] == signature:
+        return cached[1]
+    return None
+
+
+def _cache_store(cache: dict, key: Any, signature: tuple[Any, ...], value: Any, limit: int) -> None:
+    with _CACHE_LOCK:
+        cache[key] = (signature, value)
+        while len(cache) > limit:
+            cache.pop(next(iter(cache)))
+
+
+def invalidate_evaluation_caches() -> None:
+    """Drop cached dashboard reads. Signatures already handle file changes."""
+    with _CACHE_LOCK:
+        _DATASET_CACHE.clear()
+        _MANIFEST_CACHE.clear()
+        _METRIC_RECORD_CACHE.clear()
+        _LIVE_RECORD_CACHE.clear()
 
 
 def evaluation_root() -> Path:
@@ -321,6 +378,7 @@ def capture_live_evaluation_artifacts(
         request_id=request_id,
         conversation_id=conversation_id,
         ground_truth=ground_truth,
+        answer_provider=response.get("provider_used"),
     )
 
 
@@ -353,13 +411,25 @@ def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[Ben
     isolated tests and import tooling; production endpoints use the default PDF.
     """
     path = Path(dataset_path) if dataset_path is not None else DEFAULT_DATASET_PATH
+    resolved = path.resolve()
+    is_default = resolved == DEFAULT_DATASET_PATH.resolve()
+    signature_parts: list[tuple[Any, ...]] = [_path_signature(path)]
+    if is_default and path.suffix.casefold() == ".pdf":
+        signature_parts.append(_path_signature(DEFAULT_GROUND_TRUTH_REFERENCE_PATH))
+        signature_parts.append(_path_signature(EVALUATION_DIR / "Querya_Ground_Truth_Answers_300.pdf"))
+    signature = tuple(signature_parts)
+    cache_key = str(resolved)
+    cached = _cache_lookup(_DATASET_CACHE, cache_key, signature)
+    if cached is not None:
+        return [question.model_copy() for question in cached]
+
     if path.suffix.casefold() == ".pdf":
         if not path.is_file():
             raise FileNotFoundError(
                 f"Evaluation question PDF was not found: {path.resolve()}"
             )
         raw_questions = _extract_pdf_benchmark_questions(path)
-        if path.resolve() == DEFAULT_DATASET_PATH.resolve():
+        if is_default:
             raw_questions = _attach_reference_answers(raw_questions)
     else:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -381,7 +451,8 @@ def load_benchmark_questions(dataset_path: str | Path | None = None) -> list[Ben
     ids = [question.id for question in questions]
     if len(ids) != len(set(ids)):
         raise ValueError("Evaluation dataset contains duplicate question IDs.")
-    return questions
+    _cache_store(_DATASET_CACHE, cache_key, signature, questions, _DATASET_CACHE_LIMIT)
+    return [question.model_copy() for question in questions]
 
 
 def _attach_reference_answers(questions: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -715,13 +786,30 @@ class EvaluationService:
         _atomic_write_text(path, json.dumps(manifest, ensure_ascii=False, indent=2))
         return path
 
+    def _read_manifest_file(self, path: Path) -> dict[str, Any] | None:
+        signature = _path_signature(path)
+        if signature == ("missing",):
+            return None
+        cache_key = str(path.resolve())
+        cached = _cache_lookup(_MANIFEST_CACHE, cache_key, signature)
+        if cached is not None:
+            return cached
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            logger.warning("evaluation_run_manifest_unreadable", extra={"path": str(path)})
+            return None
+        _cache_store(_MANIFEST_CACHE, cache_key, signature, manifest, _MANIFEST_CACHE_LIMIT)
+        return manifest
+
     def list_run_manifests(self) -> list[dict[str, Any]]:
         manifests = []
         for path in self.runs_dir.glob("*.json"):
-            try:
-                manifests.append(json.loads(path.read_text(encoding="utf-8")))
-            except (OSError, json.JSONDecodeError):
-                logger.warning("evaluation_run_manifest_unreadable", extra={"path": str(path)})
+            manifest = self._read_manifest_file(path)
+            if manifest is not None:
+                # Callers reconcile and persist top-level state; nested question
+                # states stay shared so repeated dashboard reads stay cheap.
+                manifests.append(dict(manifest))
         return sorted(manifests, key=lambda item: item.get("updated_at") or item.get("started_at") or "", reverse=True)
 
     def _benchmark_record_paths(self, run_id: str | None = None) -> list[Path]:
@@ -737,7 +825,9 @@ class EvaluationService:
         if run_id:
             manifest_path = self.runs_dir / f"{run_id}.json"
             try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest = self._read_manifest_file(manifest_path)
+                if manifest is None:
+                    raise ValueError("manifest not found")
                 record_ids = {
                     state.get("record_id")
                     for state in (manifest.get("questions") or {}).values()
@@ -747,13 +837,23 @@ class EvaluationService:
                     indexed_paths = [self.benchmark_dir / f"{record_id}.json" for record_id in record_ids]
                     if all(path.is_file() for path in indexed_paths):
                         record_paths = indexed_paths
-            except (OSError, json.JSONDecodeError, AttributeError):
+            except (OSError, ValueError, AttributeError):
                 pass
 
         return record_paths if record_paths is not None else sorted(self.benchmark_dir.glob("*.json"))
 
     def list_benchmark_metric_records(self, run_id: str | None = None, deduplicate: bool = True) -> list[dict[str, Any]]:
         """Load only the persisted fields needed for dashboard aggregates."""
+        cache_key = (str(self.benchmark_dir.resolve()), run_id, deduplicate)
+        manifest_path = self.runs_dir / f"{run_id}.json" if run_id else None
+        signature: tuple[Any, ...] | None = None
+        if manifest_path is not None:
+            signature = _path_signature(manifest_path)
+            if signature != ("missing",):
+                cached = _cache_lookup(_METRIC_RECORD_CACHE, cache_key, signature)
+                if cached is not None:
+                    return [dict(record) for record in cached]
+
         records: list[dict[str, Any]] = []
         for path in self._benchmark_record_paths(run_id):
             try:
@@ -786,7 +886,12 @@ class EvaluationService:
                 by_qid[record.get("question_id") or record.get("record_id", "")] = record
             records = list(by_qid.values())
 
-        return sorted(records, key=lambda record: record.get("started_at") or "", reverse=True)
+        records = sorted(records, key=lambda record: record.get("started_at") or "", reverse=True)
+        if signature is not None and signature != ("missing",):
+            _cache_store(
+                _METRIC_RECORD_CACHE, cache_key, signature, records, _METRIC_RECORD_CACHE_LIMIT
+            )
+        return [dict(record) for record in records]
 
     def list_benchmark_records(self, run_id: str | None = None, deduplicate: bool = True) -> list[BenchmarkEvaluationRecord]:
         records: list[BenchmarkEvaluationRecord] = []
@@ -810,6 +915,12 @@ class EvaluationService:
         return sorted(records, key=lambda r: r.started_at or r.timestamp, reverse=True)
 
     def list_live_records(self) -> list[LiveEvaluationRecord]:
+        signature = _directory_signature(self.live_dir)
+        cache_key = str(self.live_dir.resolve())
+        cached = _cache_lookup(_LIVE_RECORD_CACHE, cache_key, signature)
+        if cached is not None:
+            return [record.model_copy() for record in cached]
+
         records: list[LiveEvaluationRecord] = []
         if not self.live_dir.exists():
             return records
@@ -818,7 +929,9 @@ class EvaluationService:
                 records.append(LiveEvaluationRecord.model_validate_json(path.read_text(encoding="utf-8")))
             except Exception:
                 logger.exception("LIVE_EVAL_RECORD_READ_FAILED", extra={"path": str(path)})
-        return sorted(records, key=lambda r: r.started_at or r.timestamp, reverse=True)[:LIVE_HISTORY_LIMIT]
+        records = sorted(records, key=lambda r: r.started_at or r.timestamp, reverse=True)[:LIVE_HISTORY_LIMIT]
+        _cache_store(_LIVE_RECORD_CACHE, cache_key, signature, records, _LIVE_RECORD_CACHE_LIMIT)
+        return [record.model_copy() for record in records]
 
     def evaluate_benchmark_question(
         self,
@@ -853,6 +966,13 @@ class EvaluationService:
             "total_time": round((time.perf_counter() - started) * 1000.0, 3),
         })
         record_id = _new_record_id("bench")
+        provenance = self.benchmark_provenance()
+        provider_used = raw.get("provider_used") if isinstance(raw, Mapping) else None
+        if provider_used:
+            provenance["model_configuration"] = {
+                **(provenance.get("model_configuration") or {}),
+                "answer_provider": provider_used,
+            }
         record = BenchmarkEvaluationRecord(
             record_id=record_id,
             question_id=item.id,
@@ -873,7 +993,7 @@ class EvaluationService:
             started_at=started_at,
             completed_at=_utc_timestamp(),
             timings=timings,
-            **self.benchmark_provenance(),
+            **provenance,
         )
         if persist:
             persist_started = time.perf_counter()
@@ -996,6 +1116,7 @@ class EvaluationService:
             expected_sources=artifact.expected_sources,
             request_id=artifact.request_id,
             conversation_id=artifact.conversation_id,
+            answer_provider=artifact.answer_provider,
             status="completed",
             started_at=_utc_timestamp(),
             completed_at=_utc_timestamp(),
@@ -1072,6 +1193,7 @@ class EvaluationService:
             expected_sources=artifact.expected_sources,
             request_id=artifact.request_id,
             conversation_id=artifact.conversation_id,
+            answer_provider=artifact.answer_provider,
             status="evaluating",
             started_at=started_at,
             timings=dict(artifact.timings),
@@ -1193,6 +1315,85 @@ class EvaluationService:
                     extra={"job_id": pending.record_id, "request_id": pending.request_id},
                 )
             return failed
+
+    def build_run_summary(
+        self,
+        manifest: Mapping[str, Any],
+        records: Sequence[Mapping[str, Any] | Any] | None = None,
+        questions: Sequence[BenchmarkQuestion] | None = None,
+    ) -> dict[str, Any]:
+        """Derive the durable summary stored on a benchmark run manifest.
+
+        Values come only from persisted record fields and manifest question
+        states. Metric averages reuse ``aggregate_metric_results`` unchanged.
+        """
+        run_id = manifest.get("run_id")
+
+        def _field(record: Any, name: str) -> Any:
+            if isinstance(record, Mapping):
+                return record.get(name)
+            return getattr(record, name, None)
+
+        if records is None:
+            records = self.list_benchmark_metric_records(run_id=run_id, deduplicate=True) if run_id else []
+        if questions is None:
+            questions = self.load_benchmark_questions()
+
+        states = [state for state in (manifest.get("questions") or {}).values() if isinstance(state, Mapping)]
+        counts = {
+            name: sum(1 for state in states if state.get("status") == name)
+            for name in ("completed", "failed", "timeout", "not_answerable", "running", "pending")
+        }
+        total = int(manifest.get("total") or len(states))
+        completed_records = [record for record in records if _field(record, "status") == "completed"]
+        latencies = sorted(
+            float(latency)
+            for latency in (_field(record, "latency_ms") for record in completed_records)
+            if latency is not None
+        )
+        aggregate = aggregate_metric_results(records)
+        approved_statuses = {"verified", "human_approved"}
+        not_answerable_statuses = {"not_answerable", "not_answerable_from_kb", "unanswerable"}
+        dataset_sha256 = manifest.get("dataset_sha256")
+        return {
+            "run_id": run_id,
+            "status": manifest.get("status"),
+            "started_at": manifest.get("started_at"),
+            "completed_at": manifest.get("completed_at"),
+            "updated_at": manifest.get("updated_at"),
+            "dataset_name": manifest.get("dataset_name") or self.dataset_path.name,
+            "dataset_sha256": dataset_sha256,
+            "total_questions": total,
+            "completed": counts["completed"],
+            "failed": counts["failed"],
+            "timeout": counts["timeout"],
+            "not_answerable": counts["not_answerable"],
+            "running": counts["running"],
+            "pending": counts["pending"],
+            "skipped": manifest.get("skipped", 0),
+            "record_count": len(records),
+            "evaluated_records": len(completed_records),
+            "with_reference": sum(1 for question in questions if has_usable_ground_truth(question.ground_truth)),
+            "human_approved": sum(
+                1 for question in questions
+                if (question.ground_truth_status or "").casefold() in approved_statuses
+            ),
+            "not_answerable_questions": sum(
+                1 for question in questions
+                if (question.ground_truth_status or "").casefold() in not_answerable_statuses
+            ),
+            "metrics": aggregate["metrics"],
+            "average_response_latency_ms": aggregate.get("average_response_latency"),
+            "median_response_latency_ms": (
+                (latencies[len(latencies) // 2] if len(latencies) % 2 else
+                 (latencies[len(latencies) // 2 - 1] + latencies[len(latencies) // 2]) / 2)
+                if latencies else None
+            ),
+            "error": manifest.get("error"),
+            "effective_concurrency": manifest.get("effective_concurrency"),
+            "performance": manifest.get("performance"),
+            "generated_at": _utc_timestamp(),
+        }
 
     def aggregate_benchmark(self, run_id: str | None = None) -> dict[str, Any]:
         """Aggregate one benchmark run's persisted records. N/A scores are excluded from averages.

@@ -328,6 +328,11 @@ def _load_documents(
                         "content_type": "pdf",
                         "source_type": "document",
                         "file_extension": ".pdf",
+                        **(
+                            {"pdf_metadata": page_evidence["pdf_metadata"]}
+                            if page_evidence.get("pdf_metadata")
+                            else {}
+                        ),
                     },
                 )
             )

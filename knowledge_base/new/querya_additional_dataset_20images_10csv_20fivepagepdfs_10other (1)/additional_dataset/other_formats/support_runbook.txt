@@ -1,1 +1,0 @@
-Synthetic runbook: check upload result, inspect skipped files, verify extracted metadata, run exact-identifier and semantic queries, and confirm citations resolve to the original source.

@@ -11,6 +11,7 @@ benefits uniformly.
 
 import logging
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 
 from backend.config import settings
@@ -135,20 +136,26 @@ def generate_embeddings(texts: list[str]) -> list[list[float]]:
 
     if uncached_texts:
         batch_size = settings.embedding_batch_size
+        batches = [
+            uncached_texts[start : start + batch_size]
+            for start in range(0, len(uncached_texts), batch_size)
+        ]
         fetched_embeddings: list[list[float]] = []
 
-        for start in range(0, len(uncached_texts), batch_size):
-            batch = uncached_texts[start : start + batch_size]
+        if len(batches) == 1:
             logger.info(
                 "embedding_batch",
-                extra={
-                    "provider": provider_name,
-                    "start": start,
-                    "count": len(batch),
-                    "total": len(uncached_texts),
-                },
+                extra={"provider": provider_name, "start": 0, "count": len(batches[0]), "total": len(uncached_texts)},
             )
-            fetched_embeddings.extend(_embed_batch(provider, batch))
+            fetched_embeddings.extend(_embed_batch(provider, batches[0]))
+        else:
+            logger.info(
+                "embedding_batches_parallel",
+                extra={"provider": provider_name, "batches": len(batches), "total": len(uncached_texts)},
+            )
+            with ThreadPoolExecutor(max_workers=min(4, len(batches))) as pool:
+                for batch_result in pool.map(lambda b: _embed_batch(provider, b), batches):
+                    fetched_embeddings.extend(batch_result)
 
         with _CACHE_LOCK:
             # Prevent unbounded growth

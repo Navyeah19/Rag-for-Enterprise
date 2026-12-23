@@ -89,6 +89,23 @@ def test_dynamic_plan_creation_general_query():
     assert plan["steps"][0]["tool"] == "hybrid_retrieval"
 
 
+def test_security_incident_scenario_adds_hybrid_policy_retrieval():
+    question = (
+        "The organization detects a possible data breach involving unauthorized access to an employee system. "
+        "An existing security incident is still under investigation, and the security team is also handling "
+        "other operational issues. Using the security policies, incident logs, escalation procedures and "
+        "employee responsibilities, determine the immediate actions the organization should take. "
+        "Who should be notified, which incident should receive priority, and what steps are necessary "
+        "to prevent further damage? Identify any missing information and justify your recommendations "
+        "using knowledge-base evidence."
+    )
+    plan = _heuristic_plan(question)
+    hybrid_steps = [step for step in plan["steps"] if step["tool"] == "hybrid_retrieval"]
+    assert hybrid_steps
+    assert "incident response policy" in hybrid_steps[0]["query"].lower()
+    assert hybrid_steps[0]["query"] in plan["search_queries"]
+
+
 def test_create_retrieval_plan_with_mocked_llm():
     mock_json = (
         '{"tools": ["structured_table_retrieval", "entity_grounding"], '

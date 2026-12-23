@@ -12,6 +12,7 @@ from dataclasses import dataclass
 import re
 
 from backend.config import settings
+from backend.services.query_intent import classify_query_intent, decompose_query
 from backend.services.query_routing import classify_query
 
 # Known document titles / source names in the knowledge base, used to steer
@@ -178,6 +179,52 @@ def analyze_query(query: str) -> QueryRequirements:
             add("chart_dashboard", "charts and dashboards", visual=True)
         else:
             add("visual_evidence", "visual evidence", visual=True)
+
+    # Multi-demand questions (comparisons and explicit second asks) are split
+    # into focused subqueries so each demand earns its own retrieval pass. A
+    # component already represented by a named-source requirement is skipped:
+    # that requirement's text is the stronger retrieval query, and duplicating
+    # it would consume the requirement cap.
+    # Hand-authored multi-source rules (incident response, staffing
+    # contingency) already name each evidence class explicitly. Splitting the
+    # question again would add less focused queries and could push those
+    # classes past the requirement cap.
+    specialized_requirements = bool(incident_response_process or staffing_contingency)
+    components = (
+        [] if specialized_requirements
+        else decompose_query(query, max_parts=settings.requirement_max)
+    )
+    if len(components) >= 2:
+        normalized_existing = [
+            " ".join(item.text.casefold().split()) for item in requirements
+        ]
+
+        def covered_by_existing(candidate: str) -> bool:
+            normalized = " ".join(candidate.casefold().split())
+            return any(
+                normalized == existing
+                or normalized in existing
+                or existing in normalized
+                for existing in normalized_existing
+            )
+
+        intent = classify_query_intent(query)
+        leading = intent.kind in {"comparison", "cross_document", "multi_part"}
+        decomposed: list[RetrievalRequirement] = []
+        for index, component in enumerate(components, start=1):
+            if covered_by_existing(component):
+                continue
+            key = f"component_{index}"
+            if key in seen:
+                continue
+            seen.add(key)
+            decomposed.append(RetrievalRequirement(key=key, text=component))
+        if decomposed:
+            # A comparison's two subjects are the question; keep them ahead of
+            # broader source requirements so the cap cannot drop either side.
+            requirements = (
+                decomposed + requirements if leading else requirements + decomposed
+            )
 
     if not requirements:
         requirements.append(RetrievalRequirement(key="general", text=query))

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import time
-import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch, MagicMock
@@ -34,6 +33,17 @@ from backend.services.evaluation_service import evaluation_service, EvaluationSe
 from backend.services.evaluation_metrics import compute_evaluation_metrics
 from backend.models.evaluation import BenchmarkEvaluationRecord, LiveEvaluationRecord, EvaluationMetricResult
 from backend.models.evaluation import BenchmarkQuestion
+
+
+def _run_synchronous_async(coroutine):
+    """Drive a no-I/O async collector without opening a Windows event-loop socket."""
+    try:
+        coroutine.send(None)
+    except StopIteration as completed:
+        return completed.value
+    finally:
+        coroutine.close()
+    raise AssertionError("The mocked streaming collector unexpectedly suspended for I/O")
 
 
 def _fake_rag(question: str, **kwargs):
@@ -348,7 +358,7 @@ def test_streaming_chat_queues_live_evaluation_after_answer_without_reference(mo
             result.append(item.decode() if isinstance(item, bytes) else item)
         return result
 
-    events = [json.loads(line) for line in "".join(asyncio.run(collect())).splitlines() if line.strip()]
+    events = [json.loads(line) for line in "".join(_run_synchronous_async(collect())).splitlines() if line.strip()]
     final = next(event for event in events if event["type"] == "done")
     assert final["live_evaluation_id"] == "live-test-id"
     artifact = captured["artifact"]
@@ -371,7 +381,7 @@ def test_chat_page_workspace_route_queues_delivered_answer(monkeypatch):
     }
 
     monkeypatch.setattr(workspace_router, "_can_access", lambda *args: True)
-    monkeypatch.setattr(workspace_router.storage, "get_conversation", lambda *_: {"id": "conv-1", "workspace": "enterprise"})
+    monkeypatch.setattr(workspace_router.storage, "get_conversation", lambda *_: {"id": "conv-1", "workspace": "enterprise", "title": "New Chat"})
     monkeypatch.setattr(workspace_router.storage, "get_messages", lambda *_: [])
     monkeypatch.setattr(workspace_router.storage, "rename_conversation", lambda *_: None)
     monkeypatch.setattr(

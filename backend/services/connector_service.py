@@ -9,12 +9,17 @@ no document, repository, employee, company or query is hardcoded anywhere.
 
 from __future__ import annotations
 
+import ipaddress
 import logging
+import os
+import re
 import shutil
+import socket
 import subprocess
 import threading
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from langchain_core.documents import Document
 
@@ -62,16 +67,170 @@ def _extension_allowed(ext: str) -> bool:
     return ext.lower() in {allowed.lower() for allowed in settings.connector_supported_extensions}
 
 
+_BLOCKED_NETWORKS = tuple(
+    ipaddress.ip_network(network)
+    for network in (
+        "0.0.0.0/8",
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.168.0.0/16",
+        "198.18.0.0/15",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::/128",
+        "::1/128",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+    )
+)
+
+_BLOCKED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
+
+_ALLOWED_GIT_SCHEMES = {"https", "http"}
+
+_BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9._/-]+$")
+
+
+def _reject_internal_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> None:
+    if any(ip.version == network.version and ip in network for network in _BLOCKED_NETWORKS):
+        raise ValueError("Git connector URL must not target a private or internal address")
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_unspecified
+        or ip.is_multicast
+    ):
+        raise ValueError("Git connector URL must not target a private or internal address")
+
+
+def _reject_internal_host(host: str) -> None:
+    normalized = host.strip().strip("[]").rstrip(".").lower()
+    if not normalized:
+        raise ValueError("Git connector URL is missing a host")
+    if normalized == "localhost" or normalized.endswith(_BLOCKED_HOST_SUFFIXES):
+        raise ValueError("Git connector URL must not target an internal host")
+    try:
+        literal = ipaddress.ip_address(normalized)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        _reject_internal_ip(literal)
+        return
+    try:
+        infos = socket.getaddrinfo(normalized, None, proto=socket.IPPROTO_TCP)
+    except (socket.gaierror, OSError) as exc:
+        raise ValueError("Git connector host could not be resolved") from exc
+    addresses = {str(info[4][0]).split("%", 1)[0] for info in infos if info[4]}
+    if not addresses:
+        raise ValueError("Git connector host could not be resolved")
+    for address in addresses:
+        _reject_internal_ip(ipaddress.ip_address(address))
+
+
+def validate_git_url(repo_url: str) -> str:
+    """Validate a git remote URL against scheme and SSRF rules.
+
+    Called when a connector is created/updated and again immediately before
+    every clone/fetch so DNS changes (rebinding) are re-checked.
+    """
+    url = (repo_url or "").strip()
+    if not url:
+        raise ValueError("Git connector requires a repo URL in its config.")
+    parsed = urlsplit(url)
+    if parsed.scheme.lower() not in _ALLOWED_GIT_SCHEMES:
+        raise ValueError("Git connector URL must use http:// or https://")
+    if not parsed.hostname:
+        raise ValueError("Git connector URL is missing a host")
+    _reject_internal_host(parsed.hostname)
+    return url
+
+
+def validate_branch(branch: str | None) -> str | None:
+    name = (branch or "").strip()
+    if not name:
+        return None
+    if name.startswith("-") or not _BRANCH_PATTERN.match(name) or ".." in name:
+        raise ValueError("Git connector branch name is invalid")
+    return name
+
+
+def _allowed_roots() -> list[Path]:
+    roots: list[Path] = []
+    for raw in settings.connector_allowed_roots:
+        try:
+            resolved = Path(raw).expanduser().resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if resolved.is_dir():
+            roots.append(resolved)
+    return roots
+
+
+def resolve_local_folder(folder: str) -> Path:
+    """Resolve a local connector path and enforce the configured root allowlist."""
+    raw = (folder or "").strip()
+    if not raw:
+        raise ValueError("Local folder connector requires a path in its config.")
+    try:
+        resolved = Path(raw).expanduser().resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Local folder does not exist or cannot be resolved") from exc
+    if not resolved.is_dir():
+        raise ValueError("Local folder must be an existing directory")
+    roots = _allowed_roots()
+    if not roots:
+        raise ValueError(
+            "Local folder connectors are disabled: configure CONNECTOR_ALLOWED_ROOTS on the server"
+        )
+    if not any(resolved == root or resolved.is_relative_to(root) for root in roots):
+        raise ValueError("Local folder is outside the configured allowed roots")
+    return resolved
+
+
+def validate_connector_config(connector_type: str, config: dict) -> dict:
+    """Validate and normalize connector config before it is persisted."""
+    config = dict(config or {})
+    if connector_type == "local_folder":
+        config["path"] = str(resolve_local_folder(str(config.get("path") or "")))
+    elif connector_type == "git":
+        config["repo"] = validate_git_url(str(config.get("repo") or ""))
+        branch = validate_branch(str(config.get("branch") or ""))
+        if branch:
+            config["branch"] = branch
+        else:
+            config.pop("branch", None)
+    return config
+
+
 def _scan_folder(root: Path) -> list[Path]:
+    try:
+        resolved_root = root.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("Connector folder does not exist or cannot be resolved") from exc
     files: list[Path] = []
-    for path in root.rglob("*"):
+    for path in resolved_root.rglob("*"):
+        if path.is_symlink():
+            continue
         if path.is_dir():
             continue
-        relative_parts = path.relative_to(root).parts
+        relative_parts = path.relative_to(resolved_root).parts
         if any(part in EXCLUDED_DIRS for part in relative_parts) or is_secret_or_excluded_file(path):
             continue
-        if _extension_allowed(path.suffix):
-            files.append(path)
+        try:
+            resolved_path = path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            continue
+        if not resolved_path.is_relative_to(resolved_root):
+            continue
+        if _extension_allowed(resolved_path.suffix):
+            files.append(resolved_path)
     return files
 
 
@@ -79,48 +238,72 @@ def _git_available() -> bool:
     return shutil.which("git") is not None
 
 
+def _git_env() -> dict[str, str]:
+    env = os.environ.copy()
+    env.update(
+        {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_ASKPASS": "",
+            "SSH_ASKPASS": "",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_ALLOW_PROTOCOL": "https:http",
+        }
+    )
+    return env
+
+
+def _git_command() -> list[str]:
+    return [
+        "git",
+        "-c", "http.followRedirects=false",
+        "-c", "protocol.allow=never",
+        "-c", "protocol.https.allow=always",
+        "-c", "protocol.http.allow=always",
+        "-c", "core.symlinks=false",
+    ]
+
+
+def _run_git(args: list[str], timeout: int) -> None:
+    subprocess.run(
+        _git_command() + args,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=_git_env(),
+    )
+
+
 def _sync_git_repo(connector_id: str, config: dict) -> Path:
     """Clone or update a git repository into a per-connector working directory."""
-    repo_url = (config.get("repo") or "").strip()
-    if not repo_url:
-        raise ValueError("Git connector requires a repo URL in its config.")
-    branch = (config.get("branch") or "").strip() or None
+    repo_url = validate_git_url(str(config.get("repo") or ""))
+    branch = validate_branch(str(config.get("branch") or ""))
     target = CONNECTOR_WORK_DIR / connector_id
     if target.exists() and (target / ".git").exists():
-        subprocess.run(
-            ["git", "-C", str(target), "fetch", "--all"],
-            check=True, capture_output=True, text=True, timeout=600,
-        )
+        _run_git(["-C", str(target), "fetch", "--all"], timeout=600)
         if branch:
-            subprocess.run(
-                ["git", "-C", str(target), "checkout", branch],
-                check=True, capture_output=True, text=True, timeout=120,
-            )
-        subprocess.run(
-            ["git", "-C", str(target), "reset", "--hard", f"origin/{branch}" if branch else "origin/HEAD"],
-            check=True, capture_output=True, text=True, timeout=600,
+            _run_git(["-C", str(target), "checkout", "--detach", f"origin/{branch}"], timeout=120)
+        _run_git(
+            ["-C", str(target), "reset", "--hard", f"origin/{branch}" if branch else "origin/HEAD"],
+            timeout=600,
         )
     else:
         if target.exists():
             shutil.rmtree(target, ignore_errors=True)
         target.mkdir(parents=True, exist_ok=True)
-        args = ["git", "clone", "--depth", "1"]
+        args = ["clone", "--depth", "1"]
         if branch:
             args += ["--branch", branch]
-        args += [repo_url, str(target)]
-        subprocess.run(args, check=True, capture_output=True, text=True, timeout=1200)
+        args += ["--", repo_url, str(target)]
+        _run_git(args, timeout=1200)
     return target
 
 
 def collect_source_files(connector_id: str, connector_type: str, config: dict) -> tuple[list[Path], Path]:
     """Resolve the files a connector points at. Pure scanning + git sync."""
     if connector_type == "local_folder":
-        folder = (config.get("path") or "").strip()
-        if not folder:
-            raise ValueError("Local folder connector requires a path in its config.")
-        base = Path(folder)
-        if not base.exists():
-            raise ValueError(f"Local folder does not exist: {base}")
+        base = resolve_local_folder(str(config.get("path") or ""))
         return _scan_folder(base), base
     if connector_type == "git":
         if not _git_available():

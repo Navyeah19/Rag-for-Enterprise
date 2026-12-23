@@ -20,19 +20,34 @@ from backend.services.seed_service import seed_default_users
 
 configure_logging()
 
+
+def _cors_origins() -> list[str]:
+    """Explicit origins only: credential-bearing CORS must never use '*'."""
+    import logging
+
+    origins = [origin.strip().rstrip("/") for origin in settings.cors_allow_origins if origin.strip()]
+    if "*" in origins:
+        logging.getLogger(__name__).warning("cors_wildcard_ignored")
+        origins = [origin for origin in origins if origin != "*"]
+    return origins
+
+
 app = FastAPI(
     title="Querya Enterprise RAG",
     version="1.0.0",
 )
 
+# CORS must be the outermost middleware so preflight responses and error
+# responses from inner middleware still carry the required CORS headers.
+# Starlette wraps the most recently added middleware first.
+app.add_middleware(AuditMiddleware)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_allow_origins,
-    allow_credentials=False,
+    allow_origins=_cors_origins(),
+    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(AuditMiddleware)
 
 
 @app.on_event("startup")
@@ -43,6 +58,14 @@ def startup() -> None:
         if stale_count:
             import logging
             logging.getLogger(__name__).info("stale_connectors_reset", extra={"count": stale_count})
+        try:
+            titled_count = storage.backfill_conversation_titles()
+            if titled_count:
+                import logging
+                logging.getLogger(__name__).info("conversation_titles_backfilled", extra={"count": titled_count})
+        except Exception as exc:  # pragma: no cover - titling must not block startup
+            import logging
+            logging.getLogger(__name__).warning("conversation_titles_backfill_failed", extra={"error": str(exc)})
     except Exception as exc:
         import logging
         logging.getLogger(__name__).warning("stale_connectors_reset_failed", extra={"error": str(exc)})

@@ -392,9 +392,12 @@ scoped per user unless the caller is admin/manager.
 
 - **Password storage**: `hashlib.scrypt` with per-user random salt
   (`security_service.hash_password` / `verify_password`, constant-time compare).
-- **Access tokens**: custom stdlib-only HMAC-SHA256 JWT (`HS256`), expiring in
-  `JWT_ACCESS_TOKEN_MINUTES` (30). Tampered, malformed, and expired tokens are
-  rejected.
+- **Access tokens**: custom stdlib-only HMAC JWT (configurable `HS256`/`HS384`/
+  `HS512` via `JWT_ALGORITHM`), expiring in `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`
+  (15 by default; the legacy `JWT_ACCESS_TOKEN_MINUTES` name is still honoured).
+  Tampered, malformed, expired, and algorithm-mismatched tokens are rejected.
+  Tokens are accepted from `Authorization: Bearer` first, with the HttpOnly
+  access cookie as a fallback.
 - **Refresh tokens**: opaque 256-bit secrets stored server-side in `sessions`;
   rotated on every refresh (reuse of an old token invalidates the pair); revoked
   on logout, password change, password reset, and deactivation.

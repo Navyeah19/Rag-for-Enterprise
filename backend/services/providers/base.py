@@ -12,6 +12,7 @@ from typing import Protocol, runtime_checkable
 _OUTPUT_BUDGET_EXHAUSTED: ContextVar[bool] = ContextVar(
     "llm_output_budget_exhausted", default=False
 )
+_PROVIDER_USAGE: ContextVar[dict | None] = ContextVar("llm_provider_usage", default=None)
 
 
 def record_output_budget_exhausted(exhausted: bool) -> None:
@@ -22,6 +23,25 @@ def record_output_budget_exhausted(exhausted: bool) -> None:
 def output_budget_exhausted() -> bool:
     """True when the most recent generation in this context hit its output limit."""
     return _OUTPUT_BUDGET_EXHAUSTED.get()
+
+
+def clear_provider_usage() -> None:
+    _PROVIDER_USAGE.set(None)
+
+
+def record_provider_usage(prompt_tokens=None, completion_tokens=None) -> None:
+    """Capture provider-reported token counts for the active generation call."""
+    if prompt_tokens is None and completion_tokens is None:
+        return
+    _PROVIDER_USAGE.set({
+        "input_tokens": max(0, int(prompt_tokens or 0)),
+        "output_tokens": max(0, int(completion_tokens or 0)),
+        "source": "provider",
+    })
+
+
+def get_provider_usage() -> dict | None:
+    return _PROVIDER_USAGE.get()
 
 
 class ProviderErrorCode(str):
@@ -39,10 +59,29 @@ class ProviderErrorCode(str):
     INVALID_REQUEST = "INVALID_REQUEST"
     # The provider rejected the request due to rate limits.
     RATE_LIMITED = "RATE_LIMITED"
+    # The provider's plan/quota is exhausted (e.g. a monthly usage cap). This
+    # does not clear on a short retry window, so it must not be hammered.
+    QUOTA_EXHAUSTED = "QUOTA_EXHAUSTED"
+    # Credentials were rejected. Retrying or switching models cannot fix it.
+    AUTHENTICATION_ERROR = "AUTHENTICATION_ERROR"
     # The provider returned an unparsable / invalid response.
     INVALID_RESPONSE = "INVALID_RESPONSE"
     # Any other failure (HTTP 5xx, unexpected exceptions).
     APPLICATION_ERROR = "APPLICATION_ERROR"
+
+
+# Failures that another provider/model may be able to serve. Context overflow,
+# invalid requests, and authentication errors repeat on any backend.
+FALLBACK_ELIGIBLE_CODES = frozenset(
+    {
+        ProviderErrorCode.EMPTY_RESPONSE,
+        ProviderErrorCode.PROVIDER_UNAVAILABLE,
+        ProviderErrorCode.RATE_LIMITED,
+        ProviderErrorCode.QUOTA_EXHAUSTED,
+        ProviderErrorCode.INVALID_RESPONSE,
+        ProviderErrorCode.APPLICATION_ERROR,
+    }
+)
 
 
 class ProviderError(Exception):
@@ -54,10 +93,18 @@ class ProviderError(Exception):
         *,
         code: str = ProviderErrorCode.APPLICATION_ERROR,
         retryable: bool = False,
+        retry_after: float | None = None,
+        fallback_eligible: bool | None = None,
     ):
         super().__init__(message)
         self.code = code
         self.retryable = retryable
+        self.retry_after = retry_after
+        self.fallback_eligible = (
+            fallback_eligible
+            if fallback_eligible is not None
+            else code in FALLBACK_ELIGIBLE_CODES
+        )
 
 
 @runtime_checkable

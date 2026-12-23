@@ -15,6 +15,7 @@ import hashlib
 import stat
 import tempfile
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
@@ -202,6 +203,7 @@ def extract_zip_archive(archive: str | Path, *, workspace: str = "upload") -> Zi
                 continue
             validated.append((info, relative))
 
+        extracted_items: list[tuple[Path, PurePosixPath, str]] = []
         for info, relative in validated:
             member = Path(*relative.parts)
             original_path = relative.as_posix()
@@ -245,13 +247,27 @@ def extract_zip_archive(archive: str | Path, *, workspace: str = "upload") -> Zi
                 note(original_path, "skipped", "binary content in a text-format file")
                 continue
 
+            extracted_items.append((destination, relative, original_path))
+
+        def _load_member(item: tuple[Path, PurePosixPath, str]):
+            destination, relative, original_path = item
             try:
                 loaded = load_file(destination, base_dir=root, workspace=workspace)
+                return destination, relative, original_path, loaded, None
             except UnicodeDecodeError as exc:
-                note(original_path, "failed", f"undecodable text: {exc.reason}")
-                continue
+                return destination, relative, original_path, [], ("failed", f"undecodable text: {exc.reason}")
             except Exception as exc:
-                note(original_path, "failed", f"ingestion error: {exc}")
+                return destination, relative, original_path, [], ("failed", f"ingestion error: {exc}")
+
+        if len(extracted_items) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(extracted_items))) as pool:
+                loaded_results = list(pool.map(_load_member, extracted_items))
+        else:
+            loaded_results = [_load_member(item) for item in extracted_items]
+
+        for destination, relative, original_path, loaded, err in loaded_results:
+            if err is not None:
+                note(original_path, err[0], err[1])
                 continue
 
             member_documents = 0

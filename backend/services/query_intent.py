@@ -205,9 +205,14 @@ _SOURCE_FILE_FULL = re.compile(r"[\w.-]*\w\." + _SOURCE_FILE_EXTENSION, re.I)
 _WHOLE_FILE_ASK = re.compile(
     r"\b(?:explain\w*|describ\w*|walk\s+(?:me\s+)?through|step(?:s)?[- ]by[- ]step|overvie\w*|"
     r"summar\w+|break\s?down|purpose|structure|responsibilit\w*|functionality|"
+    r"shorten\w*|simplif\w*|condens\w*|refactor\w*|reduc\w*|minif\w*|"
     r"each\s+(?:function|method|endpoint|route|class|model|request|section|part|definition)|"
     r"all\s+(?:the\s+)?(?:functions|methods|endpoints|routes|classes|models)|"
     r"how\s+(?:a|an|the)\s+\w+\s+is\s+processed|trace)\b",
+    re.I,
+)
+_SHORTEN_CODE_ASK = re.compile(
+    r"\b(?:shorten\w*|simplif\w*|condens\w*|refactor\w*|minif\w*|make\s+(?:the\s+)?code\s+shorter)\b",
     re.I,
 )
 
@@ -217,6 +222,9 @@ def extract_code_target(question: str) -> str | None:
     call = _CODE_IDENTIFIER.search(question or "")
     if call:
         return call.group(1)
+    named_files = extract_named_source_files(question or "")
+    if named_files:
+        return named_files[0]
     match = _CODE_TARGET.search(question or "")
     if match:
         candidate = match.group(1)
@@ -390,6 +398,135 @@ def broad_context_limit(question: str, configured_limit: int) -> int:
     return configured_limit
 
 
+# How many distinct evidence demands each answer shape carries. ``simple``
+# shapes (a single fact, record, count, or date) are answered from a focused
+# set; the other four need evidence for more than one sub-question, entity, step
+# or relationship and therefore earn a bounded retrieval-depth bonus.
+_COMPLEXITY_BY_INTENT: dict[str, str] = {
+    "comparison": "comparative",
+    "multi_part": "multi_part",
+    "cross_document": "multi_part",
+    "list": "multi_part",
+    "category": "multi_part",
+    "broad_information": "multi_part",
+    "step_by_step": "procedural",
+    "summary": "analytical",
+    "scenario_impact": "analytical",
+}
+
+
+@dataclass(frozen=True)
+class QueryComplexity:
+    """The evidence demand of a question and the level that names it.
+
+    ``level`` is one of ``simple``, ``multi_part``, ``comparative``,
+    ``procedural`` or ``analytical``. ``requirement_count`` records how many
+    discrete information requirements were supplied, so a caller can widen
+    retrieval even when the raw wording looks simple.
+    """
+
+    level: str
+    requirement_count: int = 0
+
+    @property
+    def is_complex(self) -> bool:
+        return self.level != "simple"
+
+
+def classify_query_complexity(question: str, requirement_count: int = 0) -> QueryComplexity:
+    """Classify how much evidence a question needs, in five bounded levels.
+
+    The level is derived from the existing intent classifier rather than a
+    second, competing decomposition: a comparison is ``comparative``, a
+    multi-part or cross-document ask is ``multi_part``, a how-to is
+    ``procedural``, and a summary or scenario-impact question is ``analytical``.
+    A question the intent classifier reads as simple is promoted to
+    ``multi_part`` only when it actually supplied more than one information
+    requirement, so decomposition always wins over surface wording.
+    """
+    intent = classify_query_intent(question)
+    level = _COMPLEXITY_BY_INTENT.get(intent.kind, "simple")
+    if level == "simple" and requirement_count > 1:
+        level = "multi_part"
+    return QueryComplexity(level=level, requirement_count=max(0, requirement_count))
+
+
+# Comparison questions name two subjects joined by a comparison cue. Splitting
+# them lets each subject earn its own retrieval pass while the original question
+# stays the base query.
+_COMPARISON_SUBJECTS = re.compile(
+    r"\b(?:compare(?:\s+and\s+contrast)?|comparison\s+of|contrast)\s+(.+?)\s+"
+    r"(?:and|with|versus|vs\.?)\s+(.+)$"
+    r"|\bdifferences?\s+(?:between|among)\s+(.+?)\s+(?:and|versus|vs\.?)\s+(.+)$",
+    re.I,
+)
+# A second, independent ask usually starts with its own question word after a
+# conjunction or separator: "What is the leave policy and who approves it?".
+# A conjunction followed by a noun phrase ("purpose and scope of the handbook")
+# is one compound object, not two questions, and is deliberately left unsplit.
+_MULTI_ASK_SPLIT = re.compile(
+    r"\s*;\s*"
+    r"|\s*,\s*(?=(?:and\s+)?(?:what|who|when|where|why|how|which|whose)\b)"
+    r"|\s+\band\b\s+(?=(?:what|who|when|where|why|how|which|whose|"
+    r"is|are|was|were|does|do|did|can|could|should|will|would)\b)",
+    re.I,
+)
+_VERSUS_ONLY = re.compile(r"^(.+?)\s+(?:versus|vs\.?)\s+(.+?)$", re.I)
+
+
+def _strip_subquery(text: str) -> str:
+    cleaned = " ".join(text.split()).strip(" \t\r\n,;:.?!-")
+    # A comma-separated second ask keeps its conjunction ("..., and what ...").
+    # The conjunction is not part of the information need.
+    cleaned = re.sub(r"^(?:and|also|plus)\b[,\s]*", "", cleaned, flags=re.I)
+    return cleaned.strip(" \t\r\n,;:.?!-")
+
+
+def decompose_query(question: str, max_parts: int = 4) -> list[str]:
+    """Split a multi-demand question into focused retrieval subqueries.
+
+    Only questions with two or more explicit demands are decomposed: a
+    comparison names two subjects, and a multi-ask question poses a second
+    question word after a separator. A compound noun phrase ("the purpose and
+    scope of the handbook") is a single demand and is returned unsplit. The
+    original question is never rewritten — callers keep it as the base query
+    and add these as supplementary retrieval passes.
+    """
+    text = " ".join((question or "").split())
+    if not text or max_parts < 2:
+        return []
+
+    parts: list[str] = []
+    comparison = _COMPARISON_SUBJECTS.search(text)
+    if comparison:
+        values = [group for group in comparison.groups() if group is not None]
+        if len(values) == 2:
+            parts = values
+    if not parts:
+        versus = _VERSUS_ONLY.match(text)
+        if versus:
+            parts = [versus.group(1), versus.group(2)]
+    if not parts:
+        pieces = _MULTI_ASK_SPLIT.split(text)
+        if len(pieces) >= 2:
+            parts = pieces
+
+    focused: list[str] = []
+    seen: set[str] = set()
+    for part in parts:
+        cleaned = _strip_subquery(part)
+        if len(cleaned) < 3:
+            continue
+        key = cleaned.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        focused.append(cleaned)
+    # One piece is not a decomposition; return nothing so the caller keeps the
+    # original query as its only retrieval requirement.
+    return focused[:max_parts] if len(focused) >= 2 else []
+
+
 def answer_shape_directive(question: str) -> str:
     """Prompt guidance matching the requested scope while retaining grounding."""
     intent = classify_query_intent(question)
@@ -521,20 +658,28 @@ def answer_shape_directive(question: str) -> str:
     if intent.kind == "code_class_explanation":
         return "Explain the requested class first: its responsibility, important fields and methods, dependencies, and how it is used in the supplied code. Cite the file and line ranges. Keep claims grounded in the source."
     if intent.kind == "code_file_explanation":
+        shorten_note = (
+            " Because the user asked to shorten or simplify the code, first explain the file "
+            "and what each function does, then provide the shortened/simplified code grounded "
+            "strictly in those functions, and end with a brief summary."
+            if _SHORTEN_CODE_ASK.search(question or "")
+            else " End with a concise `### Summary` section summarizing what the file accomplishes overall."
+        )
         return (
-            "Explain the requested file's role, main definitions, dependencies, and interactions "
-            "supported by the supplied code. Cite the file and relevant line ranges. Work through "
-            "the supplied chunks in the order their line ranges appear, so request models and "
-            "helpers are explained before the code that uses them. Report an endpoint's method and "
-            "path only from the route decorator shown in the supplied source, and attribute the "
-            "file's imports and module-level setup to the range that contains them. Describe only "
-            "what this file itself implements: for an imported service show the call this file "
-            "makes to it, never the service's internals, which are not in evidence. If the "
-            "evidence marks part of the file as not retrieved, report that part as not retrieved "
-            "instead of describing it."
+            "Explain the requested file's role and what each function, method, or route handler "
+            "inside it does (purpose, inputs, processing, outputs, and key calls), working through "
+            "the supplied chunks in the order their line ranges appear so models and helpers are "
+            "explained before the code that uses them. Cite the file and relevant line ranges. "
+            "Report an endpoint's method and path only from the route decorator shown in the "
+            "supplied source, and attribute imports and module-level setup to the range that "
+            "contains them. Describe only what this file itself implements: for an imported service "
+            "show the call this file makes to it, never the service's internals, which are not in "
+            "evidence. If the evidence marks part of the file as not retrieved, report that part "
+            "as not retrieved instead of describing it."
+            + shorten_note
         )
     if intent.kind == "code_project_explanation":
-        return "Give a project-level overview first: purpose, entry points, major components, frontend/backend structure, data and API flows, integrations, and important business logic only where the supplied files support them. Cite each relevant file. State when a layer is not represented in the evidence."
+        return "Give a project-level overview first: purpose, entry points, major components, key functions/modules, frontend/backend structure, data and API flows, and integrations only where the supplied files support them, followed by a concise summary. Cite each relevant file. State when a layer is not represented in the evidence."
     if intent.kind == "code_architecture_explanation":
         return "Describe the architecture from the supplied entry points, configuration, routes, services, and modules. Explain evidenced component relationships and data flow, cite each file, and do not guess missing layers."
     if intent.kind == "code_flow_explanation":

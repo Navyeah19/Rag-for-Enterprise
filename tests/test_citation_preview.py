@@ -102,7 +102,7 @@ def test_get_document_preview_data_csv(tmp_path):
 
 
 def test_authorized_preview_works():
-    """Test authorized preview access with Bearer header and query param token."""
+    """Preview access accepts a Bearer header but never a query-string token."""
     token = security.create_access_token("user-1", "admin")
 
     # Access via Authorization Bearer header
@@ -118,7 +118,7 @@ def test_authorized_preview_works():
         assert user["id"] == "user-1"
         assert user["role"] == "admin"
 
-    # Access via query token param for embedded/raw elements
+    # Query-string tokens leak via logs and must be rejected.
     req_query = Request({
         "type": "http",
         "method": "GET",
@@ -126,9 +126,9 @@ def test_authorized_preview_works():
         "headers": [],
         "query_string": f"token={token}".encode(),
     })
-    with patch("backend.services.storage_service.storage.get_user_by_id", return_value={"id": "user-1", "role": "admin", "is_active": True}):
-        user_param = security.get_current_user(req_query)
-        assert user_param["id"] == "user-1"
+    with pytest.raises(HTTPException) as exc:
+        security.get_current_user(req_query)
+    assert exc.value.status_code == 401
 
 
 def test_excel_sheet_and_row_preview_works(tmp_path):

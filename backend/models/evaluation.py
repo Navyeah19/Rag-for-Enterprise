@@ -154,6 +154,9 @@ class LiveEvaluationArtifacts(BaseModel):
     conversation_id: str | None = None
     ground_truth: str | None = None
     expected_sources: list[Any] | None = None
+    # ``provider:model`` that produced the answer, including when a fallback
+    # provider served it.
+    answer_provider: str | None = None
 
 
 class LiveEvaluationRecord(BaseModel):
@@ -181,6 +184,7 @@ class LiveEvaluationRecord(BaseModel):
     expected_sources: list[Any] | None = None
     request_id: str | None = None
     conversation_id: str | None = None
+    answer_provider: str | None = None
     status: Literal["evaluating", "completed", "failed"] = "completed"
     started_at: str | None = None
     completed_at: str | None = None

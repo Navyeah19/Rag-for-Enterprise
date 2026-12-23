@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +90,11 @@ def _stamp_upload_identity(
     is_archive = Path(filename).suffix.lower() == ".zip"
     for chunk in chunks:
         metadata = chunk.setdefault("metadata", {})
+        if not is_archive:
+            # Single-file uploads have no meaningful directory tree to show in
+            # citations or keyword records. Keep the user-facing path stable
+            # even though the source file is stored under an internal UUID.
+            metadata["original_path"] = metadata.get("filename") or filename
         metadata.update({
             "conversation_id": conversation_id,
             "upload_id": upload_id,
@@ -210,8 +216,8 @@ def _discard_rejected_upload(conversation_id: str, record: dict, file_path: Path
         pass
 
 
-def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
-    """Save, dedupe, record and automatically index an uploaded file."""
+def prepare_upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
+    """Persist a validated upload and return immediately with processing status."""
     if not conversation_id or not filename or not content:
         return {"status": "error", "message": "Missing conversation, filename, or content."}
 
@@ -258,26 +264,43 @@ def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
         size=len(content),
         content_hash=content_hash,
         metadata={"source": "upload", "workspace": "upload"},
+        status="processing",
     )
+    storage.set_conversation_metadata(conversation_id, "file_count", len(storage.list_conversation_files(conversation_id)))
+    return {"status": "processing", "message": f"{safe_name} uploaded; indexing in the background.", "file": record}
 
+
+def process_prepared_upload(conversation_id: str, file_id: str) -> dict:
+    """Parse, embed and index a persisted upload in a background worker."""
+    record = storage.get_conversation_file(file_id)
+    if not record or record.get("conversation_id") != conversation_id:
+        return {"status": "error", "message": "Uploaded file record was not found."}
+    if record.get("status") == "indexed":
+        return {"status": "indexed", "file": record}
+    safe_name = record["filename"]
+    file_path = Path(record["file_path"])
+    content_hash = record.get("content_hash") or None
     try:
         chunks, report = _file_chunks(file_path, content_hash)
     except ValueError as exc:
-        # Corrupt, encrypted or unsafe archives are rejected outright.
         logger.warning("upload_rejected", extra={"file_name": safe_name, "error": str(exc)})
-        _discard_rejected_upload(conversation_id, record, file_path)
-        return {"status": "error", "message": str(exc), "file": None}
+        storage.set_file_status(record["id"], "failed")
+        storage.merge_file_metadata(record["id"], {"ingestion_error": str(exc)})
+        return {"status": "error", "message": str(exc), "file": storage.get_conversation_file(record["id"])}
     except Exception as exc:  # pragma: no cover - infrastructure failure
         logger.error("upload_parse_failed", extra={"file_name": safe_name, "error": str(exc)})
         storage.set_file_status(record["id"], "failed")
+        storage.merge_file_metadata(record["id"], {"ingestion_error": str(exc)})
         return {"status": "error", "message": f"Upload saved but parsing failed: {exc}", "file": storage.get_conversation_file(record["id"])}
 
     try:
         _embed_chunks(chunks)
         _index_chunks(conversation_id, chunks, upload_id=record["id"], filename=safe_name, file_path=file_path)
         storage.set_file_status(record["id"], "indexed")
+        extra_meta: dict[str, Any] = {"chunk_count": len(chunks)}
         if report:
-            storage.merge_file_metadata(record["id"], {"ingestion_report": report})
+            extra_meta["ingestion_report"] = report
+        storage.merge_file_metadata(record["id"], extra_meta)
         storage.set_conversation_metadata(conversation_id, "file_count", len(storage.list_conversation_files(conversation_id)))
         return {
             "status": "indexed",
@@ -289,7 +312,85 @@ def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
     except Exception as exc:  # pragma: no cover - infrastructure failure
         logger.error("upload_index_failed", extra={"file_name": safe_name, "error": str(exc)})
         storage.set_file_status(record["id"], "failed")
+        storage.merge_file_metadata(record["id"], {"ingestion_error": str(exc)})
         return {"status": "error", "message": f"Upload saved but indexing failed: {exc}", "file": storage.get_conversation_file(record["id"])}
+
+
+def process_prepared_upload_batch(conversation_id: str, file_ids: list[str]) -> dict:
+    """Index a selection together to batch embedding, vector writes and BM25 rebuilds."""
+    records = [
+        record
+        for file_id in file_ids
+        if (record := storage.get_conversation_file(file_id)) and record.get("conversation_id") == conversation_id
+    ]
+
+    def _parse_record(record: dict):
+        try:
+            chunks, report = _file_chunks(Path(record["file_path"]), record.get("content_hash") or None)
+            _stamp_upload_identity(
+                chunks,
+                conversation_id=conversation_id,
+                upload_id=record["id"],
+                filename=record["filename"],
+            )
+            return (record, chunks, report), None
+        except Exception as exc:
+            return None, (record, exc)
+
+    if len(records) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(records))) as pool:
+            parsed = list(pool.map(_parse_record, records))
+    else:
+        parsed = [_parse_record(record) for record in records]
+
+    prepared: list[tuple[dict, list[dict], dict | None]] = []
+    for item, err in parsed:
+        if err is not None:
+            record, exc = err
+            logger.warning("upload_batch_parse_failed", extra={"file_name": record["filename"], "error": str(exc)})
+            storage.set_file_status(record["id"], "failed")
+            storage.merge_file_metadata(record["id"], {"ingestion_error": str(exc)})
+        elif item is not None:
+            prepared.append(item)
+
+    all_chunks = [chunk for _, chunks, _ in prepared for chunk in chunks]
+    try:
+        if all_chunks:
+            # One provider call sequence and one Pinecone upsert sequence for the
+            # whole selection; each file retains its own metadata and citations.
+            _embed_chunks(all_chunks)
+        collection_id = _collection_id(conversation_id)
+        if all_chunks:
+            upload_chunks(all_chunks, namespace=collection_id)
+        drop_filters = [
+            filter_
+            for record, _, _ in prepared
+            for filter_ in _identity_filters(record["filename"], record["file_path"])
+        ]
+        hybrid_search_service.merge_chunks(collection_id, all_chunks, drop_metadata=drop_filters)
+    except Exception as exc:
+        logger.error("upload_batch_index_failed", extra={"conversation_id": conversation_id, "error": str(exc)})
+        for record, _, _ in prepared:
+            storage.set_file_status(record["id"], "failed")
+            storage.merge_file_metadata(record["id"], {"ingestion_error": f"Batch indexing failed: {exc}"})
+        return {"status": "error", "message": f"Batch indexing failed: {exc}"}
+
+    for record, chunks, report in prepared:
+        storage.set_file_status(record["id"], "indexed")
+        extra_meta: dict[str, Any] = {"chunk_count": len(chunks)}
+        if report:
+            extra_meta["ingestion_report"] = report
+        storage.merge_file_metadata(record["id"], extra_meta)
+    storage.set_conversation_metadata(conversation_id, "file_count", len(storage.list_conversation_files(conversation_id)))
+    return {"status": "indexed", "files_indexed": len(prepared), "chunks_indexed": len(all_chunks)}
+
+
+def upload_file(conversation_id: str, filename: str, content: bytes) -> dict:
+    """Save, dedupe, record and synchronously index a file (connector callers)."""
+    result = prepare_upload_file(conversation_id, filename, content)
+    if result.get("status") != "processing":
+        return result
+    return process_prepared_upload(conversation_id, result["file"]["id"])
 
 
 def remove_file(conversation_id: str, filename: str) -> bool:
@@ -323,8 +424,10 @@ def reindex_file(conversation_id: str, filename: str) -> dict:
     _embed_chunks(chunks)
     _index_chunks(conversation_id, chunks, upload_id=record["id"], filename=filename, file_path=file_path)
     storage.set_file_status(record["id"], "indexed")
+    extra_meta: dict[str, Any] = {"chunk_count": len(chunks)}
     if report:
-        storage.merge_file_metadata(record["id"], {"ingestion_report": report})
+        extra_meta["ingestion_report"] = report
+    storage.merge_file_metadata(record["id"], extra_meta)
     return {
         "status": "indexed",
         "filename": filename,
@@ -333,8 +436,77 @@ def reindex_file(conversation_id: str, filename: str) -> dict:
     }
 
 
+def _collection_records_for_file(conversation_id: str, filename: str) -> list[dict]:
+    collection_id = _collection_id(conversation_id)
+    try:
+        records = hybrid_search_service._cache.get_collection(collection_id)
+    except Exception:
+        return []
+    safe_name = Path(filename).name
+    matched = []
+    for record in records:
+        metadata = record.get("metadata") or {}
+        if (
+            metadata.get("upload_filename") == safe_name
+            or metadata.get("archive_name") == safe_name
+            or metadata.get("filename") == safe_name
+            or record.get("filename") == safe_name
+        ):
+            matched.append(record)
+    return matched
+
+
 def list_files(conversation_id: str) -> list[dict]:
-    return storage.list_conversation_files(conversation_id)
+    records = storage.list_conversation_files(conversation_id)
+    counts: dict[str, int] = {}
+    try:
+        collection_records = hybrid_search_service._cache.get_collection(_collection_id(conversation_id))
+    except Exception:
+        collection_records = []
+    for entry in collection_records:
+        metadata = entry.get("metadata") or {}
+        key = metadata.get("upload_filename") or metadata.get("archive_name") or metadata.get("filename") or entry.get("filename")
+        if key:
+            counts[key] = counts.get(key, 0) + 1
+    enriched = []
+    for record in records:
+        metadata = record.get("metadata") or {}
+        chunk_count = metadata.get("chunk_count")
+        if chunk_count is None:
+            chunk_count = counts.get(record["filename"], 0)
+        enriched.append({**record, "chunk_count": int(chunk_count or 0)})
+    return enriched
+
+
+def get_file_chunks(conversation_id: str, filename: str, limit: int = 100) -> dict:
+    """Return persisted index chunks for one uploaded conversation file (read-only)."""
+    safe_name = Path(filename).name
+    matched = _collection_records_for_file(conversation_id, safe_name)
+    bounded = max(1, min(int(limit or 100), 250))
+    chunks = []
+    for idx, record in enumerate(matched[:bounded]):
+        metadata = dict(record.get("metadata") or {})
+        chunks.append(
+            {
+                "id": str(record.get("id") or f"{safe_name}-chunk-{idx + 1}"),
+                "index": idx + 1,
+                "text": str(record.get("text") or ""),
+                "page": metadata.get("page") or metadata.get("page_number"),
+                "slide": metadata.get("slide") or metadata.get("slide_number"),
+                "sheet": metadata.get("sheet") or metadata.get("sheet_name"),
+                "row": metadata.get("row") or metadata.get("row_number"),
+                "section": metadata.get("section") or metadata.get("heading"),
+                "original_path": metadata.get("original_path") or metadata.get("filename"),
+                "metadata": metadata,
+            }
+        )
+    return {
+        "filename": safe_name,
+        "total_chunks": len(matched),
+        "returned_chunks": len(chunks),
+        "truncated": len(matched) > bounded,
+        "chunks": chunks,
+    }
 
 
 def conversation_file_names(conversation_id: str) -> list[str]:

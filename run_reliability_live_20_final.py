@@ -8,8 +8,22 @@ from datetime import datetime
 BASE_URL = "http://localhost:8001"
 QUESTION = "Describe the sales performance dashboard and report the displayed metrics."
 
+def get_auth_token():
+    """Get authentication token."""
+    response = requests.post(
+        f"{BASE_URL}/auth/login",
+        json={
+            "email": "test@reliability.local",
+            "password": "test123",
+        },
+        timeout=30
+    )
+    response.raise_for_status()
+    return response.json().get("access_token")
+
 def run_dashboard_requests(count=20):
     """Run count uncached dashboard requests."""
+    token = get_auth_token()
     results = []
     start_time = time.time()
 
@@ -20,13 +34,14 @@ def run_dashboard_requests(count=20):
         try:
             start = time.time()
             response = requests.post(
-                f"{BASE_URL}/api/chat",
+                f"{BASE_URL}/agent/chat",
                 json={
                     "question": QUESTION,
                     "workspace": "enterprise",
                     "session_id": request_id,
                     "use_semantic_cache": True,
                 },
+                headers={"Authorization": f"Bearer {token}"},
                 timeout=60
             )
             elapsed = time.time() - start
@@ -76,7 +91,7 @@ def run_dashboard_requests(count=20):
     total_elapsed = time.time() - start_time
 
     # Save results
-    output_file = f".pytest_tmp/reliability_live_20_final_complete_{datetime.now().strftime('%Y%m%d%H%M%S')}.jsonl"
+    output_file = f".pytest_tmp/reliability_live_20_complete_{datetime.now().strftime('%Y%m%d%H%M%S')}.jsonl"
     with open(output_file, "w") as f:
         for result in results:
             f.write(json.dumps(result) + "\n")

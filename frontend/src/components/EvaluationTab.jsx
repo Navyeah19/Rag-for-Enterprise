@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, memo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -16,85 +16,113 @@ import {
   Eye,
   Info,
 } from 'lucide-react';
-import CountUp from './CountUp';
 import {
   adminEvaluationSummary,
   adminEvaluationMetrics,
-  adminEvaluationResults,
+  adminEvaluationLiveResults,
+  adminEvaluationLiveResult,
   adminStartBenchmark,
   adminBenchmarkStatus,
   adminBenchmarkRuns,
   sendWorkspaceMessage,
 } from '../services/api';
 
-// Metric explanations according to deterministic evaluation methodology
-const METRIC_DESCRIPTIONS = {
-  faithfulness: 'Measures factual consistency of the answer against retrieved context.',
-  answer_relevancy: 'Measures how pertinent the generated answer is to the given question.',
-  context_precision: 'Measures the proportion of relevant chunks in retrieved context.',
-  context_recall: 'Measures coverage of verified ground truth in retrieved context.',
-  citation_correctness: 'Measures factual alignment of citations in retrieved evidence.',
-  response_latency: 'Measures end-to-end RAG response execution duration.',
+const RUN_STATUS_META = {
+  running: { label: 'Running', className: 'bg-primary/15 text-primary border-primary/30 animate-pulse' },
+  completed: { label: 'Completed', className: 'bg-success/15 text-success border-success/30' },
+  completed_with_failures: { label: 'Partially completed', className: 'bg-glow/15 text-glow border-glow/30' },
+  failed: { label: 'Failed', className: 'bg-error/15 text-error border-error/30' },
+  interrupted: { label: 'Cancelled', className: 'bg-error/15 text-error border-error/30' },
+  cancelled: { label: 'Cancelled', className: 'bg-error/15 text-error border-error/30' },
 };
 
-const METRIC_LABELS = {
-  faithfulness: 'Faithfulness',
-  answer_relevancy: 'Answer Relevancy',
-  context_precision: 'Context Precision',
-  context_recall: 'Context Recall',
-  citation_correctness: 'Citation Correctness',
-  response_latency: 'Response Latency',
-};
-
-// Metric Card Component for separate 6 cards with evaluated counts and independent loading state
-const BenchmarkMetricCard = ({ metricName, metricData, isLoading = false, isLatency = false, totalQuestions = 290 }) => {
-  const label = METRIC_LABELS[metricName] || metricName;
-  const description = METRIC_DESCRIPTIONS[metricName] || '';
-  const avg = metricData?.average_score;
-  const computedCount = metricData?.computed_count ?? 0;
-  const naCount = metricData?.not_applicable_count ?? 0;
-
-  let displayValue = '—';
-  if (avg !== null && avg !== undefined) {
-    if (isLatency) {
-      displayValue = avg >= 1000 ? `${(avg / 1000).toFixed(2)} s` : `${Math.round(avg)} ms`;
-    } else {
-      displayValue = `${(avg * 100).toFixed(1)}%`;
-    }
+const runStatusMeta = (status) => (
+  RUN_STATUS_META[status] || {
+    label: status ? status.replace(/_/g, ' ') : 'Ready',
+    className: 'bg-glow/15 text-glow border-glow/30',
   }
+);
+
+const isTerminalRunStatus = (status) => (
+  ['completed', 'completed_with_failures', 'failed', 'interrupted', 'cancelled'].includes(status)
+);
+
+const isAbortError = (err) => (
+  err?.name === 'AbortError' || err?.name === 'CanceledError' || err?.code === 'ERR_CANCELED'
+);
+
+const formatTimestamp = (value) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+};
+
+const LiveResultRow = memo(({ item, onInspect }) => {
+  const itemMetrics = {};
+  (item.metrics || []).forEach((metric) => {
+    itemMetrics[metric.metric_name || metric.name] = metric;
+  });
+
+  const renderScore = (metricName) => {
+    if (metricName === 'context_recall') {
+      return <span className="text-muted text-[0.8125rem] italic">N/A</span>;
+    }
+    const metric = itemMetrics[metricName];
+    if (!metric) return <span className="text-muted">—</span>;
+    if (metric.status === 'not_applicable') {
+      return <span className="text-muted text-[0.8125rem] italic">N/A</span>;
+    }
+    if (metric.score === null || metric.score === undefined) {
+      return <span className="text-muted">—</span>;
+    }
+    const pct = (metric.score * 100).toFixed(0);
+    const color = metric.score >= 0.8 ? 'text-success' : metric.score >= 0.5 ? 'text-glow' : 'text-secondary';
+    return <span className={`font-semibold tabular-nums ${color}`}>{pct}%</span>;
+  };
+
+  const latency = item.response_latency_ms || item.latency_ms;
 
   return (
-    <div className="benchmark-metric-card p-5 rounded-2xl border flex flex-col justify-between hover:border-primary/30 transition-all">
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-            {label}
-          </span>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/[0.04] border border-border text-secondary-text">
-            {isLatency ? 'Duration' : 'Score'}
-          </span>
-        </div>
-        {isLoading ? (
-          <div className="h-8 w-24 bg-white/[0.06] rounded-lg animate-pulse my-1" />
-        ) : (
-          <p className="text-2xl font-bold text-white mb-2 tracking-tight">
-            {displayValue}
-          </p>
-        )}
-      </div>
-
-      <div className="pt-2 border-t border-border/50">
-        <p className="text-[11px] text-muted leading-relaxed line-clamp-2 mb-2">
-          {description}
+    <tr className="hover:bg-white/[0.02] transition-colors">
+      <td className="py-3.5 px-4 text-white font-medium min-w-[220px] max-w-[340px]">
+        <p className="line-clamp-2 text-[0.9375rem] leading-snug" title={item.query || item.question}>
+          {item.query || item.question}
         </p>
-        <div className="flex items-center justify-between text-[10px] text-secondary-text">
-          <span>{isLoading ? 'Loading…' : `${computedCount} / ${totalQuestions} evaluated`}</span>
-          {naCount > 0 && <span className="text-glow">N/A: {naCount}</span>}
-        </div>
-      </div>
-    </div>
+      </td>
+      <td className="py-3.5 px-4 text-secondary-text min-w-[240px] max-w-[380px]">
+        <p className="line-clamp-2 text-[0.9375rem] leading-snug" title={item.answer}>
+          {item.answer}
+        </p>
+      </td>
+      <td className="py-3.5 px-4 text-center">{renderScore('faithfulness')}</td>
+      <td className="py-3.5 px-4 text-center">{renderScore('answer_relevancy')}</td>
+      <td className="py-3.5 px-4 text-center">{renderScore('context_precision')}</td>
+      <td className="py-3.5 px-4 text-center">
+        <span className="text-muted text-[0.8125rem] italic" title="Reference answer N/A (unsupervised live user queries have no predefined ground truth)">
+          N/A
+        </span>
+      </td>
+      <td className="py-3.5 px-4 text-center">{renderScore('citation_correctness')}</td>
+      <td className="py-3.5 px-4 text-right font-mono text-sm text-muted whitespace-nowrap">
+        {latency ? `${Math.round(latency)} ms` : '—'}
+      </td>
+      <td className="py-3.5 px-4 text-center">
+        <span className="px-3 py-1 rounded-full text-[0.8125rem] font-medium bg-success/15 text-success capitalize">
+          {item.status || 'completed'}
+        </span>
+      </td>
+      <td className="py-3.5 px-4 text-center">
+        <button
+          onClick={() => onInspect(item)}
+          className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/[0.06] transition-colors"
+          title="Inspect live record"
+        >
+          <Eye className="w-4 h-4" />
+        </button>
+      </td>
+    </tr>
   );
-};
+});
 
 const EvaluationTab = () => {
   // ── Independent Component Loading States ──
@@ -103,78 +131,199 @@ const EvaluationTab = () => {
   const [metrics, setMetrics] = useState(null);
   const [metricsLoading, setMetricsLoading] = useState(true);
   const [isStartingBenchmark, setIsStartingBenchmark] = useState(false);
+  const [runs, setRuns] = useState([]);
+  const [runsLoading, setRunsLoading] = useState(true);
+  const [runsTotal, setRunsTotal] = useState(0);
+  const [historyLimit, setHistoryLimit] = useState(10);
+  const [viewRunId, setViewRunId] = useState(null);
+  const [liveProgress, setLiveProgress] = useState(null);
+  const [liveDetailLoading, setLiveDetailLoading] = useState(false);
 
   // ── Live Evaluation State ──
   const [liveResults, setLiveResults] = useState([]);
+  const [showAllLiveResults, setShowAllLiveResults] = useState(false);
   const [liveTotal, setLiveTotal] = useState(0);
   const [liveLoading, setLiveLoading] = useState(true);
   const [liveQuery, setLiveQuery] = useState('');
   const [isTestingLive, setIsTestingLive] = useState(false);
   const [liveTestResult, setLiveTestResult] = useState(null);
+  const summaryRequest = useRef({ seq: 0, controller: null });
+  const metricsRequest = useRef({ seq: 0, controller: null });
+  const runsRequest = useRef({ seq: 0, controller: null });
+  const liveRequest = useRef({ seq: 0, controller: null });
+  const progressRequest = useRef({ seq: 0, controller: null });
+  const historyLimitRef = useRef(10);
+  const lastTerminalRunRef = useRef(null);
 
   // ── Live Record Detail Modal ──
   const [selectedLiveRecord, setSelectedLiveRecord] = useState(null);
   const [showLiveDetailModal, setShowLiveDetailModal] = useState(false);
 
   // ── Fetch Overview Summary (Asynchronous) ──
-  const fetchSummary = useCallback(async () => {
-    setSummaryLoading(true);
+  const fetchSummary = useCallback(async (runId = null, { silent = false } = {}) => {
+    const request = summaryRequest.current;
+    const seq = ++request.seq;
+    request.controller?.abort();
+    const controller = new AbortController();
+    request.controller = controller;
+    if (!silent) setSummaryLoading(true);
     try {
-      const data = await adminEvaluationSummary();
-      setSummary(data);
+      const data = await adminEvaluationSummary(runId, { signal: controller.signal });
+      if (seq === summaryRequest.current.seq) setSummary(data);
     } catch (err) {
-      console.error('Failed to load evaluation summary:', err);
+      if (seq === summaryRequest.current.seq && !isAbortError(err)) {
+        console.error('Failed to load evaluation summary:', err);
+      }
     } finally {
-      setSummaryLoading(false);
+      if (seq === summaryRequest.current.seq && !silent) setSummaryLoading(false);
     }
   }, []);
 
   // ── Fetch Aggregate Metrics (Asynchronous) ──
-  const fetchMetrics = useCallback(async () => {
-    setMetricsLoading(true);
+  const fetchMetrics = useCallback(async (runId = null, { silent = false } = {}) => {
+    const request = metricsRequest.current;
+    const seq = ++request.seq;
+    request.controller?.abort();
+    const controller = new AbortController();
+    request.controller = controller;
+    if (!silent) setMetricsLoading(true);
     try {
-      const data = await adminEvaluationMetrics();
-      setMetrics(data);
+      const data = await adminEvaluationMetrics(runId, { signal: controller.signal });
+      if (seq === metricsRequest.current.seq) setMetrics(data);
     } catch (err) {
-      console.error('Failed to load evaluation metrics:', err);
+      if (seq === metricsRequest.current.seq && !isAbortError(err)) {
+        console.error('Failed to load evaluation metrics:', err);
+      }
     } finally {
-      setMetricsLoading(false);
+      if (seq === metricsRequest.current.seq && !silent) setMetricsLoading(false);
+    }
+  }, []);
+
+  // ── Fetch Persisted Benchmark Runs (Asynchronous) ──
+  const fetchRuns = useCallback(async ({ silent = false, limit = historyLimitRef.current } = {}) => {
+    const request = runsRequest.current;
+    const seq = ++request.seq;
+    request.controller?.abort();
+    const controller = new AbortController();
+    request.controller = controller;
+    if (!silent) setRunsLoading(true);
+    try {
+      const data = await adminBenchmarkRuns({ limit, signal: controller.signal });
+      if (seq === runsRequest.current.seq) {
+        const list = Array.isArray(data?.runs) ? data.runs : [];
+        setRuns(list);
+        setRunsTotal(Number.isFinite(data?.total) ? data.total : list.length);
+      }
+    } catch (err) {
+      if (seq === runsRequest.current.seq && !isAbortError(err)) {
+        console.error('Failed to load benchmark runs:', err);
+      }
+    } finally {
+      if (seq === runsRequest.current.seq && !silent) setRunsLoading(false);
     }
   }, []);
 
   // ── Fetch Live Results (Asynchronous) ──
   const fetchLiveResults = useCallback(async () => {
+    const request = liveRequest.current;
+    const seq = ++request.seq;
+    request.controller?.abort();
+    const controller = new AbortController();
+    request.controller = controller;
     setLiveLoading(true);
     try {
-      const data = await adminEvaluationResults(50);
-      setLiveResults(data?.live_results || []);
-      setLiveTotal(data?.live_total || data?.live_results?.length || 0);
+      const data = await adminEvaluationLiveResults(50, { signal: controller.signal });
+      if (seq === liveRequest.current.seq) {
+        setLiveResults(data?.live_results || []);
+        setLiveTotal(data?.live_total || data?.live_results?.length || 0);
+      }
     } catch (err) {
-      console.error('Failed to load live results:', err);
+      if (seq === liveRequest.current.seq && !isAbortError(err)) {
+        console.error('Failed to load live results:', err);
+      }
     } finally {
-      setLiveLoading(false);
+      if (seq === liveRequest.current.seq) setLiveLoading(false);
     }
+  }, []);
+
+  // ── Abort In-Flight Reads When the Tab Unmounts ──
+  const cancelPendingRequests = useCallback(() => {
+    [summaryRequest, metricsRequest, runsRequest, liveRequest, progressRequest].forEach((request) => {
+      request.current.seq += 1;
+      request.current.controller?.abort();
+      request.current.controller = null;
+    });
   }, []);
 
   // ── Initial Non-Blocking Asynchronous Load ──
   useEffect(() => {
-    let isMounted = true;
-    const loadData = async () => {
+    // Fetch independent sections in parallel without blocking the page shell.
+    fetchSummary();
+    fetchMetrics();
+    fetchRuns();
+    fetchLiveResults();
+    return cancelPendingRequests;
+  }, [fetchSummary, fetchMetrics, fetchRuns, fetchLiveResults, cancelPendingRequests]);
+
+  const handleLoadMoreRuns = useCallback(() => {
+    const nextLimit = historyLimit + 10;
+    historyLimitRef.current = nextLimit;
+    setHistoryLimit(nextLimit);
+    fetchRuns({ limit: nextLimit });
+  }, [historyLimit, fetchRuns]);
+
+  // ── Follow a Running Benchmark With Its Lightweight Progress Endpoint ──
+  const activeRunId = runs.find((run) => run.status === 'running')?.run_id
+    || (summary?.latest_run?.status === 'running' ? summary.latest_run.run_id : null);
+  useEffect(() => {
+    if (!activeRunId) return undefined;
+    let cancelled = false;
+
+    const pollProgress = async () => {
+      const request = progressRequest.current;
+      const seq = ++request.seq;
+      request.controller?.abort();
+      const controller = new AbortController();
+      request.controller = controller;
       try {
-        if (!isMounted) return;
-        // Fetch independent sections in parallel without blocking the page shell
-        fetchSummary();
-        fetchMetrics();
-        fetchLiveResults();
+        const data = await adminBenchmarkStatus(activeRunId, { includeSummary: false, signal: controller.signal });
+        if (cancelled || seq !== progressRequest.current.seq || !data || data.error) return;
+        setLiveProgress(data);
+        setRuns((previous) => previous.map((run) => (
+          run.run_id === activeRunId ? { ...run, ...data } : run
+        )));
+        if (isTerminalRunStatus(data.status) && lastTerminalRunRef.current !== activeRunId) {
+          lastTerminalRunRef.current = activeRunId;
+          fetchSummary(viewRunId);
+          fetchMetrics(viewRunId);
+          fetchRuns();
+        }
       } catch (err) {
-        console.error('Error during evaluation data initialization:', err);
+        if (!isAbortError(err)) console.error('Failed to load benchmark progress:', err);
       }
     };
-    loadData();
+
+    pollProgress();
+    const timer = setInterval(pollProgress, 5000);
     return () => {
-      isMounted = false;
+      cancelled = true;
+      clearInterval(timer);
+      progressRequest.current.controller?.abort();
     };
-  }, [fetchSummary, fetchMetrics, fetchLiveResults]);
+  }, [activeRunId, viewRunId, fetchSummary, fetchMetrics, fetchRuns]);
+
+  // ── View a Persisted Historical Run ──
+  const handleSelectRun = useCallback((runId) => {
+    setViewRunId(runId);
+    fetchSummary(runId);
+    fetchMetrics(runId);
+  }, [fetchSummary, fetchMetrics]);
+
+  const handleShowLatest = useCallback(() => {
+    setViewRunId(null);
+    fetchSummary();
+    fetchMetrics();
+  }, [fetchSummary, fetchMetrics]);
 
   // ── Start / Resume Benchmark ──
   const handleStartBenchmark = async () => {
@@ -185,8 +334,12 @@ const EvaluationTab = () => {
         toast.error(res.error);
       } else {
         toast.success(res.resumed ? 'Benchmark resumed' : 'Benchmark started');
+        setViewRunId(null);
+        setLiveProgress(null);
+        lastTerminalRunRef.current = null;
         fetchSummary();
         fetchMetrics();
+        fetchRuns();
       }
     } catch (err) {
       console.error('Failed to start benchmark:', err);
@@ -216,7 +369,7 @@ const EvaluationTab = () => {
       toast.success('Live query evaluated successfully');
       setLiveQuery('');
       await fetchLiveResults();
-      await fetchMetrics();
+      await fetchMetrics(viewRunId);
     } catch (err) {
       console.error('Live test query failed:', err);
       toast.error(err.message || 'Live evaluation query failed');
@@ -243,43 +396,115 @@ const EvaluationTab = () => {
     return map;
   }, [metrics]);
 
-  const latestRun = summary?.latest_run;
-  const isRunComplete = latestRun?.status === 'completed' || (latestRun?.completed && latestRun?.completed >= 290);
-  const totalQuestions = summary?.total_questions ?? 290;
+  const handleInspectLiveRecord = useCallback(async (item) => {
+    setSelectedLiveRecord(item);
+    setShowLiveDetailModal(true);
+    if (!item?.contexts?.length && !item?.retrieved_contexts?.length) {
+      const recordId = item?.record_id || item?.id;
+      if (!recordId) return;
+      setLiveDetailLoading(true);
+      try {
+        const detail = await adminEvaluationLiveResult(recordId);
+        setSelectedLiveRecord((previous) => {
+          const previousId = previous?.record_id || previous?.id;
+          return previousId === recordId ? detail : previous;
+        });
+      } catch (err) {
+        if (!isAbortError(err)) toast.error('Could not load live record details');
+      } finally {
+        setLiveDetailLoading(false);
+      }
+    }
+  }, []);
+
+  const totalQuestions = summary?.total_questions ?? 300;
+  const latestRun = useMemo(() => {
+    const base = summary?.latest_run || null;
+    if (liveProgress && (!base || liveProgress.run_id === base.run_id)) {
+      return { ...(base || {}), ...liveProgress };
+    }
+    return base;
+  }, [summary, liveProgress]);
+  const latestCompletedRun = summary?.latest_completed_run;
+  const savedRunCount = runsTotal || runs.length;
+  const isRunning = runs.some((run) => run.status === 'running') || latestRun?.status === 'running';
+  const isViewingSavedRun = Boolean(viewRunId);
+  const isRunComplete = ['completed', 'completed_with_failures'].includes(latestRun?.status)
+    || Boolean(latestRun?.completed && latestRun?.completed >= totalQuestions);
+  const progressTotal = latestRun?.total ?? totalQuestions;
+  const progressDone = latestRun?.progress ?? latestRun?.completed ?? 0;
+  const progressPercent = progressTotal ? Math.min(100, Math.round((progressDone / progressTotal) * 100)) : 0;
+  const queuedCount = latestRun?.queued ?? latestRun?.pending
+    ?? Math.max(0, progressTotal - (latestRun?.completed ?? 0) - (latestRun?.failed ?? 0) - (latestRun?.running ?? 0));
+  const runningCount = latestRun?.running ?? 0;
+  const failedCount = latestRun?.failed ?? 0;
+  const latestStatusMeta = runStatusMeta(latestRun?.status);
+  const visibleLiveResults = showAllLiveResults ? liveResults : liveResults.slice(0, 5);
+  const benchmarkMetricRows = [
+    ['Faithfulness', 'faithfulness'], ['Answer relevancy', 'answer_relevancy'],
+    ['Context precision', 'context_precision'], ['Context recall', 'context_recall'],
+    ['Citation correctness', 'citation_correctness'], ['Response latency', 'response_latency'],
+  ].map(([label, key]) => {
+    const metric = benchmarkMetricMap[key];
+    const score = metric?.average_score;
+    return {
+      label,
+      value: score == null ? (!metric?.computed_count && metric?.not_applicable_count ? 'N/A' : '—')
+        : key === 'response_latency' ? `${(score / 1000).toFixed(2)} s` : `${(score * 100).toFixed(1)}%`,
+      percent: score == null || key === 'response_latency' ? null : Math.max(0, Math.min(100, score * 100)),
+    };
+  });
+  const liveMetricRows = [
+    { label: 'Faithfulness', key: 'faithfulness', note: 'Answer grounded in retrieved context' },
+    { label: 'Answer relevancy', key: 'answer_relevancy', note: 'Response addresses the question' },
+    { label: 'Context precision', key: 'context_precision', note: 'Retrieved passages are relevant' },
+    { label: 'Context recall', key: 'context_recall', note: 'Reference scoring unavailable for live queries', na: true },
+    { label: 'Citation correctness', key: 'citation_correctness', note: 'Sources support the answer' },
+    { label: 'Response latency', key: 'response_latency', note: 'End-to-end response time', latency: true },
+  ].map((row) => {
+    const score = liveMetricMap[row.key]?.average_score;
+    return {
+      ...row,
+      value: row.na ? 'N/A' : score == null ? '—' : row.latency ? `${Math.round(score)} ms` : `${(score * 100).toFixed(1)}%`,
+      percent: score == null || row.na || row.latency ? null : Math.max(0, Math.min(100, score * 100)),
+    };
+  });
 
   return (
-    <div className="space-y-10 pb-16">
+    <div className="evaluation-dashboard space-y-8 pb-12">
       {/* ── TOP HEADER / CONTROLS ── */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-2xl bg-white/[0.03] border border-border">
+      <div className="evaluation-page-header flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg font-bold text-white tracking-wide flex items-center gap-2.5">
-            <BarChart3 className="w-5 h-5 text-primary" /> Evaluation Dashboard
+          <h1 className="text-[1.75rem] sm:text-[2rem] font-semibold text-white tracking-tight flex items-center gap-3">
+            <BarChart3 className="w-6 h-6 text-primary shrink-0" /> Evaluation Dashboard
           </h1>
-          <p className="text-xs text-muted mt-0.5">
+          <p className="text-[0.9375rem] sm:text-base text-muted mt-1.5 leading-relaxed">
             Deterministic RAG evaluation across benchmark dataset and live production queries.
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={handleStartBenchmark}
-            disabled={isStartingBenchmark}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-medium text-white gradient-btn shadow-sm hover:opacity-90 disabled:opacity-50 transition-all"
+            disabled={isStartingBenchmark || isRunning}
+            title={isRunning ? 'A benchmark run is already in progress' : 'Start or resume the benchmark'}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-[0.9375rem] font-medium text-white gradient-btn shadow-sm hover:opacity-90 disabled:opacity-50 transition-all"
           >
-            <Play className="w-3.5 h-3.5" />
-            {isStartingBenchmark ? 'Starting...' : 'Run Benchmark'}
+            <Play className="w-4 h-4" />
+            {isStartingBenchmark ? 'Starting...' : isRunning ? 'Benchmark Running' : 'Run Benchmark'}
           </button>
 
           <button
             onClick={() => {
-              fetchSummary();
-              fetchMetrics();
+              fetchSummary(viewRunId);
+              fetchMetrics(viewRunId);
+              fetchRuns();
               fetchLiveResults();
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs text-secondary-text bg-white/[0.04] border border-border hover:text-white hover:border-primary/30 transition-all"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-[0.9375rem] font-medium text-secondary-text bg-white/[0.04] border border-border hover:text-white hover:border-primary/30 transition-all"
             title="Refresh all metrics"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${summaryLoading || metricsLoading || liveLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${summaryLoading || metricsLoading || liveLoading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
@@ -288,152 +513,86 @@ const EvaluationTab = () => {
       {/* =========================================================================
           SECTION 1: BENCHMARK EVALUATION
           ========================================================================= */}
-      <section className="space-y-6">
-        {/* Section Header */}
-        <div className="border-b border-border pb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-white tracking-wide uppercase flex items-center gap-2">
-                <Database className="w-4 h-4 text-primary" /> Benchmark Evaluation
-              </h2>
-              <p className="text-xs text-muted">
-                Complete benchmark dataset containing exactly 290 test questions evaluated through the real RAG pipeline.
-              </p>
+      <section className="evaluation-section evaluation-benchmark-section space-y-6">
+        <div className="evaluation-benchmark-heading flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="micro-label mb-1.5">Quality control · Benchmark</p>
+            <h2 className="text-[1.375rem] sm:text-2xl font-semibold tracking-tight text-white flex items-center gap-2.5">
+              <Database className="w-5 h-5 text-primary shrink-0" /> Evaluation overview
+            </h2>
+            <p className="text-[0.9375rem] text-muted mt-1">A live view of benchmark coverage and run health across {totalQuestions} questions.</p>
+          </div>
+          <span className={`text-sm px-3.5 py-1.5 rounded-full font-medium border ${latestStatusMeta.className}`}>
+            <span className="inline-block w-2 h-2 rounded-full bg-current mr-2 align-middle" />
+            {latestRun?.status ? latestStatusMeta.label : (isRunComplete ? 'Completed' : 'Ready')}
+          </span>
+        </div>
+
+        <div className="benchmark-overview-layout">
+          <div className="benchmark-progress-panel">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="micro-label">Run progress</p>
+                <div className="flex items-baseline gap-2.5 mt-3">
+                  <span className="text-4xl sm:text-[2.75rem] font-semibold tracking-[-0.04em] text-white tabular-nums leading-none">{latestRun?.completed ?? latestCompletedRun?.completed ?? summary?.completed ?? summary?.evaluated ?? 0}</span>
+                  <span className="text-base text-muted">/ {progressTotal} complete</span>
+                </div>
+              </div>
+              <Activity className="w-5 h-5 text-glow opacity-80" />
             </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-xs px-2.5 py-1 rounded-full font-medium ${
-                  isRunComplete
-                    ? 'bg-success/15 text-success border border-success/30'
-                    : latestRun?.status === 'running'
-                    ? 'bg-primary/15 text-primary border border-primary/30 animate-pulse'
-                    : 'bg-glow/15 text-glow border border-glow/30'
-                }`}
-              >
-                Status: {latestRun?.status || (isRunComplete ? 'Completed' : 'Ready')}
-              </span>
+            <div className="benchmark-progress-track mt-5">
+              <div className="benchmark-progress-fill" style={{ width: `${progressPercent}%` }} />
+            </div>
+            <div className="flex flex-wrap justify-between gap-x-6 gap-y-1.5 mt-3 text-sm text-muted">
+              <span>{progressPercent}% complete</span>
+              <span><b className="text-secondary-text">{queuedCount}</b> queued <span className="mx-1.5 opacity-40">/</span> <b className="text-primary">{runningCount}</b> running <span className="mx-1.5 opacity-40">/</span> <b className="text-error">{failedCount}</b> failed</span>
+            </div>
+            {latestRun && <p className="mt-5 text-[0.8125rem] text-muted truncate" title={latestRun.run_id}>{latestRun.run_id} <span className="mx-1.5 opacity-40">·</span> Started {formatTimestamp(latestRun.started_at)}</p>}
+            {isViewingSavedRun && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/20 bg-white/[0.025] px-4 py-3">
+                <span className="text-sm text-secondary-text">Viewing saved run <span className="font-mono text-white">{viewRunId}</span></span>
+                <button onClick={handleShowLatest} className="text-sm font-medium text-secondary-text hover:text-white">Back to latest</button>
+              </div>
+            )}
+          </div>
+
+          <div className="benchmark-coverage-panel">
+            <p className="micro-label mb-3.5">Dataset coverage</p>
+            <div className="benchmark-coverage-grid">
+              <div><span>With reference</span><strong>{summaryLoading ? '—' : (summary?.with_reference ?? 0)}</strong></div>
+              <div><span>Human approved</span><strong>{summaryLoading ? '—' : (summary?.human_approved ?? 0)}</strong></div>
+              <div><span>No reference</span><strong>{summaryLoading ? '—' : (summary?.without_ground_truth ?? 0)}</strong></div>
+              <div><span>Failed</span><strong className="text-error">{latestRun?.failed ?? summary?.failed ?? 0}</strong></div>
             </div>
           </div>
         </div>
 
-        {/* Benchmark Run Summary Stats Banner */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Total Questions</span>
-            <p className="text-xl font-bold text-white">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={totalQuestions} />
-              )}
-            </p>
-          </div>
-
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Completed</span>
-            <p className="text-xl font-bold text-success">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={latestRun?.completed ?? summary?.completed ?? summary?.evaluated ?? 290} />
-              )}
-            </p>
-          </div>
-
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">With Reference</span>
-            <p className="text-xl font-bold text-white" title="Questions that have a reference answer, including unreviewed ones.">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={summary?.with_reference ?? 0} />
-              )}
-            </p>
-          </div>
-
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Human-approved</span>
-            <p className="text-xl font-bold text-white" title="Reference answers a person has approved. Machine-generated references do not count.">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={summary?.human_approved ?? 0} />
-              )}
-            </p>
-          </div>
-
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Failed</span>
-            <p className="text-xl font-bold text-error">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={latestRun?.failed ?? summary?.failed ?? 0} />
-              )}
-            </p>
-          </div>
-
-          <div className="benchmark-summary-card p-4 rounded-2xl border">
-            <span className="text-[10px] uppercase tracking-wider text-muted block mb-1">Not Answerable (N/A)</span>
-            <p className="text-xl font-bold text-glow" title="Genuinely unanswerable from corpus (e.g. Q120)">
-              {summaryLoading ? (
-                <span className="inline-block w-8 h-6 bg-white/[0.06] rounded animate-pulse" />
-              ) : (
-                <CountUp value={summary?.not_answerable ?? 1} />
-              )}
-            </p>
-          </div>
-        </div>
-
-        {/* Aggregate Benchmark Metrics Section (Exactly 6 Cards) */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-primary" /> Benchmark Aggregate Metrics
+        <div className="pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 className="text-[1.0625rem] sm:text-[1.125rem] font-semibold tracking-tight text-white flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" /> Benchmark Aggregate Metrics
             </h3>
-            <span className="text-[11px] text-muted">
-              Aggregate evaluation across all 290 benchmark test questions
+            <span className="text-[0.8125rem] text-muted">
+              {metrics?.selected_run_id
+                ? <>Saved results from run <span className="font-mono text-secondary-text">{metrics.selected_run_id}</span></>
+                : 'Aggregate evaluation across the benchmark dataset'}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            <BenchmarkMetricCard
-              metricName="faithfulness"
-              metricData={benchmarkMetricMap.faithfulness}
-              isLoading={metricsLoading}
-              totalQuestions={totalQuestions}
-            />
-            <BenchmarkMetricCard
-              metricName="answer_relevancy"
-              metricData={benchmarkMetricMap.answer_relevancy}
-              isLoading={metricsLoading}
-              totalQuestions={totalQuestions}
-            />
-            <BenchmarkMetricCard
-              metricName="context_precision"
-              metricData={benchmarkMetricMap.context_precision}
-              isLoading={metricsLoading}
-              totalQuestions={totalQuestions}
-            />
-            <BenchmarkMetricCard
-              metricName="context_recall"
-              metricData={benchmarkMetricMap.context_recall}
-              isLoading={metricsLoading}
-              totalQuestions={totalQuestions}
-            />
-            <BenchmarkMetricCard
-              metricName="citation_correctness"
-              metricData={benchmarkMetricMap.citation_correctness}
-              isLoading={metricsLoading}
-              totalQuestions={totalQuestions}
-            />
-            <BenchmarkMetricCard
-              metricName="response_latency"
-              metricData={benchmarkMetricMap.response_latency}
-              isLoading={metricsLoading}
-              isLatency={true}
-              totalQuestions={totalQuestions}
-            />
+          {!runsLoading && savedRunCount === 0 && (
+            <div className="mb-4 p-4 rounded-xl border border-border bg-white/[0.02] text-[0.9375rem] text-muted">
+              No benchmark results have been saved yet. Run the benchmark to create the first durable run.
+            </div>
+          )}
+
+          <div className="evaluation-metric-board benchmark-metric-board">
+            {benchmarkMetricRows.map((metric) => (
+              <div className="evaluation-metric-row" key={metric.label}>
+                <span className="evaluation-metric-name">{metric.label}</span>
+                <div className="evaluation-metric-track">{metric.percent !== null && <span style={{ width: `${metric.percent}%` }} />}</div>
+                <strong>{metricsLoading ? '—' : metric.value}</strong>
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -441,20 +600,20 @@ const EvaluationTab = () => {
       {/* =========================================================================
           SECTION 2: LIVE EVALUATION
           ========================================================================= */}
-      <section className="space-y-6 pt-4 border-t border-border">
+      <section className="evaluation-section evaluation-live-section space-y-6">
         {/* Section Header */}
-        <div className="border-b border-border pb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="border-b border-border pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-white tracking-wide uppercase flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-glow" /> Live Evaluation
+              <h2 className="text-[1.375rem] sm:text-2xl font-semibold text-white tracking-tight flex items-center gap-2.5">
+                <Sparkles className="w-5 h-5 text-glow shrink-0" /> Live Evaluation
               </h2>
-              <p className="text-xs text-muted">
+              <p className="text-[0.9375rem] text-muted mt-1 leading-relaxed">
                 Evaluates real user queries submitted through the application with reference-free scoring.
               </p>
             </div>
             <div>
-              <span className="text-xs px-2.5 py-1 rounded-full font-medium bg-glow/15 text-glow border border-glow/30">
+              <span className="inline-flex text-sm px-3.5 py-1.5 rounded-full font-medium bg-glow/15 text-glow border border-glow/30">
                 Live Records: {liveTotal}
               </span>
             </div>
@@ -462,46 +621,46 @@ const EvaluationTab = () => {
         </div>
 
         {/* Live Evaluation Interactive Test Box */}
-        <div className="p-5 rounded-2xl bg-white/[0.03] border border-border space-y-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
-            <Send className="w-3.5 h-3.5 text-primary" /> Test Live Query Evaluation
+        <div className="evaluation-query-card py-5 space-y-4">
+          <h3 className="text-[1.0625rem] sm:text-[1.125rem] font-semibold tracking-tight text-white flex items-center gap-2">
+            <Send className="w-4 h-4 text-primary" /> Test Live Query Evaluation
           </h3>
-          <form onSubmit={handleRunLiveTest} className="flex gap-2">
+          <form onSubmit={handleRunLiveTest} className="flex flex-col sm:flex-row gap-3">
             <input
               type="text"
               value={liveQuery}
               onChange={(e) => setLiveQuery(e.target.value)}
               placeholder="Enter a query to run through RAG and evaluate live (e.g. 'What is the leave policy?')..."
-              className="flex-1 glass-input rounded-xl px-3.5 py-2 text-xs text-white placeholder-muted focus:outline-none focus:border-primary/40"
+              className="flex-1 glass-input rounded-xl px-4 py-3.5 text-[0.9375rem] text-white placeholder-muted focus:outline-none focus:border-primary/40"
             />
             <button
               type="submit"
               disabled={isTestingLive || !liveQuery.trim()}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium text-white gradient-btn shadow-sm hover:opacity-90 disabled:opacity-50 transition-all whitespace-nowrap"
+              className="flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-[0.9375rem] font-medium text-white gradient-btn shadow-sm hover:opacity-90 disabled:opacity-50 transition-all whitespace-nowrap"
             >
-              {isTestingLive ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+              {isTestingLive ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
               {isTestingLive ? 'Evaluating...' : 'Evaluate Query'}
             </button>
           </form>
 
           {/* Live Test Immediate Output */}
           {liveTestResult && (
-            <div className="p-4 rounded-xl bg-white/[0.04] border border-primary/30 space-y-2 mt-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-primary">Live Response Generated</span>
+            <div className="p-5 rounded-xl bg-white/[0.04] border border-primary/30 space-y-3 mt-4">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-semibold text-primary">Live Response Generated</span>
                 <button
                   onClick={() => setLiveTestResult(null)}
-                  className="text-xs text-muted hover:text-white"
+                  className="text-sm text-muted hover:text-white"
                 >
                   Clear
                 </button>
               </div>
-              <p className="text-xs text-white whitespace-pre-wrap">{liveTestResult.answer}</p>
+              <p className="text-[0.9375rem] leading-relaxed text-white whitespace-pre-wrap">{liveTestResult.answer}</p>
               {liveTestResult.citations?.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-1 border-t border-border/40">
-                  <span className="text-[10px] text-muted">Citations:</span>
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-border/40">
+                  <span className="text-[0.8125rem] text-muted">Citations:</span>
                   {liveTestResult.citations.map((c, i) => (
-                    <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-white/[0.06] text-secondary-text">
+                    <span key={i} className="text-[0.8125rem] px-2.5 py-1 rounded-md bg-white/[0.06] text-secondary-text">
                       {typeof c === 'string' ? c : c.documentName || c.filename || 'source'}
                     </span>
                   ))}
@@ -512,210 +671,86 @@ const EvaluationTab = () => {
         </div>
 
         {/* Latest Live Evaluation Metrics */}
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-muted mb-3 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-glow" /> Latest Live Evaluation Metrics
+        <div className="evaluation-live-metrics">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
+          <h3 className="text-[1.0625rem] sm:text-[1.125rem] font-semibold tracking-tight text-white flex items-center gap-2">
+            <Activity className="w-4 h-4 text-glow" /> Latest Live Evaluation Metrics
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* Faithfulness */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block mb-1">
-                Faithfulness
-              </span>
-              <p className="text-2xl font-bold text-white mb-1">
-                {liveMetricMap.faithfulness?.average_score !== undefined && liveMetricMap.faithfulness?.average_score !== null
-                  ? `${(liveMetricMap.faithfulness.average_score * 100).toFixed(1)}%`
-                  : '—'}
-              </p>
-              <p className="text-[11px] text-muted">Measures factual consistency of live answers against retrieved contexts.</p>
-            </div>
-
-            {/* Answer Relevancy */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block mb-1">
-                Answer Relevancy
-              </span>
-              <p className="text-2xl font-bold text-white mb-1">
-                {liveMetricMap.answer_relevancy?.average_score !== undefined && liveMetricMap.answer_relevancy?.average_score !== null
-                  ? `${(liveMetricMap.answer_relevancy.average_score * 100).toFixed(1)}%`
-                  : '—'}
-              </p>
-              <p className="text-[11px] text-muted">Measures how well the live answer addresses the user query scope.</p>
-            </div>
-
-            {/* Context Precision */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block mb-1">
-                Context Precision
-              </span>
-              <p className="text-2xl font-bold text-white mb-1">
-                {liveMetricMap.context_precision?.average_score !== undefined && liveMetricMap.context_precision?.average_score !== null
-                  ? `${(liveMetricMap.context_precision.average_score * 100).toFixed(1)}%`
-                  : '—'}
-              </p>
-              <p className="text-[11px] text-muted">Measures relevance of retrieved chunks for live user queries.</p>
-            </div>
-
-            {/* Context Recall (N/A for live queries without reference ground truth) */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Context Recall
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-glow/10 text-glow" title="Context Recall requires a predefined ground-truth reference and is not applicable to live queries.">
-                  Reference N/A
-                </span>
+          <span className="text-[0.8125rem] text-muted">Rolling averages across recent live runs</span>
+          </div>
+          <div className="evaluation-metric-board live-metric-board">
+            {liveMetricRows.map((metric) => (
+              <div className="evaluation-live-metric-row" key={metric.key} title={metric.note}>
+                <div className="evaluation-live-metric-copy"><span>{metric.label}</span><small>{metric.note}</small></div>
+                <div className="evaluation-metric-track">{metric.percent !== null && <span style={{ width: `${metric.percent}%` }} />}</div>
+                <strong>{metricsLoading ? '—' : metric.value}</strong>
               </div>
-              <p className="text-2xl font-bold text-muted mb-1">N/A</p>
-              <p className="text-[11px] text-muted" title="Context Recall requires a predefined ground-truth reference and is not applicable to live queries.">
-                Reference answer N/A (unsupervised live user queries have no predefined ground truth).
-              </p>
-            </div>
-
-            {/* Citation Correctness */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block mb-1">
-                Citation Correctness
-              </span>
-              <p className="text-2xl font-bold text-white mb-1">
-                {liveMetricMap.citation_correctness?.average_score !== undefined && liveMetricMap.citation_correctness?.average_score !== null
-                  ? `${(liveMetricMap.citation_correctness.average_score * 100).toFixed(1)}%`
-                  : '—'}
-              </p>
-              <p className="text-[11px] text-muted">Measures correctness of sources cited in live answers.</p>
-            </div>
-
-            {/* Response Latency */}
-            <div className="p-4 rounded-2xl bg-white/[0.04] border border-border">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted block mb-1">
-                Response Latency
-              </span>
-              <p className="text-2xl font-bold text-white mb-1">
-                {liveMetricMap.response_latency?.average_score !== undefined && liveMetricMap.response_latency?.average_score !== null
-                  ? `${Math.round(liveMetricMap.response_latency.average_score)} ms`
-                  : '—'}
-              </p>
-              <p className="text-[11px] text-muted">Measures latency of live RAG queries.</p>
-            </div>
+            ))}
           </div>
         </div>
 
         {/* Recent Live Evaluation Queries Table */}
-        <div className="p-5 rounded-2xl bg-white/[0.03] border border-border space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="evaluation-records space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div>
-              <h3 className="text-sm font-semibold text-white uppercase tracking-wider flex items-center gap-2">
-                <Clock className="w-4 h-4 text-glow" /> Recent Live Evaluation Records
+              <h3 className="text-[1.125rem] font-semibold text-white tracking-tight flex items-center gap-2">
+                <Clock className="w-5 h-5 text-glow" /> Recent Live Evaluation Records
               </h3>
-              <p className="text-xs text-muted">
+              <p className="text-[0.875rem] text-muted mt-1">
                 Recent user questions evaluated live in production.
               </p>
             </div>
-            <span className="text-xs text-secondary-text">
-              {liveResults.length} records
-            </span>
+            <div className="flex items-center gap-3.5">
+              <span className="text-sm text-secondary-text">{Math.min(visibleLiveResults.length, liveResults.length)} of {liveResults.length} records</span>
+              {liveResults.length > 5 && <button type="button" onClick={() => setShowAllLiveResults((show) => !show)} className="ghost-btn rounded-xl px-4 py-2 text-sm font-medium">{showAllLiveResults ? 'See less' : 'See more'}</button>}
+            </div>
           </div>
 
-          <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-left border-collapse text-xs">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Recent live evaluation records"
+            className="evaluation-records-table overflow-x-auto"
+          >
+            <table className="w-full text-left border-collapse text-[0.9375rem]">
               <thead>
-                <tr className="border-b border-border bg-white/[0.02] text-muted uppercase text-[10px] tracking-wider">
-                  <th className="py-3 px-3 min-w-[220px]">Query</th>
-                  <th className="py-3 px-3 min-w-[200px]">Answer</th>
-                  <th className="py-3 px-3 w-24 text-center">Faithfulness</th>
-                  <th className="py-3 px-3 w-24 text-center">Relevancy</th>
-                  <th className="py-3 px-3 w-24 text-center">Precision</th>
-                  <th className="py-3 px-3 w-24 text-center">Recall</th>
-                  <th className="py-3 px-3 w-24 text-center">Citation</th>
-                  <th className="py-3 px-3 w-20 text-right">Latency</th>
-                  <th className="py-3 px-3 w-20 text-center">Status</th>
-                  <th className="py-3 px-3 w-16 text-center">Action</th>
+                <tr className="border-b border-border bg-white/[0.02] text-muted uppercase text-[0.8125rem] tracking-wider">
+                  <th className="py-3.5 px-4 min-w-[220px]">Query</th>
+                  <th className="py-3.5 px-4 min-w-[240px]">Answer</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Faithfulness</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Relevancy</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Precision</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Recall</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Citation</th>
+                  <th className="py-3.5 px-4 text-right whitespace-nowrap">Latency</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Status</th>
+                  <th className="py-3.5 px-4 text-center whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
                 {liveLoading ? (
                   <tr>
-                    <td colSpan={10} className="py-8 text-center text-muted">
-                      <div className="flex flex-col items-center justify-center space-y-2">
+                    <td colSpan={10} className="py-10 text-center text-muted">
+                      <div className="flex flex-col items-center justify-center space-y-2.5">
                         <RefreshCw className="w-5 h-5 text-primary animate-spin" />
-                        <span className="text-xs">Loading live records…</span>
+                        <span className="text-[0.9375rem]">Loading live records…</span>
                       </div>
                     </td>
                   </tr>
                 ) : liveResults.length === 0 ? (
                   <tr>
-                    <td colSpan={10} className="py-8 text-center text-muted">
+                    <td colSpan={10} className="py-10 text-center text-muted text-[0.9375rem]">
                       No live evaluation records logged yet. Enter a query above to evaluate.
                     </td>
                   </tr>
                 ) : (
-                  liveResults.map((item) => {
-                    const itemMetrics = {};
-                    (item.metrics || []).forEach((m) => {
-                      itemMetrics[m.metric_name || m.name] = m;
-                    });
-
-                    const renderLiveScore = (mName) => {
-                      if (mName === 'context_recall') {
-                        return <span className="text-muted text-[10px] italic">N/A</span>;
-                      }
-                      const m = itemMetrics[mName];
-                      if (!m) return <span className="text-muted">—</span>;
-                      if (m.status === 'not_applicable') {
-                        return <span className="text-muted text-[10px] italic">N/A</span>;
-                      }
-                      if (m.score === null || m.score === undefined) {
-                        return <span className="text-muted">—</span>;
-                      }
-                      const pct = (m.score * 100).toFixed(0);
-                      const color = m.score >= 0.8 ? 'text-success' : m.score >= 0.5 ? 'text-glow' : 'text-secondary';
-                      return <span className={`font-semibold ${color}`}>{pct}%</span>;
-                    };
-
-                    return (
-                      <tr key={item.record_id || item.id} className="hover:bg-white/[0.02] transition-colors">
-                        <td className="py-2.5 px-3 text-white font-medium max-w-[240px]">
-                          <p className="line-clamp-2" title={item.query || item.question}>
-                            {item.query || item.question}
-                          </p>
-                        </td>
-                        <td className="py-2.5 px-3 text-secondary-text max-w-[240px]">
-                          <p className="line-clamp-2" title={item.answer}>
-                            {item.answer}
-                          </p>
-                        </td>
-                        <td className="py-2.5 px-3 text-center">{renderLiveScore('faithfulness')}</td>
-                        <td className="py-2.5 px-3 text-center">{renderLiveScore('answer_relevancy')}</td>
-                        <td className="py-2.5 px-3 text-center">{renderLiveScore('context_precision')}</td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className="text-muted text-[10px] italic" title="Reference answer N/A (unsupervised live user queries have no predefined ground truth)">
-                            N/A
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-center">{renderLiveScore('citation_correctness')}</td>
-                        <td className="py-2.5 px-3 text-right font-mono text-muted">
-                          {item.response_latency_ms || item.latency_ms ? `${Math.round(item.response_latency_ms || item.latency_ms)} ms` : '—'}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-success/15 text-success capitalize">
-                            {item.status || 'completed'}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <button
-                            onClick={() => {
-                              setSelectedLiveRecord(item);
-                              setShowLiveDetailModal(true);
-                            }}
-                            className="p-1 rounded-lg text-muted hover:text-white hover:bg-white/[0.06] transition-colors"
-                            title="Inspect live record"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  visibleLiveResults.map((item) => (
+                    <LiveResultRow
+                      key={item.record_id || item.id}
+                      item={item}
+                      onInspect={handleInspectLiveRecord}
+                    />
+                  ))
                 )}
               </tbody>
             </table>
@@ -726,19 +761,19 @@ const EvaluationTab = () => {
       {/* ── LIVE RECORD DETAIL MODAL ── */}
       <AnimatePresence>
         {showLiveDetailModal && selectedLiveRecord && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-3xl max-h-[85vh] overflow-y-auto glass-card rounded-2xl border border-border p-6 space-y-5 bg-surface text-white"
+              className="w-full max-w-4xl max-h-[88vh] overflow-y-auto glass-card rounded-2xl border border-border p-6 sm:p-8 space-y-6 bg-surface text-white"
             >
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-primary font-bold">
+              <div className="flex items-center justify-between gap-3 border-b border-border pb-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono text-[1.0625rem] text-primary font-semibold">
                     {selectedLiveRecord.record_id || selectedLiveRecord.id}
                   </span>
-                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary capitalize">
+                  <span className="text-[0.8125rem] font-medium px-3 py-1 rounded-full bg-primary/10 text-primary capitalize">
                     Live Evaluation
                   </span>
                 </div>
@@ -747,7 +782,7 @@ const EvaluationTab = () => {
                     setShowLiveDetailModal(false);
                     setSelectedLiveRecord(null);
                   }}
-                  className="p-1.5 rounded-lg text-muted hover:text-white hover:bg-white/10"
+                  className="p-2 rounded-lg text-muted hover:text-white hover:bg-white/10"
                 >
                   <XCircle className="w-5 h-5" />
                 </button>
@@ -755,20 +790,20 @@ const EvaluationTab = () => {
 
               {/* Query */}
               <div>
-                <h4 className="text-[10px] uppercase font-bold tracking-wider text-muted mb-1">
+                <h4 className="text-sm font-semibold text-secondary-text mb-2">
                   User Query
                 </h4>
-                <p className="text-sm font-medium text-white bg-white/[0.02] p-3 rounded-xl border border-border">
+                <p className="text-base font-medium text-white bg-white/[0.02] p-4 rounded-xl border border-border leading-relaxed">
                   {selectedLiveRecord.query || selectedLiveRecord.question}
                 </p>
               </div>
 
               {/* Generated Answer */}
               <div>
-                <h4 className="text-[10px] uppercase font-bold tracking-wider text-muted mb-1">
+                <h4 className="text-sm font-semibold text-secondary-text mb-2">
                   Generated RAG Answer
                 </h4>
-                <div className="text-xs text-secondary-text bg-white/[0.02] p-3 rounded-xl border border-border min-h-[90px] whitespace-pre-wrap">
+                <div className="text-[0.9375rem] leading-relaxed text-secondary-text bg-white/[0.02] p-4 rounded-xl border border-border min-h-[110px] whitespace-pre-wrap">
                   {selectedLiveRecord.answer || selectedLiveRecord.generated_answer || (
                     <span className="text-muted italic">No generated answer recorded</span>
                   )}
@@ -777,10 +812,10 @@ const EvaluationTab = () => {
 
               {/* Metrics Breakdown */}
               <div>
-                <h4 className="text-[10px] uppercase font-bold tracking-wider text-muted mb-2">
+                <h4 className="text-sm font-semibold text-secondary-text mb-3">
                   Evaluation Metric Scores
                 </h4>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
                   {(selectedLiveRecord.metrics || selectedLiveRecord.metric_results || []).map((m, i) => {
                     const isLat = (m.metric_name || m.name) === 'response_latency';
                     let scoreText = '—';
@@ -789,13 +824,13 @@ const EvaluationTab = () => {
                       scoreText = isLat ? `${Math.round(m.score)} ms` : `${(m.score * 100).toFixed(1)}%`;
                     }
                     return (
-                      <div key={i} className="p-2.5 rounded-xl bg-white/[0.02] border border-border">
-                        <span className="text-[10px] text-muted block capitalize">
+                      <div key={i} className="p-4 rounded-xl bg-white/[0.02] border border-border">
+                        <span className="text-[0.8125rem] font-medium text-muted block capitalize">
                           {(m.metric_name || m.name || '').replace(/_/g, ' ')}
                         </span>
-                        <span className="text-sm font-bold text-white block mt-0.5">{scoreText}</span>
+                        <span className="text-xl font-semibold text-white block mt-1 tabular-nums">{scoreText}</span>
                         {m.explanation && (
-                          <span className="text-[9px] text-muted block mt-1 line-clamp-2" title={m.explanation}>
+                          <span className="text-[0.8125rem] text-muted block mt-1.5 leading-snug line-clamp-3" title={m.explanation}>
                             {m.explanation}
                           </span>
                         )}
@@ -806,32 +841,37 @@ const EvaluationTab = () => {
               </div>
 
               {/* Sources & Citations */}
-              <div className="space-y-2">
-                <h4 className="text-[10px] uppercase font-bold tracking-wider text-muted">
+              <div className="space-y-2.5">
+                <h4 className="text-sm font-semibold text-secondary-text">
                   Retrieved Contexts & Citations
                 </h4>
                 {selectedLiveRecord.citations?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2">
+                  <div className="flex flex-wrap gap-2 mb-2">
                     {selectedLiveRecord.citations.map((c, idx) => (
                       <span
                         key={idx}
-                        className="text-[10px] px-2 py-0.5 rounded bg-primary/15 text-primary border border-primary/20"
+                        className="text-[0.8125rem] px-2.5 py-1 rounded-md bg-primary/15 text-primary border border-primary/20"
                       >
                         {typeof c === 'string' ? c : c.documentName || c.filename || 'source'}
                       </span>
                     ))}
                   </div>
                 )}
-                {selectedLiveRecord.contexts?.length > 0 ? (
-                  <div className="max-h-40 overflow-y-auto space-y-1.5 p-2 rounded-xl bg-black/40 border border-border">
+                {liveDetailLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted">
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    Loading retrieved contexts…
+                  </div>
+                ) : selectedLiveRecord.contexts?.length > 0 ? (
+                  <div className="max-h-64 overflow-y-auto space-y-2 p-3 rounded-xl bg-black/40 border border-border">
                     {selectedLiveRecord.contexts.map((ctx, idx) => (
-                      <div key={idx} className="text-[11px] text-secondary-text bg-white/[0.02] p-2 rounded border border-border/40 whitespace-pre-wrap">
+                      <div key={idx} className="text-sm leading-relaxed text-secondary-text bg-white/[0.02] p-3.5 rounded-lg border border-border/40 whitespace-pre-wrap">
                         {ctx}
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-muted italic">No retrieved contexts captured.</p>
+                  <p className="text-sm text-muted italic">No retrieved contexts captured.</p>
                 )}
               </div>
             </motion.div>

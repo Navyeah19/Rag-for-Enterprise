@@ -2,7 +2,8 @@ import logging
 import re
 
 from backend.config import settings
-from backend.services.llm_service import LLMError, generate_text
+from backend.services.llm_reliability import friendly_llm_message
+from backend.services.llm_service import LLMError, clear_llm_failure, generate_text
 from backend.services.providers.base import (
     ProviderErrorCode,
     output_budget_exhausted,
@@ -1227,7 +1228,7 @@ def _verified_single_record_join_answer(question: str, context: str) -> str | No
     identifier = subject.group(0).upper()
     ambiguous = {
         label for label, _ in asked
-        if len({name for name, source in fields if name == label}) > 1
+        if len({source for name, source in fields if name == label}) > 1
     }
     sentences = []
     for label, source in asked:
@@ -1451,6 +1452,9 @@ Question:
     try:
         reply = generate_text(retry_prompt)
     except LLMError as error:
+        # Recovery is a secondary pass: the original answer still stands, so a
+        # provider failure here must not mark the whole request as failed.
+        clear_llm_failure()
         logger.warning("refusal_recovery_failed", extra={"error": str(error)[:200]})
         return raw_answer
     recovered = _restated_answer_from_retry(reply, context)
@@ -1826,17 +1830,12 @@ Question:
         return raw_answer
 
     except LLMError as error:
-        message = str(error).upper()
         # The caller is returning a canned failure message, not the partial
         # answer, so the truncation flag must not travel with it.
         record_output_budget_exhausted(False)
-        logger.warning(
-            "llm_generation_failed",
-            extra={"status": "rate_limited" if "429" in message or "RESOURCE_EXHAUSTED" in message else "provider_error"},
-        )
-        if "429" in message or "RESOURCE_EXHAUSTED" in message:
-            return settings.llm_rate_limit_message
-        return settings.llm_error_message
+        code = getattr(error, "code", None)
+        logger.warning("llm_generation_failed", extra={"status": code or "provider_error"})
+        return friendly_llm_message(code)
 
 
 def generate_workspace_answer(
@@ -1927,12 +1926,7 @@ Question:
         return validate_and_correct_structured_answer(raw_answer, authoritative_table)
 
     except LLMError as error:
-        message = str(error).upper()
         record_output_budget_exhausted(False)
-        logger.warning(
-            "llm_generation_failed",
-            extra={"status": "rate_limited" if "429" in message or "RESOURCE_EXHAUSTED" in message else "provider_error"},
-        )
-        if "429" in message or "RESOURCE_EXHAUSTED" in message:
-            return settings.llm_rate_limit_message
-        return settings.llm_error_message
+        code = getattr(error, "code", None)
+        logger.warning("llm_generation_failed", extra={"status": code or "provider_error"})
+        return friendly_llm_message(code)

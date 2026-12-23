@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import axios from 'axios';
 import { AuthProvider } from '../../context/AuthContext';
 import Login from '../Login';
+import About from '../About';
 
 vi.mock('axios', () => {
   const mockApi = {
@@ -57,6 +58,8 @@ describe('Login flow verification', () => {
         <MemoryRouter initialEntries={['/login']}>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/workspaces" element={<div data-testid="workspace-selection">Workspace selection</div>} />
             <Route path="/" element={<div data-testid="landing-page">Dashboard / Landing Page</div>} />
           </Routes>
         </MemoryRouter>
@@ -90,16 +93,17 @@ describe('Login flow verification', () => {
       );
     });
 
-    // 4. Authentication succeeds - tokens and user stored in localStorage
+    // 4. Authentication succeeds - the backend sets HttpOnly cookies; the SPA
+    //    stores only the non-sensitive profile and no tokens.
     await waitFor(() => {
-      expect(localStorage.getItem('querya.access_token')).toBe('mock_jwt_token');
-      expect(localStorage.getItem('querya.refresh_token')).toBe('mock_refresh_token');
+      expect(localStorage.getItem('querya.access_token')).toBeNull();
+      expect(localStorage.getItem('querya.refresh_token')).toBeNull();
       expect(JSON.parse(localStorage.getItem('querya.user')).email).toBe('admin@querya.local');
     });
 
-    // 5. User is redirected to application (landing page at "/")
+    // 5. User lands on About after authentication.
     await waitFor(() => {
-      expect(screen.getByTestId('landing-page')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'About Querya' })).toBeInTheDocument();
     });
   });
 

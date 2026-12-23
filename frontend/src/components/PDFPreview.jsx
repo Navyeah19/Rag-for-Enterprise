@@ -63,7 +63,7 @@ const PDFPreview = memo(
         )}
 
         {loadError ? (
-          <div className="flex items-center justify-center py-8 text-xs text-muted">
+          <div className="flex items-center justify-center py-8 text-sm text-muted">
             Preview unavailable
           </div>
         ) : (

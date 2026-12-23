@@ -43,8 +43,9 @@ def test_ollama_payload_disables_think_and_floors_budget(monkeypatch, setting):
     class _Client:
         response = httpx.Response(200, json={"response": "ok"})
 
-        def __init__(self, *, timeout):
+        def __init__(self, *, timeout=None, **kwargs):
             self.timeout = timeout
+            self.limits = kwargs.get("limits")
 
         def __enter__(self):
             return self
@@ -76,8 +77,9 @@ def test_ollama_configured_budget_respected_with_floor(monkeypatch, setting):
     class _Client:
         response = httpx.Response(200, json={"response": "ok"})
 
-        def __init__(self, *, timeout):
+        def __init__(self, *, timeout=None, **kwargs):
             self.timeout = timeout
+            self.limits = kwargs.get("limits")
 
         def __enter__(self):
             return self
@@ -101,8 +103,9 @@ def test_ollama_empty_response_typed_retryable(monkeypatch):
     class _Client:
         response = httpx.Response(200, json={"response": "", "done_reason": "length"})
 
-        def __init__(self, *, timeout):
+        def __init__(self, *, timeout=None, **kwargs):
             self.timeout = timeout
+            self.limits = kwargs.get("limits")
 
         def __enter__(self):
             return self

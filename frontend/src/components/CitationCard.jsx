@@ -31,7 +31,7 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
       case 'image':
         return <ImageIcon className="w-3.5 h-3.5 text-primary" />;
       case 'document':
-        return <FileCode className="w-3.5 h-3.5 text-sky-400" />;
+        return <FileCode className="w-3.5 h-3.5 text-primary" />;
       default:
         return <FileText className="w-3.5 h-3.5 text-primary" />;
     }
@@ -46,7 +46,7 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
       case 'image':
         return 'bg-primary/15 border-primary/20';
       case 'document':
-        return 'bg-sky-500/15 border-sky-500/20';
+        return 'bg-primary/15 border-primary/20';
       default:
         return 'bg-primary/15 border-primary/20';
     }
@@ -71,15 +71,15 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
           {getIcon()}
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold text-white truncate group-hover:text-primary-light transition-colors" title={name}>
+          <p className="text-sm font-semibold text-white truncate group-hover:text-primary-light transition-colors" title={name}>
             {name}
           </p>
           <div className="flex items-center gap-1.5 mt-0.5">
-            <span className="text-[11px] text-muted truncate">
+            <span className="text-[0.8125rem] text-muted truncate">
               {location}
             </span>
             {score != null && (
-              <span className="text-[10px] px-1.5 py-0.2 rounded bg-white/10 text-white/70 font-mono">
+              <span className="text-[0.8125rem] px-1.5 py-0.5 rounded bg-white/10 text-white/70 font-mono">
                 {formatScore(score)}
               </span>
             )}
@@ -94,10 +94,10 @@ const CitationCard = ({ citation, index = 0, onOpen, allCitations = [] }) => {
             e.stopPropagation();
             handleClick();
           }}
-          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-primary/10 border border-primary/20 text-primary-light text-[11px] font-medium opacity-80 group-hover:opacity-100 group-hover:bg-primary group-hover:text-white transition-all flex-shrink-0"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-primary/10 border border-primary/20 text-primary-light text-[0.8125rem] font-medium opacity-80 group-hover:opacity-100 group-hover:bg-primary group-hover:text-white transition-all flex-shrink-0"
           title="Preview evidence location"
         >
-          <Eye className="w-3 h-3" />
+          <Eye className="w-3.5 h-3.5" />
           <span>Preview</span>
         </button>
       )}

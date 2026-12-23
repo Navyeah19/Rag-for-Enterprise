@@ -1,10 +1,10 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
 import {
   login as loginApi,
   logout as logoutApi,
   getMe,
-  getAccessToken,
-  clearAuthTokens,
+  setAccessToken,
+  clearAccessToken,
 } from '../services/api';
 
 const THEME_KEY = 'querya.theme';
@@ -20,7 +20,7 @@ export const AuthProvider = ({ children }) => {
       return null;
     }
   });
-  const [authLoading, setAuthLoading] = useState(Boolean(getAccessToken()));
+  const [authLoading, setAuthLoading] = useState(true);
   const [theme, setTheme] = useState(() => localStorage.getItem(THEME_KEY) || 'dark');
 
   const applyTheme = useCallback((nextTheme) => {
@@ -33,30 +33,32 @@ export const AuthProvider = ({ children }) => {
   }, [theme, applyTheme]);
 
   const restoreUser = useCallback(async () => {
-    if (!getAccessToken()) return null;
     try {
       const current = await getMe();
       setUser(current);
       localStorage.setItem('querya.user', JSON.stringify(current));
       return current;
     } catch {
-      clearAuthTokens();
       setUser(null);
       localStorage.removeItem('querya.user');
+      clearAccessToken();
       return null;
     }
   }, []);
 
+  // StrictMode mounts effects twice in development; restoring once keeps the
+  // session probe (and any token refresh it triggers) from firing repeatedly.
+  const restoreStartedRef = useRef(false);
+
   useEffect(() => {
-    if (getAccessToken()) {
-      restoreUser().finally(() => setAuthLoading(false));
-    } else {
-      setAuthLoading(false);
-    }
+    if (restoreStartedRef.current) return;
+    restoreStartedRef.current = true;
+    restoreUser().finally(() => setAuthLoading(false));
   }, [restoreUser]);
 
   useEffect(() => {
     const onUnauthorized = () => {
+      clearAccessToken();
       setUser(null);
       localStorage.removeItem('querya.user');
     };
@@ -66,6 +68,7 @@ export const AuthProvider = ({ children }) => {
 
   const login = useCallback(async (email, password) => {
     const data = await loginApi(email, password);
+    setAccessToken(data?.access_token);
     setUser(data.user);
     localStorage.setItem('querya.user', JSON.stringify(data.user));
     return data.user;
@@ -75,6 +78,7 @@ export const AuthProvider = ({ children }) => {
     try {
       await logoutApi();
     } finally {
+      clearAccessToken();
       setUser(null);
       localStorage.removeItem('querya.user');
     }

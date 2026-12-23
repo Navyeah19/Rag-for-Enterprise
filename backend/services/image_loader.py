@@ -28,7 +28,7 @@ from backend.services.storage_service import file_path_hash
 
 logger = logging.getLogger(__name__)
 
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 # text_origin values introduced by the multimodal pipeline.
 VISION_ORIGINS = {"vision", "ocr_and_vision"}
@@ -180,8 +180,20 @@ def load_image(file: Path) -> list[Document]:
     with Image.open(file) as image:
         properties = _basic_properties(image)
         exif = _exif_metadata(image)
+        # Vision providers commonly reject GIF containers. Convert the first
+        # frame to PNG for OCR/vision while keeping the original upload intact.
+        if image.format == "GIF":
+            import io
 
-    data = file.read_bytes()
+            image.seek(0)
+            converted = image.convert("RGB")
+            encoded = io.BytesIO()
+            converted.save(encoded, format="PNG")
+            vision_data = encoded.getvalue()
+        else:
+            vision_data = None
+
+    data = vision_data or file.read_bytes()
     image_hash = file_path_hash(file)
 
     import time

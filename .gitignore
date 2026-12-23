@@ -10,3 +10,47 @@ dist/
 *.db-wal
 /models/
 backend/models/tmp/ 
+
+# Local secrets and seed credentials (never commit)
+data/seed_users.json
+.env.*
+!/.env.example
+# Generated evaluation outputs
+/Evaluation/evaluation_results/
+
+# Runtime uploads and temporary files
+/uploads/
+/tmp/
+*.log
+.pytest_cache/
+.coverage
+# Temporary test and development folders
+.pytest_tmp/
+.test-tmp/
+.tmp_*/
+.vite/
+
+# Database backup and journal files
+*.bak
+*.bak-*
+*.sqlite
+*.sqlite3
+*-shm
+*-wal
+# Private additional knowledge-base dataset
+/knowledge_base/new/querya_additional_dataset_20images_10csv_20fivepagepdfs_10other (1)/ 
+# Generated runtime files 
+/cache/ 
+/logs/ 
+~$* 
+/knowledge_base/new/backend.zip
+kb_audit_dump.json 
+kb_detailed_inventory.json 
+tmp_corpus.json 
+tmp_kb_analysis.json
+/data/annotated_images/ 
+/data/generated_images/
+/Evaluation/_kb_extracts/ 
+/Evaluation/Dataset_Audit/ 
+/Evaluation/ground_truth/ 
+/Evaluation/ground_truth/ 

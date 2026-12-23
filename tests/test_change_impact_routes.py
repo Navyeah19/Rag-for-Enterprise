@@ -80,6 +80,14 @@ def test_analyze_returns_full_contract(impact_client):
         payload["risk_assessment"]["formula"].split()
     )
     assert payload["action_checklist"][-1]["kind"] == "approval_gate"
+    assert payload["decision_assessment"]["human_review_required"] is True
+    assert payload["decision_assessment"]["feasibility_established"] is False
+    assert payload["resource_conflicts"]["status"] == "NOT APPLICABLE"
+    assert payload["dependency_graph"]["nodes"]
+    assert payload["impact_propagation_tree"]["root"]["id"] == "change:proposed"
+    assert all(item["item_kind"] == "business_entity" for item in payload["business_impacts"])
+    assert all(item["item_kind"] == "evidence_source" for item in payload["evidence_sources"])
+    assert payload["risk_assessment"]["evidence_confidence"]
     assert payload["limitations"]
     assert payload["governance"]["human_approval_required"] is True
     assert payload["governance"]["external_actions"] == []
@@ -142,3 +150,55 @@ def test_compare_returns_ranking_and_deltas(impact_client):
     assert ranked == sorted(ranked)
     assert len(payload["deltas"]) == 2
     assert payload["governance"]["human_approval_required"] is True
+
+
+def test_compare_forwards_document_versions_to_every_scenario(impact_client):
+    current_doc = (
+        "Project Atlas Charter.\nThe Atlas API integration syncs daily with Beacon "
+        "through the legacy reporting pipeline."
+    )
+    proposed_docs = [
+        (
+            "Project Atlas Charter.\nThe Atlas API integration syncs daily with "
+            "Beacon through the new streaming platform."
+        ),
+        (
+            "Project Atlas Charter.\nThe Atlas API integration syncs daily with "
+            "Beacon and the roster migrates to the streaming pipeline."
+        ),
+        (
+            "Project Atlas Charter.\nThe Atlas API integration is retired; Beacon "
+            "is served by the reporting warehouse."
+        ),
+    ]
+    response = impact_client.post(
+        "/impact/compare",
+        json={
+            "current_scenario": "Migrate the Atlas API integration for Project Atlas.",
+            "alternatives": [
+                "Migrate the Atlas API integration for Project Atlas and its roster.",
+                "Retire the Atlas API integration entirely.",
+            ],
+            "current_document": current_doc,
+            "proposed_documents": proposed_docs,
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    labels = [scenario["label"] for scenario in payload["scenarios"]]
+    assert labels == ["current", "alternative_1", "alternative_2"]
+    for scenario in payload["scenarios"]:
+        assert scenario["summary"]["document_diff_provided"] is True
+    analyses = payload["analyses"]
+    for label in labels:
+        inputs = analyses[label]["inputs"]
+        assert inputs["document_diff_provided"] is True
+        assert inputs["explicit_changes_from_diff"]
+    # Positional mapping: scenario i is diffed against proposed_documents[i],
+    # so the two alternatives must reflect their own proposed versions.
+    assert (
+        analyses["alternative_1"]["inputs"]["explicit_changes_from_diff"]
+        != analyses["alternative_2"]["inputs"]["explicit_changes_from_diff"]
+    )
+    for delta in payload["deltas"]:
+        assert delta["document_diff_provided"] is True

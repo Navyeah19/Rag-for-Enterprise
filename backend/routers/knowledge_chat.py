@@ -41,6 +41,11 @@ class ChatRequest(BaseModel):
     question: str
     metadata_filter: dict | None = None
     conversation_id: str | None = None
+    # When the primary LLM is out of service the frontend shows "Switch to
+    # Groq / Gemini" buttons. Clicking one resends the same question with
+    # force_provider set so the stream skips the primary and goes straight
+    # to the requested provider.
+    force_provider: str | None = None
 
 
 @router.get("/documents")
@@ -120,7 +125,12 @@ def chat(request: ChatRequest, user: dict = Depends(get_current_user)):
 
 @router.post("/chat/stream")
 def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
-    """Stream the final Nemotron answer progressively to the frontend."""
+    """Stream the final answer progressively to the frontend.
+
+    When ``request.force_provider`` is set (e.g. ``"groq"`` or ``"gemini"``)
+    the primary LLM provider is overridden for this single request so the
+    frontend "Switch to Groq / Gemini" buttons can bypass a failed primary.
+    """
     question = correct_query(request.question)
     request_id = uuid.uuid4().hex
 
@@ -147,8 +157,58 @@ def chat_stream(request: ChatRequest, user: dict = Depends(get_current_user)):
                 authoritative_security_scenario_answer,
                 authoritative_orion_contingency_answer,
             )
-            from backend.services.llm_service import generate_text_stream, get_llm_retry_count, get_llm_retry_time_ms
+            from backend.services.llm_service import (
+                LLMError,
+                generate_text_stream,
+                get_llm_failure,
+                get_llm_provider_used,
+                get_llm_retry_count,
+                get_llm_retry_time_ms,
+            )
+            from backend.services.llm_reliability import friendly_llm_message
             from backend.config import settings
+
+            # ── force_provider override ────────────────────────────────────
+            # When the frontend requests a specific provider (e.g. "groq" or
+            # "gemini"), patch the module-level provider cache for this
+            # request so generate_text_stream uses that provider directly.
+            _forced_provider_ctx = None
+            if request.force_provider:
+                from backend.services import llm_service as _llm_svc
+                from backend.services.providers.groq import GroqLLMProvider
+                from backend.services.providers.gemini import GeminiLLMProvider
+                from backend.services.providers.ollama import OllamaLLMProvider
+
+                _fp = request.force_provider.strip().lower()
+                _forced: object | None = None
+                if _fp == "groq":
+                    _forced = GroqLLMProvider(
+                        model=settings.groq_model,
+                        base_url=settings.groq_base_url,
+                        api_key=settings.groq_api_key,
+                    )
+                elif _fp == "gemini":
+                    _forced = GeminiLLMProvider(
+                        model=settings.llm_fallback_model or "gemini-3.5-flash-lite",
+                        api_key=settings.google_api_key,
+                    )
+                elif _fp == "ollama":
+                    _forced = OllamaLLMProvider(model=settings.generation_model)
+
+                if _forced is not None:
+                    import threading
+                    _lock = threading.RLock()
+                    _orig_provider = _llm_svc._provider
+                    _orig_fallbacks = _llm_svc._fallback_providers
+                    with _lock:
+                        _llm_svc._provider = _forced
+                        _llm_svc._fallback_providers = []
+                    logger.info(
+                        "stream_force_provider",
+                        extra={"provider": _fp, "request_id": request_id},
+                    )
+                    _forced_provider_ctx = (_llm_svc, _orig_provider, _orig_fallbacks, _lock)
+            # ──────────────────────────────────────────────────────────────
 
             # Check semantic cache first
             query_is_cacheable = False
@@ -440,6 +500,7 @@ Question:
                     "citations": retrieval.citations or [],
                     "timings": stream_timings,
                     "cache_status": "miss" if query_is_cacheable else "bypassed",
+                    "provider_used": get_llm_provider_used(),
                 },
                 response_latency_ms=total_ms,
                 request_id=request_id,
@@ -482,12 +543,50 @@ Question:
                     evidence_contract=contract.to_payload(),
                 )
 
+        except LLMError as e:
+            # No completion event and no evaluation: the provider never produced
+            # an answer, so the stream ends with a structured, retryable error.
+            failure = get_llm_failure() or {}
+            code = getattr(e, "code", None) or failure.get("code") or "LLM_ERROR"
+            retryable = bool(failure.get("retryable", getattr(e, "retryable", False)))
+            provider_offline = code in ("PROVIDER_UNAVAILABLE", "QUOTA_EXHAUSTED", "ALL_PROVIDERS_FAILED")
+            logger.warning(
+                "stream_llm_failure",
+                extra={
+                    "request_id": request_id,
+                    "code": code,
+                    "retryable": retryable,
+                    "fallback_used": bool(failure.get("fallback_used")),
+                    "provider_offline": provider_offline,
+                },
+            )
+            yield json.dumps({
+                "type": "error",
+                "error": failure.get("message") or friendly_llm_message(code),
+                "code": code,
+                "retryable": retryable,
+                "fallback_used": bool(failure.get("fallback_used")),
+                "provider_offline": provider_offline,
+                "done": True,
+            }) + "\n"
+
         except Exception as e:
             yield json.dumps({
                 "type": "error",
                 "error": str(e),
+                "code": "INTERNAL_ERROR",
+                "retryable": False,
+                "provider_offline": False,
                 "done": True,
             }) + "\n"
+
+        finally:
+            # Restore any provider that was force-patched for this request
+            if _forced_provider_ctx is not None:
+                _svc, _orig_p, _orig_fb, _lk = _forced_provider_ctx
+                with _lk:
+                    _svc._provider = _orig_p
+                    _svc._fallback_providers = _orig_fb
 
     async def timed_stream():
         with collect_stage_timings():

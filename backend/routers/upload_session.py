@@ -59,13 +59,17 @@ def upload_chat(request: UploadChatRequest, user: dict = Depends(get_current_use
 def serve_upload_pdf(filename: str, user: dict = Depends(get_current_user)):
     """Serve an uploaded PDF for the evidence viewer.
 
-    Resolves the filename against the user's uploads directory or shared fallback.
+    The file is resolved strictly inside the authenticated user's own upload
+    directory; there is no shared-folder fallback.
     """
     safe_name = Path(filename).name
     user_id = str(user.get("id") or user.get("user_id") or "")
-    candidate = (UPLOAD_FOLDER / user_id / safe_name) if user_id else (UPLOAD_FOLDER / safe_name)
-    if not candidate.exists():
-        candidate = UPLOAD_FOLDER / safe_name
+    if not user_id:
+        raise HTTPException(status_code=403, detail="No upload storage for this account")
+    user_dir = (UPLOAD_FOLDER / user_id).resolve()
+    candidate = (user_dir / safe_name).resolve()
+    if not candidate.is_relative_to(user_dir):
+        raise HTTPException(status_code=404, detail="PDF not found")
     if not candidate.exists() or candidate.suffix.lower() != ".pdf":
         raise HTTPException(status_code=404, detail="PDF not found")
     return FileResponse(candidate, media_type="application/pdf", filename=safe_name)

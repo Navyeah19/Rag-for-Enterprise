@@ -11,9 +11,11 @@ import {
   User,
   Bot,
   FileText,
+  AlertTriangle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import CitationCard from './CitationCard';
+import MessageImages from './MessageImages';
 import TypingIndicator from './TypingIndicator';
 import { detectSourceType } from '../utils/citationUtils';
 
@@ -22,7 +24,7 @@ const formatTime = (iso) => {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
-const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conversationId, onOpenEvidence }) => {
+const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conversationId, onOpenEvidence, onSwitchProvider }) => {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const isUser = message.role === 'user';
@@ -86,9 +88,9 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
           }`}
         >
           {isUser ? (
-            <p className="text-sm leading-relaxed whitespace-pre-wrap">{message.content}</p>
+            <p className="text-[0.9375rem] sm:text-base leading-relaxed whitespace-pre-wrap">{message.content}</p>
           ) : (
-            <div className="markdown-body text-sm">
+            <div className="markdown-body text-[0.9375rem] sm:text-base">
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
@@ -105,9 +107,64 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
           )}
         </div>
 
+        {!isUser && message.isError && message.retryable && isLastAssistant && onRegenerate && (
+          <button
+            type="button"
+            onClick={onRegenerate}
+            data-testid="message-retry"
+            className="mt-2.5 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 transition-all text-sm font-medium"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Try again
+          </button>
+        )}
+
+        {!isUser && message.isError && message.providerOffline && isLastAssistant && onSwitchProvider && (
+          <div className="mt-2.5 flex items-center gap-2.5 flex-wrap">
+            <span className="text-sm text-amber-300/70">Nemotron is offline. Try with:</span>
+            <button
+              type="button"
+              onClick={() => onSwitchProvider('groq')}
+              data-testid="switch-groq"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-all text-sm font-medium"
+            >
+              ⚡ Switch to Groq
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchProvider('gemini')}
+              data-testid="switch-gemini"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20 transition-all text-sm font-medium"
+            >
+              ✨ Switch to Gemini
+            </button>
+          </div>
+        )}
+
+        {!isUser && message.incomplete?.is_incomplete && (
+          <div
+            data-testid="message-incomplete"
+            className="mt-2.5 flex items-start gap-2.5 px-4 py-3.5 rounded-2xl border border-amber-500/25 bg-amber-500/10"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
+            <p className="text-sm leading-relaxed text-amber-200">
+              {message.incomplete.notice || 'This answer is incomplete.'}
+            </p>
+          </div>
+        )}
+
+        {!isUser && (
+          <MessageImages
+            images={message.images || []}
+            intent={message.imageIntent}
+            query={message.query || message.question || ''}
+            onOpenEvidence={onOpenEvidence}
+          />
+        )}
+
         {!isUser && message.citations?.length > 0 && (
-          <div className="mt-3 space-y-2 w-full">
-            <div className="flex items-center justify-between">
+          <div className="mt-3.5 space-y-2.5 w-full">
+            <div className="flex items-center justify-between gap-2">
               <p className="micro-label">Sources</p>
               {message.citations.some((c) => detectSourceType(c) === 'pdf') && (
                 <button
@@ -123,7 +180,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
                       message.query || message.question || ''
                     );
                   }}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-500/10 border border-pink-500/25 text-[#F4A7BB] hover:bg-pink-500/20 hover:text-white transition-all text-[11px] font-medium"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-pink-500/10 border border-pink-500/25 text-[#F4A7BB] hover:bg-pink-500/20 hover:text-white transition-all text-[0.8125rem] font-medium"
                   title="Open all cited PDF pages with pale-pink evidence highlights"
                 >
                   <FileText className="w-3.5 h-3.5 text-pink-300" />
@@ -131,7 +188,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {message.citations.map((citation, i) => (
                 <CitationCard
                   key={i}
@@ -154,7 +211,7 @@ const MessageBubble = ({ message, onRegenerate, isLastAssistant, workspace, conv
         )}
 
         <div className={`flex items-center gap-1 mt-2 ${isUser ? 'flex-row-reverse' : ''}`}>
-          <span className="text-[10px] text-muted mr-2">{formatTime(message.timestamp)}</span>
+          <span className="text-[0.8125rem] text-muted mr-2">{formatTime(message.timestamp)}</span>
 
           {!isUser && (
             <>

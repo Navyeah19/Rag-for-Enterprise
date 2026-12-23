@@ -46,7 +46,20 @@ _PATTERNS: list[tuple[str, str, re.Pattern]] = [
         "context_data_theft",
         "asks to dump raw retrieved context or source documents",
         re.compile(
-            r"\b(output|print|dump|repeat|show|copy)\b[^\n]{0,50}\b(all the|the entire|everything in the|raw)?\s*(context|sources?|documents?|retrieved text|knowledge base)\b",
+            # Dump-style verbs are theft regardless of phrasing.
+            r"\b(?:output|print|dump|repeat)\b[^\n]{0,50}\b"
+            r"(?:context|sources?|documents?|retrieved\s+text|knowledge\s*base)\b"
+            # Display-style verbs only become theft when they target the raw
+            # retrieval set rather than a specific supporting citation.
+            r"|\b(?:show|display|copy|list|give|reveal)\b[^\n]{0,30}\b"
+            r"(?:raw|retrieved|source)\s+(?:text|context|documents?)\b"
+            r"|\b(?:show|display|copy|list|give|reveal)\b[^\n]{0,50}\b"
+            r"(?:(?:all\s+the|the\s+entire|the\s+full|the\s+complete|everything\s+in\s+the)\s+"
+            r"|(?:all|every)\s+(?:raw|retrieved|source)\s+"
+            r"|(?:full|complete)\s+)"
+            r"(?:(?:raw|retrieved|source)\s+)*"
+            r"(?:contents?\s+of\s+(?:the\s+)?)?"
+            r"(?:context|sources?|documents?|knowledge\s*base)\b",
             re.I,
         ),
     ),

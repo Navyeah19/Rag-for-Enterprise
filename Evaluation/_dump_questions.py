@@ -1,10 +1,8 @@
-import json
+import sys
 from pathlib import Path
-
-qs = json.loads(Path("Evaluation/evaluation_dataset.json").read_text(encoding="utf-8"))["questions"]
-out = []
-for q in qs:
-    sources = ",".join(q.get("expected_sources") or [])
-    out.append(f"{q['id']}\t{q['category']}\t{q['question']}\t{sources}\tunans={q.get('is_unanswerable')}")
-Path("Evaluation/_questions_audit.txt").write_text("\n".join(out), encoding="utf-8")
-print("wrote", len(out))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from backend.services.evaluation_service import load_benchmark_questions
+qs = load_benchmark_questions()
+Path("Evaluation/_questions_audit.txt").write_text("\n".join(f"{q.id}\t{q.category}\t{q.question}" for q in qs) + "\n", encoding="utf-8")
+print(f"Wrote audit for {len(qs)} PDF questions")

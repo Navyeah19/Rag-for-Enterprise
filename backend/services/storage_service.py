@@ -24,6 +24,19 @@ from typing import Any
 
 from backend.config import settings
 
+_REFRESH_HASH_PREFIX = "sha256:"
+
+
+def hash_refresh_token(token: str) -> str:
+    """Hash an opaque refresh token before it is persisted.
+
+    Refresh tokens are high-entropy random values, so a fast SHA-256 digest is
+    sufficient and lets lookups stay indexed. The prefix distinguishes hashed
+    rows from legacy plaintext rows during migration.
+    """
+    return f"{_REFRESH_HASH_PREFIX}{hashlib.sha256(token.encode('utf-8')).hexdigest()}"
+
+
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
     id          TEXT PRIMARY KEY,
@@ -242,6 +255,43 @@ def _now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+# Placeholder titles that carry no information about the conversation. Legacy
+# rows (and conversations abandoned before the first message) still use these;
+# they are the only titles the backfill is allowed to replace.
+_GENERIC_TITLES = frozenset(
+    {
+        "new chat",
+        "new conversation",
+        "untitled",
+        "chat",
+        "conversation",
+        "enterprise chat",
+        "upload chat",
+        "upload",
+        "uploads",
+        "enterprise",
+        "private",
+        "unrelated chat",
+        "drive import",
+    }
+)
+_GENERIC_TITLE_PREFIXES = ("google drive import", "drive import")
+
+
+def is_generic_conversation_title(title: str) -> bool:
+    normalized = " ".join((title or "").split()).strip().lower()
+    return normalized in _GENERIC_TITLES or normalized.startswith(_GENERIC_TITLE_PREFIXES)
+
+
+def derive_conversation_title(text: str, max_length: int = 80) -> str:
+    """Deterministic title from the first user message (no model call)."""
+    normalized = " ".join((text or "").split()).strip()
+    if len(normalized) <= max_length:
+        return normalized
+    cut = normalized[:max_length].rsplit(" ", 1)[0].rstrip(" ,.;:-")
+    return (cut or normalized[:max_length].rstrip()) + "…"
+
+
 def _new_id() -> str:
     return uuid.uuid4().hex
 
@@ -337,6 +387,28 @@ class ConversationStore:
             conn.execute("ALTER TABLE connectors ADD COLUMN total_chunks INTEGER NOT NULL DEFAULT 0")
         if "current_step" not in conn_columns:
             conn.execute("ALTER TABLE connectors ADD COLUMN current_step TEXT NOT NULL DEFAULT ''")
+
+        # The OAuth callback runs on the backend origin, so the state row carries
+        # the validated frontend origin and return path that the callback may
+        # postMessage/redirect to. Older rows keep NULL and get the legacy page.
+        drive_state_columns = {
+            row["name"] for row in conn.execute("PRAGMA table_info(google_drive_oauth_states)")
+        }
+        if "frontend_origin" not in drive_state_columns:
+            conn.execute("ALTER TABLE google_drive_oauth_states ADD COLUMN frontend_origin TEXT")
+        if "return_path" not in drive_state_columns:
+            conn.execute("ALTER TABLE google_drive_oauth_states ADD COLUMN return_path TEXT")
+
+        # Replace any plaintext refresh tokens with their SHA-256 digest. The
+        # hash is computed from the existing value so live sessions survive the
+        # migration instead of forcing every user to sign in again.
+        for row in conn.execute("SELECT id, refresh_token FROM sessions").fetchall():
+            value = row["refresh_token"] or ""
+            if value and not value.startswith(_REFRESH_HASH_PREFIX):
+                conn.execute(
+                    "UPDATE sessions SET refresh_token = ? WHERE id = ?",
+                    (hash_refresh_token(value), row["id"]),
+                )
 
     def close(self) -> None:
         with self._lock:
@@ -467,15 +539,88 @@ class ConversationStore:
             rows = cur.fetchall()
         return [self._row_to_conversation(row) for row in rows]
 
-    def rename_conversation(self, conversation_id: str, title: str) -> dict | None:
+    def rename_conversation(
+        self, conversation_id: str, title: str, source: str = "manual"
+    ) -> dict | None:
+        conversation = self.get_conversation(conversation_id)
+        if not conversation:
+            return None
+        metadata = dict(conversation.get("metadata") or {})
+        metadata["title_source"] = "manual" if source == "manual" else "auto"
         now = _now()
         with self._lock:
             self._conn.execute(
-                "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
-                (title.strip() or "New Chat", now, conversation_id),
+                "UPDATE conversations SET title = ?, updated_at = ?, metadata = ? WHERE id = ?",
+                (title.strip() or "New Chat", now, json.dumps(metadata), conversation_id),
             )
             self._conn.commit()
         return self.get_conversation(conversation_id)
+
+    def apply_auto_title(self, conversation_id: str, title: str) -> dict | None:
+        """Title a conversation from its first message without clobbering renames.
+
+        ``updated_at`` is deliberately left untouched so titling a message does
+        not reshuffle the history list.
+        """
+        conversation = self.get_conversation(conversation_id)
+        if not conversation:
+            return None
+        metadata = dict(conversation.get("metadata") or {})
+        if metadata.get("title_source") == "manual":
+            return conversation
+        if not is_generic_conversation_title(conversation["title"]):
+            return conversation
+        derived = (title or "").strip()
+        if not derived:
+            return conversation
+        metadata["title_source"] = "auto"
+        with self._lock:
+            self._conn.execute(
+                "UPDATE conversations SET title = ?, metadata = ? WHERE id = ?",
+                (derived, json.dumps(metadata), conversation_id),
+            )
+            self._conn.commit()
+        return self.get_conversation(conversation_id)
+
+    def backfill_conversation_titles(self) -> int:
+        """Replace placeholder titles with the conversation's first user message.
+
+        Only generic titles are touched, manual renames are skipped, and neither
+        IDs, messages, timestamps, nor ordering change.
+        """
+        updated = 0
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT id, title, metadata FROM conversations"
+            ).fetchall()
+            for row in rows:
+                if not is_generic_conversation_title(row["title"]):
+                    continue
+                try:
+                    metadata = json.loads(row["metadata"])
+                except (json.JSONDecodeError, TypeError):
+                    metadata = {}
+                if metadata.get("title_source") == "manual":
+                    continue
+                first = self._conn.execute(
+                    "SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' "
+                    "ORDER BY timestamp ASC, rowid ASC LIMIT 1",
+                    (row["id"],),
+                ).fetchone()
+                if not first or not (first["content"] or "").strip():
+                    continue
+                title = derive_conversation_title(first["content"])
+                if not title or title.lower() == (row["title"] or "").strip().lower():
+                    continue
+                metadata["title_source"] = "auto"
+                self._conn.execute(
+                    "UPDATE conversations SET title = ?, metadata = ? WHERE id = ?",
+                    (title, json.dumps(metadata), row["id"]),
+                )
+                updated += 1
+            if updated:
+                self._conn.commit()
+        return updated
 
     def touch_conversation(self, conversation_id: str) -> None:
         with self._lock:
@@ -626,6 +771,7 @@ class ConversationStore:
         size: int,
         content_hash: str,
         metadata: dict | None = None,
+        status: str = "indexed",
     ) -> dict:
         row = {
             "id": _new_id(),
@@ -634,7 +780,7 @@ class ConversationStore:
             "file_path": file_path,
             "size": size,
             "content_hash": content_hash,
-            "status": "indexed",
+            "status": status,
             "uploaded_at": _now(),
             "metadata": metadata or {},
         }
@@ -980,7 +1126,7 @@ class ConversationStore:
         row = {
             "id": _new_id(),
             "user_id": user_id,
-            "refresh_token": refresh_token,
+            "refresh_token": hash_refresh_token(refresh_token),
             "expires_at": expires_at,
             "revoked": 0,
             "created_at": _now(),
@@ -1003,9 +1149,15 @@ class ConversationStore:
         return self._row_to_session(row) if row else None
 
     def get_session_by_refresh(self, refresh_token: str) -> dict | None:
+        """Look up a session by the presented token.
+
+        Revoked sessions are returned too: the caller uses that to detect token
+        reuse and revoke the whole family.
+        """
         with self._lock:
             row = self._conn.execute(
-                "SELECT * FROM sessions WHERE refresh_token = ?", (refresh_token,)
+                "SELECT * FROM sessions WHERE refresh_token = ?",
+                (hash_refresh_token(refresh_token),),
             ).fetchone()
         return self._row_to_session(row) if row else None
 
@@ -1223,26 +1375,42 @@ class ConversationStore:
             self._conn.commit()
         return cursor.rowcount > 0
 
-    def create_google_drive_oauth_state(self, state_hash: str, user_id: str, workspace: str, expires_at: str) -> None:
+    def create_google_drive_oauth_state(
+        self,
+        state_hash: str,
+        user_id: str,
+        workspace: str,
+        expires_at: str,
+        frontend_origin: str | None = None,
+        return_path: str | None = None,
+    ) -> None:
         with self._lock:
             self._conn.execute("DELETE FROM google_drive_oauth_states WHERE expires_at < ?", (_now(),))
             self._conn.execute(
-                "INSERT INTO google_drive_oauth_states (state_hash, user_id, workspace, expires_at, created_at) VALUES (?, ?, ?, ?, ?)",
-                (state_hash, user_id, workspace, expires_at, _now()),
+                "INSERT INTO google_drive_oauth_states "
+                "(state_hash, user_id, workspace, expires_at, created_at, frontend_origin, return_path) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (state_hash, user_id, workspace, expires_at, _now(), frontend_origin, return_path),
             )
             self._conn.commit()
 
     def consume_google_drive_oauth_state(self, state_hash: str) -> dict | None:
         with self._lock:
             row = self._conn.execute(
-                "SELECT user_id, workspace, expires_at FROM google_drive_oauth_states WHERE state_hash = ?",
+                "SELECT user_id, workspace, expires_at, frontend_origin, return_path "
+                "FROM google_drive_oauth_states WHERE state_hash = ?",
                 (state_hash,),
             ).fetchone()
             self._conn.execute("DELETE FROM google_drive_oauth_states WHERE state_hash = ?", (state_hash,))
             self._conn.commit()
         if not row or row["expires_at"] < _now():
             return None
-        return {"user_id": row["user_id"], "workspace": row["workspace"]}
+        return {
+            "user_id": row["user_id"],
+            "workspace": row["workspace"],
+            "frontend_origin": row["frontend_origin"],
+            "return_path": row["return_path"],
+        }
 
     def create_connector(
         self,

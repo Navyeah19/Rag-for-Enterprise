@@ -1,5 +1,6 @@
 """Tests for Agentic Report Generation + PDF Creation + Email Automation workflow."""
 
+import uuid
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -394,10 +395,25 @@ def test_discrete_agent_tools_execution():
 def test_agent_chat_router_endpoint():
     from fastapi.testclient import TestClient
     from backend.app import app
-    from backend.services.security_service import get_current_user
+    from backend.services.security_service import get_current_user, hash_password
+    from backend.services.storage_service import storage
 
     client = TestClient(app)
-    app.dependency_overrides[get_current_user] = lambda: {"sub": "test-user", "role": "employee"}
+    # /agent/chat authorizes conversation_id against the caller; the user must
+    # own the conversation (and belong to its workspace) for a 200.
+    user = storage.create_user(
+        email=f"agent-api-{uuid.uuid4().hex[:10]}@example.com",
+        password_hash=hash_password("Agent-Api-test-pass"),
+        name="agent api",
+        role="employee",
+    )
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": user["id"],
+        "sub": user["id"],
+        "role": "employee",
+    }
+    storage.add_workspace_member("enterprise", user["id"], "employee")
+    conversation = storage.create_conversation("enterprise", "Agent API test", user["id"])
 
     try:
         mock_retrieval = RetrievalResult(
@@ -415,7 +431,7 @@ def test_agent_chat_router_endpoint():
                 "/agent/chat",
                 json={
                     "question": "Who works on Project Orion? Send report to analyst@example.com",
-                    "conversation_id": "api-conv-1",
+                    "conversation_id": conversation["id"],
                 },
             )
             assert resp1.status_code == 200
@@ -429,7 +445,7 @@ def test_agent_chat_router_endpoint():
                 "/agent/chat",
                 json={
                     "question": "Yes, send it.",
-                    "conversation_id": "api-conv-1",
+                    "conversation_id": conversation["id"],
                 },
             )
             assert resp2.status_code == 200

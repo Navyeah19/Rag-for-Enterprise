@@ -1,4 +1,4 @@
-import { API_URL, getAccessToken } from '../services/api';
+import { API_URL } from '../services/api';
 
 /**
  * Detect normalized source type from citation metadata or filename extension.
@@ -167,7 +167,6 @@ export const getDocumentUrl = (citation, mode = 'enterprise', conversationId) =>
   const documentName = filename.split(/[/\\]/).pop() || filename;
   const base = API_URL || '';
   const isPdf = documentName.toLowerCase().endsWith('.pdf');
-  const token = getAccessToken();
 
   let url;
   if (mode === 'upload') {
@@ -181,7 +180,7 @@ export const getDocumentUrl = (citation, mode = 'enterprise', conversationId) =>
       : `${base}/knowledge/file/${encodeURIComponent(documentName)}`;
   }
 
-  return token ? `${url}?token=${encodeURIComponent(token)}` : url;
+  return url;
 };
 
 /**
@@ -199,7 +198,6 @@ export const getPreviewUrl = (citation, mode = 'enterprise', conversationId) => 
   if (!filename) return null;
   const documentName = filename.split(/[/\\]/).pop() || filename;
   const base = API_URL || '';
-  const token = getAccessToken();
 
   let url;
   if (mode === 'upload') {
@@ -209,7 +207,7 @@ export const getPreviewUrl = (citation, mode = 'enterprise', conversationId) => 
     url = `${base}/knowledge/preview/${encodeURIComponent(documentName)}`;
   }
 
-  return token ? `${url}?token=${encodeURIComponent(token)}` : url;
+  return url;
 };
 
 /**
@@ -292,9 +290,7 @@ export const getPdfCitations = (citations = []) =>
  */
 export const getEvidencePdfUrl = (mode = 'enterprise', conversationId = null) => {
   const base = API_URL || '';
-  const token = getAccessToken();
-  const url = mode === 'upload' && conversationId
+  return mode === 'upload' && conversationId
     ? `${base}/workspace/evidence-pdf`
     : `${base}/knowledge/evidence-pdf`;
-  return token ? `${url}?token=${encodeURIComponent(token)}` : url;
 };

@@ -12,8 +12,9 @@ from typing import Any
 
 import logging
 import re
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from pathlib import Path
 import time
@@ -28,16 +29,19 @@ from backend.services.memory_service import build_memory_context, record_memory,
 from backend.services.query_requirements import analyze_query
 from backend.services.security_service import get_current_user, require_rank
 from backend.services.spell_correction import correct_query
-from backend.services.storage_service import storage
+from backend.services.storage_service import derive_conversation_title, storage
+from backend.services.upload_validation import UploadValidationError, read_validated_upload
 from backend.services.upload_workspace_service import (
     UPLOADS_ROOT,
     chat_with_conversation_files,
     cleanup_conversation,
     index_conversation_files,
     list_files,
+    prepare_upload_file,
+    process_prepared_upload_batch,
+    process_prepared_upload,
     reindex_file,
     remove_file,
-    upload_file,
 )
 
 from backend.services.agent_service import run_agentic_rag
@@ -263,7 +267,12 @@ def set_message_feedback(conversation_id: str, message_id: str, request: Feedbac
 
 
 @router.post("/conversations/{conversation_id}/messages")
-def send_message(conversation_id: str, request: ChatMessageRequest, user: dict = Depends(get_current_user)):
+def send_message(
+    conversation_id: str,
+    request: ChatMessageRequest,
+    background_tasks: BackgroundTasks = None,
+    user: dict = Depends(get_current_user),
+):
     request_id = uuid.uuid4().hex
     request_started = time.perf_counter()
     conversation = storage.get_conversation(conversation_id)
@@ -290,8 +299,7 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
     user_message = storage.add_message(conversation_id, "user", question)
 
     if len([m for m in previous_messages if m.get("role") == "user"]) == 0 and len(question) > 2:
-        title = question[:40] + ("…" if len(question) > 40 else "")
-        storage.rename_conversation(conversation_id, title)
+        storage.apply_auto_title(conversation_id, derive_conversation_title(question))
 
     memory = build_memory_context(question, conversation_id, user_id=user["id"], workspace=workspace)
 
@@ -330,10 +338,55 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
             raise HTTPException(status_code=500, detail=f"Failed to generate answer: {exc}")
 
     answer = result["answer"]
+    llm_failure = None
     if risk["blocked"]:
         answer = defense_service.defensive_response(question)
+    else:
+        # After a blocked request the answer is replaced, so a provider failure
+        # from the discarded generation no longer describes the response.
+        llm_failure = result.get("llm_failure")
     # A blocked request replaces the answer entirely, so it is never incomplete.
     incomplete = None if risk["blocked"] else result.get("incomplete")
+
+    if llm_failure:
+        # The provider never produced an answer. Persist the failure as an error
+        # message, not as a successful assistant turn, and do not attach
+        # citations or score it.
+        storage.add_message(
+            conversation_id,
+            "assistant",
+            llm_failure.get("message") or answer,
+            is_error=True,
+            metadata={
+                "workspace": result.get("workspace", workspace),
+                "llm_failure": llm_failure,
+                "incomplete": None,
+            },
+        )
+        storage.record_agent_event(
+            {
+                "conversation_id": conversation_id,
+                "agent_action": "llm_failure",
+                "plan": {},
+                "citations_count": 0,
+                "risk_level": risk["level"],
+                "risk_reason": risk["reason"],
+            }
+        )
+        logger.warning(
+            "live_chat_llm_failure",
+            extra={
+                "request_id": request_id,
+                "code": llm_failure.get("code"),
+                "retryable": llm_failure.get("retryable"),
+                "fallback_used": llm_failure.get("fallback_used"),
+            },
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=llm_failure.get("message") or answer,
+            headers={"Retry-After": "30"} if llm_failure.get("retryable") else None,
+        )
 
     images: list[dict] = []
     if not risk["blocked"] and involves_image_work(image_intent):
@@ -385,7 +438,10 @@ def send_message(conversation_id: str, request: ChatMessageRequest, user: dict =
             "risk_reason": risk["reason"],
         }
     )
-    record_memory(conversation_id)
+    if background_tasks is not None:
+        background_tasks.add_task(record_memory, conversation_id)
+    else:
+        record_memory(conversation_id)
 
     response_latency_ms = (time.perf_counter() - request_started) * 1000.0
     logger.info(
@@ -442,15 +498,66 @@ def get_conversation_files(conversation_id: str, user: dict = Depends(get_curren
 
 
 @router.post("/conversations/{conversation_id}/files")
-async def add_conversation_file(conversation_id: str, file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+async def add_conversation_file(
+    conversation_id: str,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user),
+):
     conversation = storage.get_conversation(conversation_id)
     if not conversation or not _can_access(conversation, user):
         raise HTTPException(status_code=404, detail="Conversation not found")
-    content = await file.read()
-    result = upload_file(conversation_id, file.filename or "upload", content)
+    try:
+        safe_name, content = await read_validated_upload(file)
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    # Persist bytes and return as soon as possible; parsing, embeddings and
+    # vector writes finish in the background so the upload panel doesn't wait
+    # at the end of the transfer bar while a large file is indexed.
+    result = await run_in_threadpool(prepare_upload_file, conversation_id, safe_name, content)
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
+    if result["status"] == "processing":
+        background_tasks.add_task(process_prepared_upload, conversation_id, result["file"]["id"])
+        result["status"] = "queued"
     return result
+
+
+@router.post("/conversations/{conversation_id}/files/batch")
+async def add_conversation_files(
+    conversation_id: str,
+    background_tasks: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+    user: dict = Depends(get_current_user),
+):
+    """Accept up to 25 attachments and index them together in the background."""
+    conversation = storage.get_conversation(conversation_id)
+    if not conversation or not _can_access(conversation, user):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    if not files:
+        raise HTTPException(status_code=400, detail="Choose at least one file to upload.")
+    if len(files) > 25:
+        raise HTTPException(status_code=400, detail="Choose up to 25 files at a time.")
+
+    results: list[dict] = []
+    queued_ids: list[str] = []
+    for upload in files:
+        try:
+            safe_name, content = await read_validated_upload(upload)
+            result = await run_in_threadpool(prepare_upload_file, conversation_id, safe_name, content)
+        except UploadValidationError as exc:
+            results.append({"filename": upload.filename or "Unknown file", "status": "error", "message": str(exc)})
+            continue
+
+        result["filename"] = safe_name
+        if result.get("status") == "processing":
+            queued_ids.append(result["file"]["id"])
+            result["status"] = "queued"
+        results.append(result)
+
+    if queued_ids:
+        background_tasks.add_task(process_prepared_upload_batch, conversation_id, queued_ids)
+    return {"status": "queued" if queued_ids else "completed", "results": results}
 
 
 @router.post("/conversations/{conversation_id}/files/reindex")
@@ -547,6 +654,22 @@ def get_conversation_file_preview(conversation_id: str, filename: str, user: dic
     return get_document_preview_data(candidate)
 
 
+@router.get("/conversations/{conversation_id}/files/{filename}/chunks")
+def get_conversation_file_chunks(
+    conversation_id: str,
+    filename: str,
+    limit: int = 100,
+    user: dict = Depends(get_current_user),
+):
+    """List indexed chunks belonging to one uploaded file in this conversation."""
+    conversation = storage.get_conversation(conversation_id)
+    if not conversation or not _can_access(conversation, user):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    from backend.services.upload_workspace_service import get_file_chunks
+
+    return get_file_chunks(conversation_id, filename, limit=limit)
+
+
 # ── Memory ──────────────────────────────────────────────────────────────────
 
 
@@ -596,6 +719,11 @@ def kb_list_documents(user: dict = Depends(get_current_user)):
     return kb_service.list_documents()
 
 
+@router.get("/kb/documents/{filename}/chunks")
+def kb_document_chunks(filename: str, limit: int = 100, user: dict = Depends(get_current_user)):
+    return kb_service.get_document_chunks(filename, limit=limit)
+
+
 @router.get("/kb/stats")
 def kb_stats(user: dict = Depends(get_current_user)):
     return kb_service.get_stats()
@@ -634,8 +762,11 @@ def kb_index_job_status(user: dict = Depends(get_current_user)):
 
 @router.post("/kb/documents")
 async def kb_add_document(file: UploadFile = File(...), _: dict = Depends(require_rank("manager"))):
-    content = await file.read()
-    result = kb_service.add_document(file.filename or "upload", content)
+    try:
+        safe_name, content = await read_validated_upload(file)
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = kb_service.add_document(safe_name, content)
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
     if result["status"] == "failed":
@@ -645,8 +776,11 @@ async def kb_add_document(file: UploadFile = File(...), _: dict = Depends(requir
 
 @router.post("/kb/documents/replace")
 async def kb_replace_document(file: UploadFile = File(...), _: dict = Depends(require_rank("manager"))):
-    content = await file.read()
-    result = kb_service.replace_document(file.filename or "upload", content)
+    try:
+        safe_name, content = await read_validated_upload(file)
+    except UploadValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result = kb_service.replace_document(safe_name, content)
     if result["status"] == "error":
         raise HTTPException(status_code=400, detail=result["message"])
     if result["status"] == "failed":

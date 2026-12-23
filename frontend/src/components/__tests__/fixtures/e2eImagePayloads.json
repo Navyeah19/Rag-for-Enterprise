@@ -1,0 +1,73 @@
+{
+  "capturedFrom": "tmp/e2e_image_capabilities.py run against the real backend on 2026-10-23",
+  "cases": [
+    {
+      "name": "generated",
+      "intent": "image_generation",
+      "images": [
+        {
+          "id": "51019bc97948475cb30dc104fea56af5",
+          "kind": "generated",
+          "filename": "generated-an-enterprise-rag-architecture-3f2f1716.jpg",
+          "url": "/images/assets/51019bc97948475cb30dc104fea56af5",
+          "caption": "an enterprise RAG architecture",
+          "prompt": "an enterprise RAG architecture.",
+          "provider": "pollinations",
+          "note": "Generated for this request. Not retrieved from the knowledge base."
+        }
+      ],
+      "answer": "The enterprise RAG architecture consists of the major areas: Enterprise Data Sources, Document Ingestion & Processing, Embedding & Indexing, Hybrid Retrieval, LLM Response Generation, User Interface, and Supporting Components."
+    },
+    {
+      "name": "knowledge_base_retrieval",
+      "intent": "image_retrieval",
+      "images": [
+        {
+          "id": "kb:floor_plan.png",
+          "kind": "knowledge_base",
+          "filename": "floor_plan.png",
+          "url": "/knowledge/file/floor_plan.png",
+          "caption": "floor_plan.png — knowledge-base image",
+          "document": "floor_plan.png",
+          "evidence_type": "visual",
+          "matched_by": "filename"
+        }
+      ],
+      "answer": "I couldn't find this information in the enterprise knowledge base."
+    },
+    {
+      "name": "explanation_with_diagram",
+      "intent": "image_explanation",
+      "images": [
+        {
+          "id": "kb:Enterprise RAG System Architecture.png",
+          "kind": "knowledge_base",
+          "filename": "Enterprise RAG System Architecture.png",
+          "url": "/knowledge/file/Enterprise%20RAG%20System%20Architecture.png",
+          "caption": "**LLM-Powered Multi-Source RAG for Enterprise System Architecture**\n\n1.",
+          "document": "Enterprise RAG System Architecture.png",
+          "location": "Visual Evidence",
+          "evidence_type": "visual"
+        }
+      ],
+      "answer": "# Enterprise RAG Architecture\n\nThe enterprise RAG architecture is a multi-source retrieval-augmented generation system designed for enterprise system architecture. It consists of six main components:\n\n1. **Enterprise Data Sources**: PDF Documents, Excel Files, Word Documents, Emails, and Other Sources\n\n2. **Document Ingestion & Processing**: Document Loader, Text Cleaning, Text Chunking, and Metad"
+    },
+    {
+      "name": "annotation_refused_unmodified_source",
+      "intent": "image_annotation",
+      "images": [
+        {
+          "id": "kb:floor_plan.png",
+          "kind": "knowledge_base",
+          "filename": "floor_plan.png",
+          "url": "/knowledge/file/floor_plan.png",
+          "caption": "floor_plan.png — shown unmodified",
+          "document": "floor_plan.png",
+          "evidence_type": "visual",
+          "note": "Shown without any highlight: the requested area could not be confirmed."
+        }
+      ],
+      "answer": "### Engineering Section (Floor 2)\n\nThe Engineering section occupies **Floor 2** of the office floor map. The following rooms and areas are designated for Engineering and Product teams on this floor:\n\n- **AI Engineering**: Room 201\n- **Software Engineering**: Room 207\n- **Product Management**: Room 203\n- **Project Room 1 (Alpha)**: Room 204\n- **Project Room 2 (Orion)**: Room 205\n- **Meeting Room 1*"
+    }
+  ]
+}

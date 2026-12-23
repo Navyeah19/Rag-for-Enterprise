@@ -1,43 +1,57 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Database, BrainCircuit, ChevronLeft, ChevronRight, Upload as UploadIcon } from 'lucide-react';
+import { BrainCircuit, FileStack, MessageSquare, X } from 'lucide-react';
 import { useApp, MODES } from '../context/AppContext';
 import { useChat } from '../hooks/useChat';
 import { useUploads } from '../hooks/useUploads';
+import { kbListDocuments } from '../services/api';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import ChatWindow from '../components/ChatWindow';
 import KnowledgePanel from '../components/KnowledgePanel';
 import MemoryPanel from '../components/MemoryPanel';
 import UploadPanel from '../components/UploadPanel';
-
-const SUPPORTED_EXTENSIONS = ['.pdf', '.docx', '.txt', '.csv', '.xlsx', '.zip'];
+import { isSupportedUploadName, MAX_CHAT_UPLOAD_FILES, UPLOAD_INPUT_ACCEPT } from '../utils/uploadTypes';
 
 const Chat = () => {
   const { mode: routeWorkspace } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { workspace, selectWorkspace, resetWorkspace } = useApp();
-  const [rightTab, setRightTab] = useState('knowledge');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
-  const [rightPanelCollapsed, setRightPanelCollapsed] = useState(true);
+  const [activeView, setActiveView] = useState('chat');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [kbDocCount, setKbDocCount] = useState(0);
 
   const fileInputRef = useRef(null);
+  const tabRefs = useRef([]);
+
+  // Derive synchronously so opening a workspace renders the full chat interface
+  // on the very first paint without waiting for an effect cycle.
+  const currentWorkspace = routeWorkspace || workspace || MODES.COMPANY;
+  const isUploadWorkspace = currentWorkspace === MODES.UPLOAD;
 
   useEffect(() => {
-    if (routeWorkspace === MODES.COMPANY || routeWorkspace === MODES.UPLOAD) {
-      selectWorkspace(routeWorkspace);
-    } else {
-      navigate('/');
+    if (!routeWorkspace) {
+      navigate('/workspaces', { replace: true });
+      return;
     }
-  }, [routeWorkspace, selectWorkspace, navigate]);
+    if (workspace !== routeWorkspace) {
+      selectWorkspace(routeWorkspace);
+    }
+  }, [routeWorkspace, workspace, selectWorkspace, navigate]);
 
-  const currentWorkspace = routeWorkspace || workspace;
+  // Reset back to the Chat view whenever the user switches workspaces.
+  useEffect(() => {
+    setActiveView('chat');
+    setMobileSidebarOpen(false);
+  }, [currentWorkspace]);
 
   const {
     conversations,
     conversationsLoading,
+    conversationLoading,
     activeConversation,
     activeConversationId,
     refreshConversations,
@@ -46,6 +60,7 @@ const Chat = () => {
     deleteConversation,
     renameConversation,
     sendMessage,
+    sendMessageStreamWithProvider,
     regenerateLastResponse,
     searchConversations,
     isGenerating,
@@ -66,26 +81,80 @@ const Chat = () => {
   } = useUploads();
 
   useEffect(() => {
-    if (currentWorkspace) {
-      refreshConversations();
-    }
+    refreshConversations();
   }, [currentWorkspace, refreshConversations]);
 
   useEffect(() => {
-    if (currentWorkspace === MODES.UPLOAD && activeConversationId) {
+    if (isUploadWorkspace && activeConversationId) {
       fetchFiles(activeConversationId);
     } else {
       fetchFiles(null);
     }
-  }, [currentWorkspace, activeConversationId, fetchFiles]);
+  }, [isUploadWorkspace, activeConversationId, fetchFiles]);
+
+  // Populate the Documents & Chunks count badge on the Knowledge Workspace tab
+  // without forcing the user to open the tab first.
+  useEffect(() => {
+    if (isUploadWorkspace) return undefined;
+    let cancelled = false;
+    kbListDocuments()
+      .then((docs) => {
+        if (!cancelled && Array.isArray(docs)) {
+          setKbDocCount(docs.length);
+        }
+      })
+      .catch(() => {
+        // Best-effort badge count; KnowledgePanel surfaces errors when opened.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isUploadWorkspace, currentWorkspace]);
+
+  // A Google Drive import started from Admin hands over the conversation its
+  // files landed in; selecting it makes them queryable without further steps.
+  useEffect(() => {
+    const importedConversationId = location.state?.driveImportConversationId;
+    if (!importedConversationId || !isUploadWorkspace) return;
+    selectConversation(importedConversationId);
+    navigate(`/chat/${MODES.UPLOAD}`, { replace: true, state: {} });
+  }, [location.state, isUploadWorkspace, navigate, selectConversation]);
+
+  const handleSelectConversation = useCallback(
+    (conversationId) => {
+      setActiveView('chat');
+      setMobileSidebarOpen(false);
+      return selectConversation(conversationId);
+    },
+    [selectConversation]
+  );
 
   const handleNewChat = useCallback(async () => {
+    setActiveView('chat');
+    setMobileSidebarOpen(false);
     try {
-      await createConversation();
+      return await createConversation();
     } catch (error) {
       toast.error(`Failed to create conversation: ${error.message}`);
+      return null;
     }
   }, [createConversation]);
+
+  const handleSelectView = useCallback((view) => {
+    setActiveView(view);
+    setMobileSidebarOpen(false);
+  }, []);
+
+  const handleSwitchWorkspace = useCallback(
+    (next) => {
+      if (!next || next === currentWorkspace) return;
+      selectWorkspace(next);
+      setActiveView('chat');
+      setMobileSidebarOpen(false);
+      navigate(`/chat/${encodeURIComponent(next)}`);
+    },
+    [currentWorkspace, navigate, selectWorkspace]
+  );
 
   const handleSend = useCallback(
     async (question) => {
@@ -107,6 +176,22 @@ const Chat = () => {
     }
   }, [activeConversationId, regenerateLastResponse]);
 
+  const handleSwitchProvider = useCallback(
+    async (provider) => {
+      const lastUser = activeConversation?.messages
+        ?.slice()
+        .reverse()
+        .find((m) => m.role === 'user');
+      if (!lastUser) return;
+      try {
+        await sendMessageStreamWithProvider(lastUser.content, activeConversationId, null, provider);
+      } catch (error) {
+        toast.error(error.message);
+      }
+    },
+    [activeConversation, activeConversationId, sendMessageStreamWithProvider]
+  );
+
   const handleBack = useCallback(() => {
     resetWorkspace();
     navigate('/workspaces');
@@ -118,11 +203,18 @@ const Chat = () => {
 
   const handleFileSelect = useCallback(
     async (e) => {
-      const filesToUpload = Array.from(e.target.files || []).filter((file) =>
-        SUPPORTED_EXTENSIONS.some((extension) => file.name.toLowerCase().endsWith(extension))
-      );
+      const selectedFiles = Array.from(e.target.files || []);
+      if (selectedFiles.length > MAX_CHAT_UPLOAD_FILES) {
+        toast.error(`Choose up to ${MAX_CHAT_UPLOAD_FILES} files at a time.`);
+        e.target.value = '';
+        return;
+      }
+      const filesToUpload = selectedFiles.filter((file) => isSupportedUploadName(file.name));
+      if (filesToUpload.length > 0 && filesToUpload.length !== selectedFiles.length) {
+        toast.error('Some selected files are not supported and were skipped.');
+      }
       if (filesToUpload.length === 0) {
-        toast.error('Please select a PDF, DOCX, TXT, CSV, or Excel file.');
+        toast.error('Choose supported documents, data, images, source code, or ZIP files.');
         e.target.value = '';
         return;
       }
@@ -155,141 +247,197 @@ const Chat = () => {
     [renameConversation]
   );
 
-  if (!currentWorkspace) return null;
+  const documentCount = isUploadWorkspace ? files.length : kbDocCount;
+
+  const tabs = useMemo(() => {
+    const items = [
+      { id: 'chat', label: 'Chat', icon: MessageSquare },
+      { id: 'documents', label: 'Documents & Chunks', icon: FileStack, count: documentCount },
+    ];
+    if (!isUploadWorkspace) {
+      items.push({ id: 'memory', label: 'Memory', icon: BrainCircuit });
+    }
+    return items;
+  }, [documentCount, isUploadWorkspace]);
+
+  const handleTabKeyDown = (event, index) => {
+    let nextIndex = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    // Selection by activation: moving focus with arrows avoids firing on-demand
+    // document/memory API fetches for intermediate tabs.
+    tabRefs.current[nextIndex]?.focus();
+  };
+
+  useEffect(() => {
+    const activeIndex = tabs.findIndex((tab) => tab.id === activeView);
+    if (activeIndex >= 0) {
+      tabRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [activeView, tabs]);
+
+  const sidebarProps = {
+    workspace: currentWorkspace,
+    conversations,
+    conversationsLoading,
+    activeConversationId,
+    onNewChat: handleNewChat,
+    onSelectConversation: handleSelectConversation,
+    onDeleteConversation: deleteConversation,
+    onRenameConversation: handleRename,
+    onSearch: searchConversations,
+    storageUsed,
+    onSwitchWorkspace: handleSwitchWorkspace,
+    onBack: handleBack,
+    onOpenChangeImpact: () => navigate('/change-impact'),
+    activeView,
+    onSelectView: handleSelectView,
+    documentCount,
+    showMemory: !isUploadWorkspace,
+  };
 
   return (
-    <div className="querya-chat-shell flex flex-col h-full">
-      <Header workspace={currentWorkspace} onBack={handleBack} />
+    <div className="querya-chat-shell flex flex-col h-full min-h-0">
+      <Header
+        workspace={currentWorkspace}
+        onBack={handleBack}
+        onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+      />
 
       <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        <div className="hidden md:flex h-full flex-shrink-0 py-2 pl-4">
+        <div className={`hidden md:flex h-full flex-shrink-0 py-2 transition-[padding] duration-200 ${sidebarCollapsed ? 'pl-3' : 'pl-4'}`}>
           <Sidebar
-            workspace={currentWorkspace}
-            conversations={conversations}
-            conversationsLoading={conversationsLoading}
-            activeConversationId={activeConversationId}
-            onNewChat={handleNewChat}
-            onSelectConversation={selectConversation}
-            onDeleteConversation={deleteConversation}
-            onRenameConversation={handleRename}
-            onSearch={searchConversations}
-            storageUsed={storageUsed}
-            onSwitchWorkspace={(next) => navigate(`/chat/${next}`)}
-            onBack={handleBack}
+            {...sidebarProps}
             collapsed={sidebarCollapsed}
             onToggleCollapse={() => setSidebarCollapsed((value) => !value)}
           />
         </div>
 
-        <main className={`querya-chat-stage flex-1 flex flex-col min-w-0 transition-[margin] duration-300 ${rightPanelCollapsed ? 'lg:mr-[84px]' : 'lg:mr-[400px]'}`}>
-          <ChatWindow
-            workspace={currentWorkspace}
-            conversation={activeConversation}
-            onSend={handleSend}
-            onRegenerate={handleRegenerate}
-            onStop={stopGeneration}
-            isGenerating={isGenerating}
-            loadingStage={loadingStage}
-            hasUploads={files.length > 0}
-            onAttach={handleAttachClick}
-            showAttach={currentWorkspace === MODES.UPLOAD}
-          />
+        {mobileSidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 flex md:hidden bg-black/60 backdrop-blur-sm"
+            onMouseDown={() => setMobileSidebarOpen(false)}
+          >
+            <div
+              className="relative flex h-full w-[320px] max-w-[88vw] p-2"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <Sidebar
+                {...sidebarProps}
+                collapsed={false}
+                onToggleCollapse={() => setMobileSidebarOpen(false)}
+              />
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(false)}
+                aria-label="Close conversations menu"
+                className="absolute right-4 top-4 z-50 rounded-lg border border-border/40 bg-surface p-1.5 text-secondary-text hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <main className="querya-chat-stage flex-1 flex flex-col min-w-0 min-h-0">
+          <div
+            role="tablist"
+            aria-label="Workspace views"
+            className="workspace-view-tablist shrink-0"
+          >
+            {tabs.map((tab, index) => {
+              const Icon = tab.icon;
+              const isSelected = activeView === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`workspace-tab-${tab.id}`}
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  onClick={() => setActiveView(tab.id)}
+                  onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  className="workspace-view-tab"
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{tab.label}</span>
+                  {typeof tab.count === 'number' && (
+                    <span className="workspace-view-tab-count">{tab.count}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            role="tabpanel"
+            id={`workspace-panel-${activeView}`}
+            aria-labelledby={`workspace-tab-${activeView}`}
+            className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden"
+          >
+            {activeView === 'chat' && (
+              <ChatWindow
+                workspace={currentWorkspace}
+                conversation={activeConversation}
+                conversationLoading={conversationLoading}
+                onSend={handleSend}
+                onRegenerate={handleRegenerate}
+                onStop={stopGeneration}
+                isGenerating={isGenerating}
+                loadingStage={loadingStage}
+                hasUploads={files.length > 0}
+                onAttach={handleAttachClick}
+                showAttach={isUploadWorkspace}
+                onSwitchProvider={handleSwitchProvider}
+              />
+            )}
+
+            {activeView === 'documents' && (
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+                {isUploadWorkspace ? (
+                  <UploadPanel
+                    conversationId={activeConversationId}
+                    files={files}
+                    storageUsed={storageUsed}
+                    uploading={uploading}
+                    uploadProgress={uploadProgress}
+                    onUpload={uploadFiles}
+                    onRemove={removeFile}
+                    onReindex={reindexFile}
+                    onClearAll={clearAll}
+                    onEnsureConversation={handleNewChat}
+                    onRefreshFiles={fetchFiles}
+                  />
+                ) : (
+                  <KnowledgePanel onDocumentCountChange={setKbDocCount} />
+                )}
+              </div>
+            )}
+
+            {activeView === 'memory' && !isUploadWorkspace && (
+              <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+                <MemoryPanel />
+              </div>
+            )}
+          </div>
 
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,.docx,.txt,.csv,.xlsx,.zip,.py,.js,.jsx,.mjs,.cjs,.ts,.tsx,.java,.c,.cc,.cpp,.cxx,.h,.hpp,.cs,.go,.rs,.php,.rb,.kt,.swift,.dart,.sql,.sh,.bash,.ps1,.html,.htm,.css,.scss,.less,.json,.yaml,.yml,.xml,.md,.toml"
+            accept={UPLOAD_INPUT_ACCEPT}
             multiple
             className="hidden"
             onChange={handleFileSelect}
           />
         </main>
-
-        <motion.aside
-          initial={false}
-          animate={{ width: rightPanelCollapsed ? 66 : 380, flexBasis: rightPanelCollapsed ? 66 : 380, minWidth: rightPanelCollapsed ? 66 : 360 }}
-          transition={{ width: { duration: 0.28, ease: 'easeInOut' }, flexBasis: { duration: 0.28, ease: 'easeInOut' }, minWidth: { duration: 0.28, ease: 'easeInOut' } }}
-          className={`hidden lg:flex flex-none min-w-0 flex-col absolute right-3 top-2 bottom-2 z-20 querya-right-rail ${rightPanelCollapsed ? 'is-collapsed' : ''}`}
-        >
-          <button
-            type="button"
-            onClick={() => setRightPanelCollapsed((value) => !value)}
-            aria-label={rightPanelCollapsed ? 'Expand right panel' : 'Collapse right panel'}
-            title={rightPanelCollapsed ? 'Expand right panel' : 'Collapse right panel'}
-            className="querya-sidebar-toggle absolute z-20 top-4 -left-3 w-7 h-7 rounded-full flex items-center justify-center text-secondary-text"
-          >
-            {rightPanelCollapsed ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-          </button>
-
-          {rightPanelCollapsed ? (
-            <div className="querya-sidebar-rail flex flex-col items-center h-full py-4 gap-3">
-              {currentWorkspace === MODES.COMPANY ? (
-                <>
-                  <button
-                    onClick={() => { setRightTab('knowledge'); setRightPanelCollapsed(false); }}
-                    className={`querya-rail-button ${rightTab === 'knowledge' ? 'is-active' : ''}`}
-                    title="Knowledge"
-                    aria-label="Knowledge"
-                  ><Database className="w-4 h-4" /></button>
-                  <button
-                    onClick={() => { setRightTab('memory'); setRightPanelCollapsed(false); }}
-                    className={`querya-rail-button ${rightTab === 'memory' ? 'is-active' : ''}`}
-                    title="Memory"
-                    aria-label="Memory"
-                  ><BrainCircuit className="w-4 h-4" /></button>
-                </>
-              ) : (
-                <button onClick={() => setRightPanelCollapsed(false)} className="querya-rail-button is-active" title="Uploads" aria-label="Uploads">
-                  <UploadIcon className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          ) : (
-            currentWorkspace === MODES.COMPANY ? (
-              <div className="querya-right-content flex w-full min-w-0 flex-col h-full min-h-0 overflow-hidden">
-                <div className="flex items-center gap-1 p-2 querya-right-tabs">
-                  <button
-                    onClick={() => setRightTab('knowledge')}
-                    className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] transition-all ${
-                      rightTab === 'knowledge'
-                        ? 'bg-primary/20 text-white border border-primary/30'
-                        : 'text-muted border border-transparent'
-                    }`}
-                  >
-                    <Database className="w-3 h-3" />
-                    Knowledge
-                  </button>
-                  <button
-                    onClick={() => setRightTab('memory')}
-                    className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] transition-all ${
-                      rightTab === 'memory'
-                        ? 'bg-primary/20 text-white border border-primary/30'
-                        : 'text-muted border border-transparent'
-                    }`}
-                  >
-                    <BrainCircuit className="w-3 h-3" />
-                    Memory
-                  </button>
-                </div>
-                <div className="flex-1 w-full min-w-0 min-h-0 overflow-y-auto overflow-x-hidden">
-                  {rightTab === 'knowledge' ? <KnowledgePanel /> : <MemoryPanel />}
-                </div>
-              </div>
-            ) : (
-              <UploadPanel
-                conversationId={activeConversationId}
-                files={files}
-                storageUsed={storageUsed}
-                uploading={uploading}
-                uploadProgress={uploadProgress}
-                onUpload={uploadFiles}
-                onRemove={removeFile}
-                onReindex={reindexFile}
-                onClearAll={clearAll}
-              />
-            )
-          )}
-        </motion.aside>
       </div>
     </div>
   );

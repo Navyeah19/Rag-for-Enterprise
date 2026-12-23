@@ -4,6 +4,7 @@ statistics. Every endpoint requires the ``admin`` role.
 
 from __future__ import annotations
 
+import copy
 import threading
 import time
 import uuid
@@ -11,6 +12,7 @@ import logging
 import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 
@@ -24,15 +26,65 @@ from backend.services.evaluation_timing import collect_stage_timings
 from backend.services.evaluation_metrics import aggregate_metric_results
 from backend.services.agent_service import run_agentic_rag
 from backend.config import settings
+from backend.services.llm_service import active_model_selection, configured_model_options, switch_primary_model
+from backend.services.llm_usage_service import set_model_limit, snapshot as llm_usage_snapshot
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
 logger = logging.getLogger(__name__)
 
 _admin = require_roles("admin")
 
-# Benchmark run state tracking
+# Benchmark run state tracking. The lock is re-entrant so start/reconcile can
+# hold it across a persisted-manifest read without deadlocking.
 _benchmark_runs = {}
-_benchmark_lock = threading.Lock()
+_benchmark_lock = threading.RLock()
+
+
+class ModelSelectionRequest(BaseModel):
+    provider: str
+    model: str
+
+
+class ModelLimitRequest(BaseModel):
+    provider: str
+    model: str
+    daily_limit: int
+
+
+@router.get("/models/usage")
+def get_model_usage(_: dict = Depends(_admin)):
+    """Model selections and locally recorded request/token totals."""
+    return {
+        "active_model": active_model_selection(),
+        "available_models": configured_model_options(),
+        **llm_usage_snapshot(),
+    }
+
+
+@router.put("/models/active")
+def update_active_model(request: ModelSelectionRequest, _: dict = Depends(_admin)):
+    try:
+        selected = switch_primary_model(request.provider, request.model)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"active_model": selected, "message": "Primary model switched."}
+
+
+@router.put("/models/limits")
+def update_model_limit(request: ModelLimitRequest, _: dict = Depends(_admin)):
+    try:
+        updated = set_model_limit(request.provider, request.model, request.daily_limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {**updated, "message": "Daily model limit updated."}
+
+
+def _manifest_order(manifest: dict) -> str:
+    return manifest.get("updated_at") or manifest.get("started_at") or ""
+
+
+def _is_current_dataset(manifest: dict, dataset_ids: set[str]) -> bool:
+    return set((manifest.get("questions") or {}).keys()) == dataset_ids
 
 
 def _latest_run_manifest(run_id: str | None = None, prefer_completed: bool = True):
@@ -44,12 +96,9 @@ def _latest_run_manifest(run_id: str | None = None, prefer_completed: bool = Tru
     dataset_ids = {question.id for question in evaluation_service.load_benchmark_questions()}
     current_dataset_manifests = [
         manifest for manifest in manifests
-        if set((manifest.get("questions") or {}).keys()) == dataset_ids
+        if _is_current_dataset(manifest, dataset_ids)
     ]
-    current_dataset_manifests.sort(
-        key=lambda manifest: manifest.get("updated_at") or manifest.get("started_at") or "",
-        reverse=True,
-    )
+    current_dataset_manifests.sort(key=_manifest_order, reverse=True)
     if not current_dataset_manifests:
         return None
     if prefer_completed:
@@ -60,6 +109,38 @@ def _latest_run_manifest(run_id: str | None = None, prefer_completed: bool = Tru
         if completed:
             return completed[0]
     return current_dataset_manifests[0]
+
+
+def _latest_activity_manifest() -> dict | None:
+    """Newest persisted run for the canonical dataset, whatever its status."""
+    dataset_ids = {question.id for question in evaluation_service.load_benchmark_questions()}
+    manifests = [
+        manifest for manifest in evaluation_service.list_run_manifests()
+        if _is_current_dataset(manifest, dataset_ids)
+    ]
+    manifests.sort(key=_manifest_order, reverse=True)
+    return manifests[0] if manifests else None
+
+
+def _run_summary(manifest: dict | None, persist_if_missing: bool = False) -> dict | None:
+    """Return the persisted run summary, deriving and saving it for finished runs."""
+    if not manifest:
+        return None
+    summary = manifest.get("summary")
+    if isinstance(summary, dict) and summary.get("metrics") is not None and manifest.get("status") != "running":
+        return summary
+    try:
+        summary = evaluation_service.build_run_summary(manifest)
+    except Exception:
+        logger.exception("benchmark_run_summary_failed", extra={"run_id": manifest.get("run_id")})
+        return manifest.get("summary")
+    if persist_if_missing and manifest.get("status") in {"completed", "completed_with_failures", "interrupted"}:
+        manifest["summary"] = summary
+        try:
+            evaluation_service.persist_run_manifest(manifest)
+        except Exception:
+            logger.exception("benchmark_run_summary_persist_failed", extra={"run_id": manifest.get("run_id")})
+    return summary
 
 
 def _latest_run_records(run_id: str | None = None):
@@ -197,8 +278,12 @@ def _run_progress_fields(manifest: dict) -> dict:
     total = int(manifest.get("total", len(states)))
     progress = counts["completed"] + counts["failed"] + counts["timeout"] + counts["not_answerable"]
     started = manifest.get("started_at")
+    completed_at = manifest.get("completed_at")
+    terminal = manifest.get("status") in {"completed", "completed_with_failures", "failed", "interrupted"}
     try:
-        elapsed = max(0.0, (datetime.now(timezone.utc) - datetime.fromisoformat(started.replace("Z", "+00:00"))).total_seconds())
+        start_dt = datetime.fromisoformat(started.replace("Z", "+00:00"))
+        end_dt = datetime.fromisoformat(completed_at.replace("Z", "+00:00")) if terminal and completed_at else datetime.now(timezone.utc)
+        elapsed = max(0.0, (end_dt - start_dt).total_seconds())
     except (AttributeError, TypeError, ValueError):
         elapsed = None
     samples = [
@@ -213,6 +298,8 @@ def _run_progress_fields(manifest: dict) -> dict:
         "total": total,
         "completed": counts["completed"],
         "evaluated": counts["completed"],
+        "queued": counts["pending"],
+        "pending": counts["pending"],
         "failed": counts["failed"],
         "timeout": counts["timeout"],
         "not_answerable": counts["not_answerable"],
@@ -355,23 +442,48 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
                 elif record.get("status") == "failed":
                     categories[cat]["failed"] += 1
 
-        # Get latest benchmark run info
+        # Get latest benchmark run info. Progress and status always describe the
+        # newest persisted run (running, interrupted, or completed); aggregate
+        # metrics stay scoped to the newest completed run so they remain
+        # comparable and never silently fall back to an older dataset.
+        activity_manifest = (
+            _latest_run_manifest(run_id=run_id, prefer_completed=False) if run_id else _latest_activity_manifest()
+        )
+        if activity_manifest is not None:
+            activity_manifest = _reconcile_manifest_status(activity_manifest)
         latest_run = None
-        if latest_manifest:
+        if activity_manifest:
             with _benchmark_lock:
-                memory_status = _benchmark_runs.get(latest_manifest.get("run_id"))
-                latest_run = dict(memory_status) if memory_status else None
-            if latest_run is not None:
-                latest_run.update(_run_progress_fields(latest_manifest))
-            else:
-                latest_run = {
-                    "run_id": latest_manifest.get("run_id"),
-                    "status": latest_manifest.get("status"),
-                    **_run_progress_fields(latest_manifest),
-                    "skipped": latest_manifest.get("skipped", 0),
-                    "effective_concurrency": latest_manifest.get("effective_concurrency"),
-                    "performance": latest_manifest.get("performance"),
-                }
+                memory_status = _benchmark_runs.get(activity_manifest.get("run_id"))
+            latest_run = dict(memory_status) if memory_status else {}
+            latest_run.update({
+                "run_id": activity_manifest.get("run_id"),
+                "status": activity_manifest.get("status"),
+                "started_at": activity_manifest.get("started_at"),
+                "completed_at": activity_manifest.get("completed_at"),
+                "updated_at": activity_manifest.get("updated_at"),
+                "error": activity_manifest.get("error"),
+                "skipped": activity_manifest.get("skipped", 0),
+                "effective_concurrency": activity_manifest.get("effective_concurrency"),
+                "performance": activity_manifest.get("performance"),
+            })
+            latest_run.update(_run_progress_fields(activity_manifest))
+            latest_run["summary"] = _run_summary(activity_manifest, persist_if_missing=True)
+
+        latest_completed_run = None
+        if latest_manifest:
+            latest_completed_run = {
+                "run_id": latest_manifest.get("run_id"),
+                "status": latest_manifest.get("status"),
+                "started_at": latest_manifest.get("started_at"),
+                "completed_at": latest_manifest.get("completed_at"),
+                "updated_at": latest_manifest.get("updated_at"),
+                "skipped": latest_manifest.get("skipped", 0),
+                "effective_concurrency": latest_manifest.get("effective_concurrency"),
+                "performance": latest_manifest.get("performance"),
+                **_run_progress_fields(latest_manifest),
+                "summary": _run_summary(latest_manifest, persist_if_missing=True),
+            }
 
         return {
             "total_questions": total,
@@ -384,6 +496,8 @@ def evaluation_summary(run_id: str | None = None, _: dict = Depends(_admin)):
             "pending": pending,
             "categories": categories,
             "latest_run": latest_run,
+            "latest_completed_run": latest_completed_run,
+            "selected_run_id": selected_run_id,
             "without_ground_truth": without_ground_truth,
         }
     except Exception as e:
@@ -413,15 +527,20 @@ def evaluation_metrics(run_id: str | None = None, _: dict = Depends(_admin)):
         benchmark_history = []
         for manifest in valid_history:
             history_run_id = manifest.get("run_id")
-            history_records = benchmark_records if history_run_id == selected_run_id else evaluation_service.list_benchmark_metric_records(
-                run_id=history_run_id, deduplicate=True
-            )
+            summary = manifest.get("summary")
+            if isinstance(summary, dict) and summary.get("metrics"):
+                history_metrics = summary["metrics"]
+            else:
+                history_records = benchmark_records if history_run_id == selected_run_id else evaluation_service.list_benchmark_metric_records(
+                    run_id=history_run_id, deduplicate=True
+                )
+                history_metrics = aggregate_metric_results(history_records)["metrics"]
             benchmark_history.append({
                 "run_id": history_run_id,
                 "status": manifest.get("status"),
                 "started_at": manifest.get("started_at"),
                 "completed_at": manifest.get("completed_at"),
-                "metrics": aggregate_metric_results(history_records)["metrics"],
+                "metrics": history_metrics,
             })
 
         # Calculate category-level metrics for benchmark
@@ -573,6 +692,37 @@ def evaluation_results(
         raise
 
 
+@router.get("/evaluation/live-results")
+def evaluation_live_results(
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    include_details: bool = False,
+    _: dict = Depends(_admin),
+):
+    """Lightweight live-evaluation list for the dashboard table.
+
+    Context text and source metadata are omitted by default; the detail endpoint
+    below serves them when a row is opened.
+    """
+    records = evaluation_service.list_live_records()
+    items = []
+    for record in records[:limit]:
+        item = record.model_dump()
+        if not include_details:
+            for field in ("contexts", "retrieved_contexts", "retrieval_context_text", "source_metadata", "metric_results", "timings"):
+                item.pop(field, None)
+        items.append(item)
+    return {"live_results": items, "live_total": len(records)}
+
+
+@router.get("/evaluation/live-results/{record_id}")
+def evaluation_live_result(record_id: str, _: dict = Depends(_admin)):
+    """Full persisted live evaluation record, loaded on demand."""
+    for record in evaluation_service.list_live_records():
+        if record.record_id == record_id or record.evaluation_id == record_id:
+            return record.model_dump()
+    raise HTTPException(status_code=404, detail="Live evaluation record not found")
+
+
 @router.get("/evaluation/benchmark/result/{record_id}")
 def get_benchmark_result(record_id: str, _: dict = Depends(_admin)):
     """Get detailed benchmark result for inspection."""
@@ -602,62 +752,79 @@ def get_benchmark_run_records(run_id: str, _: dict = Depends(_admin)):
 
 @router.post("/evaluation/benchmark/start")
 def start_benchmark(resume: bool = True, _: dict = Depends(_admin)):
-    """Start a benchmark evaluation run in the background."""
+    """Start or resume one durable benchmark run in the background.
+
+    The duplicate check, manifest write, in-memory registration, and thread
+    start run under one re-entrant lock so concurrent requests (double clicks,
+    page refreshes, parallel tabs) cannot create a second run.
+    """
     try:
-        with _benchmark_lock:
-            for run_id, run_data in _benchmark_runs.items():
-                if run_data["status"] == "running":
-                    return {"error": "A benchmark is already running", "run_id": run_id}
         all_questions = evaluation_service.load_benchmark_questions()
-        manifests = evaluation_service.list_run_manifests()
         dataset_ids = {q.id for q in all_questions}
-        manifest = next((m for m in manifests if m.get("status") in {"interrupted", "completed_with_failures", "running"}
-                         and set(m.get("questions", {})) == dataset_ids
-                         and any(q.get("status") != "completed" for q in m.get("questions", {}).values())), None) if resume else None
-        resumed = manifest is not None
-        if manifest is None:
-            run_id = f"benchmark_{uuid.uuid4().hex[:12]}"
-            manifest = {
-                "run_id": run_id,
-                "status": "running",
-                "started_at": datetime.now(timezone.utc).isoformat(),
-                "completed_at": None,
-                "total": len(all_questions),
-                "skipped": 0,
-                "effective_concurrency": max(1, settings.eval_max_concurrency),
-                "questions": {
-                    q.id: {
-                        "status": "pending",
-                        "started_at": None, "completed_at": None,
-                        "error": None, "attempts": 0,
-                    }
-                    for q in all_questions
-                },
-            }
-        run_id = manifest["run_id"]
-        manifest.update({"status": "running", "error": None, "skipped": 0, "updated_at": datetime.now(timezone.utc).isoformat()})
-        evaluation_service.persist_run_manifest(manifest)
-        evaluated = sum(1 for q in manifest["questions"].values() if q.get("status") == "completed")
-        failed = sum(1 for q in manifest["questions"].values() if q.get("status") == "failed")
-        run_status = {
-            "run_id": run_id, "status": "running",
-            **_run_progress_fields(manifest), "started_at": manifest["started_at"],
-            "completed_at": None, "error": None, "evaluated": evaluated,
-            "skipped": 0, "not_answerable": 0, "failed": failed,
-            "timeout": sum(1 for state in manifest["questions"].values() if state.get("status") == "timeout"),
-            "completed": evaluated,
-            "effective_concurrency": manifest.get("effective_concurrency", settings.eval_max_concurrency),
-            "current_question": None,
-        }
         with _benchmark_lock:
+            # A manifest left "running" by a previous process is evidence of an
+            # interrupted run, not of a live one.
+            for candidate in evaluation_service.list_run_manifests():
+                if candidate.get("status") == "running" and candidate.get("run_id") not in _benchmark_runs:
+                    _reconcile_manifest_status(candidate)
+
+            for active_id, run_data in _benchmark_runs.items():
+                if run_data.get("status") == "running":
+                    return {"error": "A benchmark is already running", "run_id": active_id}
+
+            manifests = evaluation_service.list_run_manifests()
+            manifest = next((m for m in manifests if m.get("status") in {"interrupted", "completed_with_failures", "running"}
+                             and set(m.get("questions", {})) == dataset_ids
+                             and any(q.get("status") != "completed" for q in m.get("questions", {}).values())), None) if resume else None
+            resumed = manifest is not None
+            if manifest is None:
+                run_id = f"benchmark_{uuid.uuid4().hex[:12]}"
+                manifest = {
+                    "run_id": run_id,
+                    "status": "running",
+                    "started_at": datetime.now(timezone.utc).isoformat(),
+                    "completed_at": None,
+                    "total": len(all_questions),
+                    "skipped": 0,
+                    "effective_concurrency": max(1, settings.eval_max_concurrency),
+                    "dataset_name": evaluation_service.dataset_path.name,
+                    "questions": {
+                        q.id: {
+                            "status": "pending",
+                            "started_at": None, "completed_at": None,
+                            "error": None, "attempts": 0,
+                        }
+                        for q in all_questions
+                    },
+                }
+            run_id = manifest["run_id"]
+            manifest.update({"status": "running", "error": None, "skipped": 0, "updated_at": datetime.now(timezone.utc).isoformat()})
+            manifest.pop("summary", None)
+            try:
+                manifest["dataset_sha256"] = evaluation_service.benchmark_provenance()["dataset_sha256"]
+            except Exception:
+                logger.exception("benchmark_provenance_failed", extra={"run_id": run_id})
+            evaluation_service.persist_run_manifest(manifest)
+            evaluated = sum(1 for q in manifest["questions"].values() if q.get("status") == "completed")
+            failed = sum(1 for q in manifest["questions"].values() if q.get("status") == "failed")
+            run_status = {
+                "run_id": run_id, "status": "running",
+                **_run_progress_fields(manifest), "started_at": manifest["started_at"],
+                "completed_at": None, "error": None, "evaluated": evaluated,
+                "skipped": 0, "not_answerable": 0, "failed": failed,
+                "timeout": sum(1 for state in manifest["questions"].values() if state.get("status") == "timeout"),
+                "completed": evaluated,
+                "effective_concurrency": manifest.get("effective_concurrency", settings.eval_max_concurrency),
+                "current_question": None,
+            }
             _benchmark_runs[run_id] = run_status
-        benchmark_thread = threading.Thread(
-            target=run_benchmark_evaluation,
-            args=(run_id, all_questions),
-            daemon=True,
-            name=f"benchmark-worker-{run_id}",
-        )
-        benchmark_thread.start()
+            benchmark_thread = threading.Thread(
+                target=run_benchmark_evaluation,
+                args=(run_id, all_questions),
+                daemon=True,
+                name=f"benchmark-worker-{run_id}",
+            )
+            benchmark_thread.start()
 
         return {
             "run_id": run_id,
@@ -669,6 +836,7 @@ def start_benchmark(resume: bool = True, _: dict = Depends(_admin)):
             "resumed": resumed,
         }
     except Exception as e:
+        logger.exception("benchmark_start_failed")
         return {"error": str(e), "run_id": None}
 
 
@@ -681,6 +849,10 @@ def _reconcile_manifest_status(manifest: dict) -> dict:
         if not manifest.get("completed_at"):
             manifest["completed_at"] = manifest.get("updated_at") or _utc_timestamp()
         try:
+            manifest["summary"] = evaluation_service.build_run_summary(manifest)
+        except Exception:
+            logger.exception("benchmark_interrupted_summary_failed", extra={"run_id": manifest.get("run_id")})
+        try:
             evaluation_service.persist_run_manifest(manifest)
         except Exception as exc:
             logger.warning("failed_to_persist_reconciled_manifest", extra={"error": str(exc), "run_id": manifest.get("run_id")})
@@ -688,62 +860,107 @@ def _reconcile_manifest_status(manifest: dict) -> dict:
 
 
 @router.get("/evaluation/benchmark/status/{run_id}")
-def get_benchmark_status(run_id: str, _: dict = Depends(_admin)):
-    """Get the status of a benchmark run."""
+def get_benchmark_status(
+    run_id: str,
+    include_summary: bool = True,
+    _: dict = Depends(_admin),
+):
+    """Get the persisted status and progress of a benchmark run.
+
+    Progress polling passes ``include_summary=false`` so a five-second poll never
+    scans the run's 300 result records just to advance a progress bar.
+    """
+    manifest = next((item for item in evaluation_service.list_run_manifests() if item.get("run_id") == run_id), None)
     with _benchmark_lock:
         status = _benchmark_runs.get(run_id)
-    if status is not None:
-        manifest = next((item for item in evaluation_service.list_run_manifests() if item.get("run_id") == run_id), None)
-        return {**status, **(_run_progress_fields(manifest) if manifest else {})}
-    manifest = next((item for item in evaluation_service.list_run_manifests() if item.get("run_id") == run_id), None)
     if manifest is None:
-        return {"error": "Run not found", "run_id": run_id}
+        return dict(status) if status is not None else {"error": "Run not found", "run_id": run_id}
     manifest = _reconcile_manifest_status(manifest)
-    states = list(manifest.get("questions", {}).values())
-    return {**manifest, **_run_progress_fields(manifest)}
+    payload = {
+        **(dict(status) if status is not None else {}),
+        **{
+            key: manifest.get(key) for key in (
+                "run_id", "status", "started_at", "completed_at", "updated_at", "error",
+                "total", "skipped", "effective_concurrency", "performance",
+            )
+        },
+        **_run_progress_fields(manifest),
+    }
+    if include_summary:
+        payload["summary"] = _run_summary(manifest, persist_if_missing=True)
+    return payload
+
+
+@router.get("/evaluation/benchmark/latest")
+def get_latest_benchmark_run(_: dict = Depends(_admin)):
+    """Latest persisted benchmark run (any status) with its saved summary."""
+    manifest = _latest_activity_manifest()
+    if manifest is None:
+        return {"run": None}
+    manifest = _reconcile_manifest_status(manifest)
+    with _benchmark_lock:
+        memory_status = _benchmark_runs.get(manifest.get("run_id"))
+    run = {**(dict(memory_status) if memory_status else {}), **manifest}
+    run.update(_run_progress_fields(manifest))
+    run["summary"] = _run_summary(manifest, persist_if_missing=True)
+    return {"run": run}
 
 
 @router.get("/evaluation/benchmark/runs/{run_id}")
 def get_benchmark_run(run_id: str, _: dict = Depends(_admin)):
-    """Fetch status and progress for a single benchmark run."""
-    with _benchmark_lock:
-        if run_id in _benchmark_runs:
-            return dict(_benchmark_runs[run_id])
+    """Fetch status, progress, and per-question state for a single benchmark run."""
     manifest = next((item for item in evaluation_service.list_run_manifests() if item.get("run_id") == run_id), None)
     if manifest is None:
-        return {"error": "Run not found", "run_id": run_id}
+        with _benchmark_lock:
+            status = _benchmark_runs.get(run_id)
+        return dict(status) if status is not None else {"error": "Run not found", "run_id": run_id}
     manifest = _reconcile_manifest_status(manifest)
-    states = list(manifest.get("questions", {}).values())
-    return {**manifest, **_run_progress_fields(manifest)}
+    return {**manifest, **_run_progress_fields(manifest), "summary": _run_summary(manifest, persist_if_missing=True)}
 
 
 @router.get("/evaluation/benchmark/runs")
-def list_benchmark_runs(_: dict = Depends(_admin)):
-    """List all benchmark runs."""
+def list_benchmark_runs(
+    limit: Annotated[int | None, Query(ge=1, le=500)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    _: dict = Depends(_admin),
+):
+    """List persisted benchmark runs, newest first, with optional pagination."""
     with _benchmark_lock:
         in_memory = dict(_benchmark_runs)
-    persisted = {item["run_id"]: _reconcile_manifest_status(item) for item in evaluation_service.list_run_manifests()}
-    persisted.update(in_memory)
     summaries = []
-    for item in sorted(persisted.values(), key=lambda value: value.get("updated_at") or value.get("started_at") or "", reverse=True):
-        states = list(item.get("questions", {}).values())
-        summaries.append({
-            key: item.get(key) for key in (
-                "run_id", "status", "started_at", "completed_at", "total", "skipped", "error",
-                "effective_concurrency", "current_question", "performance",
+    for manifest in evaluation_service.list_run_manifests():
+        run_id = manifest.get("run_id")
+        if manifest.get("status") == "running" and run_id not in in_memory:
+            manifest = _reconcile_manifest_status(manifest)
+        merged = {**manifest, **(in_memory.get(run_id) or {})}
+        item = {
+            key: merged.get(key) for key in (
+                "run_id", "status", "started_at", "completed_at", "updated_at", "total", "skipped",
+                "error", "effective_concurrency", "current_question", "performance", "dataset_name",
             )
-        } | {
-            **_run_progress_fields(item),
-        })
-    return {"runs": summaries}
+        }
+        item.update(_run_progress_fields(manifest))
+        item["summary"] = manifest.get("summary")
+        summaries.append(item)
+    known = {item["run_id"] for item in summaries}
+    for run_id, memory_status in in_memory.items():
+        if run_id not in known:
+            summaries.append(dict(memory_status))
+    summaries.sort(key=lambda value: value.get("updated_at") or value.get("started_at") or "", reverse=True)
+    total = len(summaries)
+    page = summaries[offset: offset + limit] if limit is not None else summaries[offset:]
+    return {"runs": page, "total": total, "offset": offset, "limit": limit}
 
 
 def _evaluate_single_question(question, run_id):
     """Evaluate a single benchmark question. Thread-safe worker function."""
     from backend.models.evaluation import BenchmarkEvaluationRecord
+    from backend.services.llm_service import get_llm_retry_count, get_llm_retry_time_ms
 
     started = time.perf_counter()
     started_at = _utc_timestamp()
+    retries_before = get_llm_retry_count()
+    retry_time_before = get_llm_retry_time_ms()
     record = None
     try:
         with collect_stage_timings() as stage_timings:
@@ -754,6 +971,8 @@ def _evaluate_single_question(question, run_id):
                 workspace="enterprise",
                 use_semantic_cache=False,
             )
+        retries = max(0, get_llm_retry_count() - retries_before)
+        retry_time_ms = max(0.0, get_llm_retry_time_ms() - retry_time_before)
         rag_elapsed_ms = (time.perf_counter() - started) * 1000.0
         artifacts = extract_rag_artifacts(result)
         latency_ms = artifacts["latency_ms"] if artifacts["latency_ms"] is not None else rag_elapsed_ms
@@ -762,10 +981,21 @@ def _evaluate_single_question(question, run_id):
         timings.update({
             "rag_time": round(rag_elapsed_ms, 3),
             "total_time": round((time.perf_counter() - started) * 1000.0, 3),
+            "llm_retry_count": float(retries),
+            "llm_retry_time_ms": round(retry_time_ms, 3),
         })
         # Persist the exact RAG output before metric scoring. If scoring fails,
         # the answer, contexts, citations, source metadata, and reference remain
         # available for diagnosis and can be evaluated without another RAG call.
+        # The provider that actually generated the answer is recorded alongside
+        # the configured provenance, so a fallback answer is never misattributed.
+        provenance = evaluation_service.benchmark_provenance()
+        provider_used = result.get("provider_used")
+        if provider_used:
+            provenance["model_configuration"] = {
+                **(provenance.get("model_configuration") or {}),
+                "answer_provider": provider_used,
+            }
         record = BenchmarkEvaluationRecord(
             record_id=_new_record_id("bench"),
             benchmark_run_id=run_id,
@@ -789,11 +1019,41 @@ def _evaluate_single_question(question, run_id):
             started_at=started_at,
             error="RAG completed; metric scoring is pending.",
             timings=timings,
-            **evaluation_service.benchmark_provenance(),
+            **provenance,
         )
         persist_started = time.perf_counter()
         evaluation_service._persist_benchmark(record)
         timings["persistence_time"] = round((time.perf_counter() - persist_started) * 1000.0, 3)
+
+        # A provider failure is not an answer. It must not be scored, counted as
+        # completed, or have its canned message measured against ground truth.
+        llm_failure = result.get("llm_failure")
+        if llm_failure:
+            code = llm_failure.get("code") or "LLM_ERROR"
+            record.status = "failed"
+            record.error = f"LLM provider failure ({code}): {llm_failure.get('message') or artifacts['answer']}"
+            record.completed_at = _utc_timestamp()
+            record.timings = timings
+            evaluation_service._persist_benchmark(record)
+            logger.warning(
+                "benchmark_llm_failure",
+                extra={
+                    "question_id": question.id,
+                    "run_id": run_id,
+                    "code": code,
+                    "retries": retries,
+                    "fallback_used": llm_failure.get("fallback_used"),
+                },
+            )
+            return {
+                "success": False,
+                "question_id": question.id,
+                "record_id": record.record_id,
+                "error": record.error,
+                "failure_code": code,
+                "rate_limited": code in ("RATE_LIMITED", "QUOTA_EXHAUSTED"),
+                "retries": retries,
+            }
 
         metric_started = time.perf_counter()
         metrics = build_metric_results(
@@ -829,7 +1089,13 @@ def _evaluate_single_question(question, run_id):
         record.completed_at = _utc_timestamp()
         record.timings = timings
         evaluation_service._persist_benchmark(record)
-        return {"success": True, "question_id": question.id, "record_id": record.record_id, "timings": record.timings}
+        return {
+            "success": True,
+            "question_id": question.id,
+            "record_id": record.record_id,
+            "timings": record.timings,
+            "retries": retries,
+        }
     except Exception as e:
         logger.exception("benchmark_question_failed", extra={"question_id": question.id, "run_id": run_id})
         if record is not None:
@@ -850,6 +1116,10 @@ def run_benchmark_evaluation(run_id: str, questions):
     resource_before = _process_resource_snapshot()
     try:
         manifest = next((m for m in evaluation_service.list_run_manifests() if m.get("run_id") == run_id), None)
+        if manifest is not None:
+            # list_run_manifests reuses cached manifests; the runner mutates
+            # per-question state for hundreds of updates, so work on its own copy.
+            manifest = copy.deepcopy(manifest)
         if manifest is None:
             manifest = {
                 "run_id": run_id,
@@ -873,13 +1143,37 @@ def run_benchmark_evaluation(run_id: str, questions):
         for record in saved:
             if record.question_id in manifest["questions"]:
                 manifest["questions"][record.question_id].update({"status": "completed", "record_id": record.record_id, "error": None})
-        pending = [q for q in questions if manifest["questions"].get(q.id, {}).get("status") != "completed"]
+        # A question with no usable ground truth cannot be scored against a
+        # reference. It is marked not-answerable and skipped rather than being
+        # sent to the provider and counted as a completed model answer.
+        not_answerable_ids = {q.id for q in questions if not has_usable_ground_truth(q.ground_truth)}
+        for q in questions:
+            if q.id in not_answerable_ids:
+                manifest["questions"].setdefault(q.id, {"attempts": 0}).update({
+                    "status": "not_answerable", "error": None, "record_id": None,
+                })
+        pending = [
+            q for q in questions
+            if q.id not in not_answerable_ids
+            and manifest["questions"].get(q.id, {}).get("status") != "completed"
+        ]
         for q in pending:
             manifest["questions"].setdefault(q.id, {"attempts": 0}).update({"status": "pending", "error": None})
 
-        effective = max(1, min(settings.eval_max_concurrency, 4))
+        # The provider quota is shared with live chat. Cap benchmark workers by
+        # the provider-aware benchmark limit so an evaluation run cannot occupy
+        # every generation slot, in addition to the eval concurrency setting.
+        effective = max(
+            1,
+            min(
+                settings.eval_max_concurrency,
+                getattr(settings, "llm_benchmark_max_concurrency", 4),
+                4,
+            ),
+        )
         completed = sum(1 for item in manifest["questions"].values() if item.get("status") == "completed")
         failed = 0
+        manifest["skipped"] = len(not_answerable_ids)
         evaluation_service.persist_run_manifest(manifest)
 
         def submit(executor, question):
@@ -951,7 +1245,7 @@ def run_benchmark_evaluation(run_id: str, questions):
                     state = manifest["questions"][question.id]
                     state["completed_at"] = datetime.now(timezone.utc).isoformat()
                     if result.get("success"):
-                        state.update({"status": "completed", "record_id": result.get("record_id"), "error": None, "timings": result.get("timings", {})})
+                        state.update({"status": "completed", "record_id": result.get("record_id"), "error": None, "timings": result.get("timings", {}), "retries": result.get("retries", 0), "failure_code": None})
                         completed += 1
                         generation_ms = result.get("timings", {}).get("generation_time", 0.0)
                         if generation_ms > settings.eval_slow_generation_ms and effective > 1:
@@ -959,9 +1253,16 @@ def run_benchmark_evaluation(run_id: str, questions):
                             manifest["effective_concurrency"] = effective
                     else:
                         error = result.get("error") or "Evaluation failed"
-                        state.update({"status": "failed", "error": error})
+                        failure_code = result.get("failure_code")
+                        state.update({
+                            "status": "failed",
+                            "error": error,
+                            "failure_code": failure_code,
+                            "retries": result.get("retries", 0),
+                        })
                         failed += 1
-                        if any(token in error.lower() for token in ("429", "rate limit", "throttl", "too many requests", "overloaded")) and effective > 1:
+                        rate_limited = result.get("rate_limited") or failure_code in ("RATE_LIMITED", "QUOTA_EXHAUSTED")
+                        if (rate_limited or any(token in error.lower() for token in ("429", "rate limit", "throttl", "too many requests", "overloaded"))) and effective > 1:
                             effective -= 1
                             manifest["effective_concurrency"] = effective
                     manifest["current_question"] = None
@@ -1003,24 +1304,47 @@ def run_benchmark_evaluation(run_id: str, questions):
             "failed": sum(1 for item in manifest["questions"].values() if item.get("status") == "failed"),
             "timeout": timeout_count,
             "not_answerable": sum(1 for item in manifest["questions"].values() if item.get("status") == "not_answerable"),
+            # Provider outcomes are tracked separately so rate-limited or failed
+            # requests are never read as successful model answers.
+            "successful": sum(1 for item in manifest["questions"].values() if item.get("status") == "completed"),
+            "rate_limited": sum(1 for item in manifest["questions"].values() if item.get("failure_code") == "RATE_LIMITED"),
+            "quota_exhausted": sum(1 for item in manifest["questions"].values() if item.get("failure_code") == "QUOTA_EXHAUSTED"),
+            "provider_failures": sum(1 for item in manifest["questions"].values() if item.get("failure_code")),
+            "retried_requests": sum(1 for item in manifest["questions"].values() if (item.get("retries") or 0) > 0),
+            "retried_attempts": sum(int(item.get("retries") or 0) for item in manifest["questions"].values()),
             "peak_active_workers": peak_workers,
             "peak_pending_futures": peak_pending_futures,
             "resource_before": resource_before,
             "resource_after": _process_resource_snapshot(),
             "sqlite_lock_errors": sum(1 for item in manifest["questions"].values() if "database is locked" in str(item.get("error", "")).lower() or "database is busy" in str(item.get("error", "")).lower()),
-            "ollama_contention_errors": sum(1 for item in manifest["questions"].values() if any(term in str(item.get("error", "")).lower() for term in ("429", "rate limit", "throttl", "overloaded", "too many requests"))),
+            "ollama_contention_errors": sum(
+                1
+                for item in manifest["questions"].values()
+                if item.get("failure_code") in ("RATE_LIMITED", "QUOTA_EXHAUSTED")
+                or any(term in str(item.get("error", "")).lower() for term in ("429", "rate limit", "throttl", "overloaded", "too many requests"))
+            ),
         }
         manifest.update({"status": terminal, "completed_at": completed_at, "effective_concurrency": effective, "current_question": None, "wall_time_seconds": execution_seconds, "performance": performance})
+        try:
+            manifest["summary"] = evaluation_service.build_run_summary(manifest, questions=questions)
+        except Exception:
+            logger.exception("benchmark_run_summary_failed", extra={"run_id": run_id})
         evaluation_service.persist_run_manifest(manifest)
         with _benchmark_lock:
             if run_id in _benchmark_runs:
-                _benchmark_runs[run_id].update({"status": terminal, "progress": sum(1 for item in manifest["questions"].values() if item.get("status") in {"completed", "failed", "timeout", "not_answerable"}), "evaluated": completed, "completed": completed, "failed": performance["failed"], "timeout": timeout_count, "not_answerable": performance["not_answerable"], "completed_at": completed_at, "effective_concurrency": effective, "performance": performance})
+                _benchmark_runs[run_id].update({"status": terminal, "progress": sum(1 for item in manifest["questions"].values() if item.get("status") in {"completed", "failed", "timeout", "not_answerable"}), "evaluated": completed, "completed": completed, "failed": performance["failed"], "timeout": timeout_count, "not_answerable": performance["not_answerable"], "completed_at": completed_at, "effective_concurrency": effective, "performance": performance, "summary": manifest.get("summary")})
     except Exception as exc:
         logger.exception("benchmark_run_failed", extra={"run_id": run_id})
         completed_at = datetime.now(timezone.utc).isoformat()
-        with _benchmark_lock:
-            if run_id in _benchmark_runs:
-                _benchmark_runs[run_id].update({"status": "interrupted", "error": str(exc), "completed_at": completed_at})
+        summary = None
         if manifest is not None:
             manifest.update({"status": "interrupted", "error": str(exc), "completed_at": completed_at})
+            try:
+                summary = evaluation_service.build_run_summary(manifest, questions=questions)
+                manifest["summary"] = summary
+            except Exception:
+                logger.exception("benchmark_interrupted_summary_failed", extra={"run_id": run_id})
             evaluation_service.persist_run_manifest(manifest)
+        with _benchmark_lock:
+            if run_id in _benchmark_runs:
+                _benchmark_runs[run_id].update({"status": "interrupted", "error": str(exc), "completed_at": completed_at, "summary": summary})

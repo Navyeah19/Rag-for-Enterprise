@@ -118,6 +118,22 @@ _TEXT_HINTS = (
     r"\b(?:doc|docs|document|documents|paragraph|sentence|wording|text)\b",
 )
 
+# A question can name a visual artifact ("dashboard", "pipeline", "diagram")
+# while actually asking about its *written* specification — purpose, scope,
+# requirements, targets, policy. Those are answered from documents that describe
+# the artifact, not from a picture of it. Routing such a question to the
+# image-only path discards every text chunk it retrieves, so it is treated as
+# ``mixed`` instead: text evidence is kept and any genuinely relevant image may
+# still contribute. This is a superset — visual questions that do not ask for a
+# specification remain ``visual``.
+_DESCRIPTION_FRAMING = re.compile(
+    r"\b(?:purpose|scope|requirement|requirements|specif\w*|targets?|objectives?|"
+    r"criteri\w*|polic\w+|procedures?|standard|thresholds?|kpis?|slas?|"
+    r"checked|validation|validated|evidence|prove|confirm|compliance|"
+    r"ensure|guarantee|responsib\w+)\b",
+    re.IGNORECASE,
+)
+
 _VISUAL_RE = re.compile("|".join(_VISUAL_HINTS), re.IGNORECASE)
 _TEXT_RE = re.compile("|".join(_TEXT_HINTS), re.IGNORECASE)
 _EXPLICIT_VISUAL_RE = re.compile("|".join(_EXPLICIT_VISUAL_REQUESTS), re.IGNORECASE)
@@ -293,7 +309,9 @@ def classify_query(question: str) -> str:
     if _EXPLICIT_IMAGE_SEARCH_RE.search(text) and not re.search(r"\b(?:code|script|api|endpoint|sql|employee\s+directory|salary|handbook)\b", text, re.I):
         return "visual"
     has_text = _TEXT_RE.search(text) is not None
-    return "mixed" if has_text else "visual"
+    if has_text or _DESCRIPTION_FRAMING.search(text) is not None:
+        return "mixed"
+    return "visual"
 
 
 def annotate_plan(plan: dict, question: str) -> dict:

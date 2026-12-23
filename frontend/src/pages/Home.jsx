@@ -2,21 +2,24 @@ import { useRef } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowRight,
   Building2,
   Database,
+  Layers,
   Moon,
+  Network,
   ShieldCheck,
-  Sparkles,
   Sun,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { MODES } from '../context/AppContext';
+import { useApp, MODES } from '../context/AppContext';
 
 // Keys come from MODES, which maps 1:1 to the backend workspace values, so a card
 // can never advertise a workspace the API does not know. `tile: 'quiet'` renders the
-// second variant of the same blue icon tile instead of introducing another colour.
+// second variant of the same neutral icon tile instead of introducing another colour.
 const WORKSPACES = [
   {
     key: MODES.COMPANY,
@@ -36,39 +39,36 @@ const WORKSPACES = [
   },
 ];
 
-const STARS = [
-  { left: '5%', top: '12%', size: 2, delay: '0s', duration: '5.2s' },
-  { left: '11%', top: '30%', size: 1.5, delay: '2.1s', duration: '6.4s' },
-  { left: '17%', top: '7%', size: 2.5, delay: '1.4s', duration: '7.1s' },
-  { left: '24%', top: '44%', size: 2, delay: '3.6s', duration: '5.8s' },
-  { left: '29%', top: '18%', size: 1.5, delay: '0.7s', duration: '6.9s' },
-  { left: '36%', top: '9%', size: 2, delay: '4.2s', duration: '5.4s' },
-  { left: '43%', top: '35%', size: 1.5, delay: '2.8s', duration: '7.4s' },
-  { left: '48%', top: '14%', size: 2.5, delay: '1.1s', duration: '6.1s' },
-  { left: '55%', top: '47%', size: 2, delay: '3.2s', duration: '5.6s' },
-  { left: '62%', top: '22%', size: 1.5, delay: '0.4s', duration: '7.8s' },
-  { left: '69%', top: '8%', size: 2, delay: '4.6s', duration: '6.3s' },
-  { left: '77%', top: '38%', size: 2.5, delay: '1.8s', duration: '5.9s' },
-  { left: '84%', top: '16%', size: 1.5, delay: '3.9s', duration: '7.2s' },
-  { left: '92%', top: '28%', size: 2, delay: '2.4s', duration: '6.6s' },
-  { left: '96%', top: '6%', size: 1.5, delay: '0.9s', duration: '5.5s' },
-];
-
 const HIGHLIGHTS = [
   {
     icon: Database,
-    title: 'Hybrid retrieval',
-    body: 'Semantic vectors and lexical ranking are fused, then reranked, so exact terms and paraphrased questions reach the same passage.',
+    title: 'Hybrid Retrieval & Contextual Ranking',
+    body: 'Combines dense semantic embeddings with sparse keyword retrieval using Reciprocal Rank Fusion (RRF), followed by cross-encoder reranking to improve relevance, preserve exact terminology, and surface contextually significant evidence.',
   },
   {
     icon: ShieldCheck,
-    title: 'Cited, not invented',
-    body: 'When the knowledge base holds no evidence for a question, the assistant says so instead of guessing.',
+    title: 'Evidence-First, Citation-Aware Answers',
+    body: 'Every response is grounded in retrieved document passages, with source-level citations and available page or line references. When sufficient evidence is unavailable, Querya AI communicates uncertainty instead of presenting unsupported claims as facts.',
   },
   {
-    icon: Sparkles,
-    title: 'Every document type',
-    body: 'PDFs, spreadsheets, text, archives, images and source code are parsed with their structure preserved.',
+    icon: Layers,
+    title: 'Multi-Source Knowledge Intelligence',
+    body: 'Processes heterogeneous enterprise content, including PDFs, Word documents, spreadsheets, presentations, text files, source code, archives, and supported image-based documents, while preserving available structural and contextual information.',
+  },
+  {
+    icon: AlertTriangle,
+    title: 'Contextual Change & Risk Analysis',
+    body: 'Evaluates proposed changes, hypothetical scenarios, and document-version differences to identify potential dependencies, operational impacts, security concerns, and evidence-backed risks.',
+  },
+  {
+    icon: Zap,
+    title: 'Optimized Retrieval & Responsive Generation',
+    body: 'Uses reusable service clients, semantic response caching, and streaming generation to reduce redundant computation and improve response responsiveness without bypassing evidence retrieval on cache misses.',
+  },
+  {
+    icon: Network,
+    title: 'Enterprise-Ready Knowledge Access',
+    body: 'Provides a unified interface for querying organizational knowledge, exploring supporting evidence, and understanding relationships across policies, projects, technical documentation, incidents, and operational records.',
   },
 ];
 
@@ -77,10 +77,12 @@ const springHover = { type: 'spring', stiffness: 260, damping: 22 };
 const Home = () => {
   const navigate = useNavigate();
   const { isAuthenticated, authLoading, user, theme, toggleTheme } = useAuth();
+  const { selectWorkspace } = useApp();
   const aboutRef = useRef(null);
 
   const openWorkspace = (workspace) => {
     if (isAuthenticated) {
+      selectWorkspace(workspace);
       navigate(`/chat/${workspace}`);
       return;
     }
@@ -93,7 +95,7 @@ const Home = () => {
   };
 
   return (
-    <div className="relative h-full overflow-y-auto">
+    <div className="querya-home-screen relative h-full overflow-y-auto">
       {/* Night sky: a slow-drifting atmosphere wash and a scatter of small stars */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute left-1/2 top-[18%] h-[62vh] w-[112vw] -translate-x-1/2">
@@ -117,46 +119,32 @@ const Home = () => {
             }}
           />
         </div>
-        {STARS.map((star) => (
-          <span
-            key={`${star.left}-${star.top}`}
-            className="hero-star"
-            style={{
-              left: star.left,
-              top: star.top,
-              width: star.size,
-              height: star.size,
-              animationDelay: star.delay,
-              animationDuration: star.duration,
-            }}
-          />
-        ))}
       </div>
 
       <section className="relative isolate flex min-h-screen flex-col">
         <header className="relative z-20 flex items-center justify-between gap-4 px-6 py-4 sm:px-8">
           <div className="flex items-center gap-3">
-            <div className="querya-brand-gradient bg-gradient-to-br flex h-10 w-10 items-center justify-center rounded-xl">
+            <div className="querya-brand-gradient bg-gradient-to-br flex h-11 w-11 items-center justify-center rounded-xl">
               <Building2 className="h-5 w-5 text-white" />
             </div>
             <div className="leading-tight">
-              <p className="text-base font-semibold tracking-tight text-white">Querya AI</p>
+              <p className="text-[1.0625rem] font-semibold tracking-tight text-white">Querya AI</p>
               <p className="micro-label">Enterprise Workspace</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={scrollToAbout}
-              className="hidden rounded-xl px-3 py-2 text-sm text-secondary-text transition-colors hover:text-white sm:block"
+              className="hidden rounded-xl px-3.5 py-2 text-[0.9375rem] text-secondary-text transition-colors hover:text-white sm:block"
             >
               About
             </button>
             <button
               type="button"
               onClick={toggleTheme}
-              className="ghost-btn flex h-9 w-9 items-center justify-center rounded-xl"
+              className="ghost-btn flex h-10 w-10 items-center justify-center rounded-xl"
               title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
               {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -165,7 +153,7 @@ const Home = () => {
               <button
                 type="button"
                 onClick={() => navigate('/login')}
-                className="ghost-btn flex items-center gap-2 rounded-full px-4 py-2 text-sm"
+                className="ghost-btn flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem]"
               >
                 <ShieldCheck className="h-4 w-4 text-glow" />
                 Sign in
@@ -176,15 +164,22 @@ const Home = () => {
                 <button
                   type="button"
                   onClick={() => navigate('/workspaces')}
-                  className="hidden rounded-xl px-3 py-2 text-sm text-secondary-text transition-colors hover:text-white sm:block"
+                  className="hidden rounded-xl px-3.5 py-2 text-[0.9375rem] text-secondary-text transition-colors hover:text-white sm:block"
                 >
                   Workspace
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/change-impact')}
+                  className="hidden rounded-xl px-3.5 py-2 text-[0.9375rem] text-secondary-text transition-colors hover:text-white sm:block"
+                >
+                  Change Impact Analyzer
                 </button>
                 {user?.role === 'admin' && (
                   <button
                     type="button"
                     onClick={() => navigate('/admin')}
-                    className="ghost-btn flex items-center gap-2 rounded-full px-4 py-2 text-sm"
+                    className="ghost-btn flex items-center gap-2 rounded-full px-4 py-2 text-[0.9375rem]"
                   >
                     <ShieldCheck className="h-4 w-4 text-glow" />
                     Admin
@@ -195,12 +190,12 @@ const Home = () => {
           </div>
         </header>
 
-        <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col items-center px-6 pb-24 pt-[clamp(40px,9vh,96px)]">
+        <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col items-center px-6 pb-24 pt-[clamp(40px,9vh,96px)]">
           <motion.p
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="micro-label mb-6 tracking-[0.32em]"
+            className="micro-label mb-6 tracking-[0.26em]"
           >
             Search &middot; Understand &middot; Act
           </motion.p>
@@ -209,7 +204,7 @@ const Home = () => {
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className="text-center text-[clamp(32px,5.6vw,62px)] font-bold leading-[1.08] tracking-tight text-white"
+            className="text-center text-[clamp(2rem,5.2vw,3.625rem)] font-light leading-[1.08] tracking-[-0.045em] text-white/95"
           >
             Your company&apos;s knowledge,
             <br />
@@ -220,13 +215,13 @@ const Home = () => {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.2 }}
-            className="mt-6 max-w-2xl text-center text-[15px] leading-relaxed text-secondary-text sm:text-base"
+            className="mt-6 max-w-2xl text-center text-base leading-relaxed text-secondary-text sm:text-[1.0625rem]"
           >
             Querya AI helps you search, understand and act on your enterprise information with
             accurate, source-backed answers.
           </motion.p>
 
-          <div className="mt-[clamp(36px,7vh,64px)] grid w-full gap-5 md:grid-cols-2">
+          <div className="mt-[clamp(36px,7vh,64px)] grid w-full gap-6 md:grid-cols-2">
             {WORKSPACES.map((workspace, index) => (
               <motion.div
                 key={workspace.key}
@@ -235,7 +230,7 @@ const Home = () => {
                 whileHover={{ y: -5, transition: springHover }}
                 whileTap={{ scale: 0.995 }}
                 transition={{ duration: 0.65, delay: 0.3 + index * 0.14, ease: [0.22, 1, 0.36, 1] }}
-                className="hero-glass flex flex-col items-start gap-3 rounded-[22px] p-6 sm:p-7"
+                className="hero-glass flex flex-col items-start gap-3.5 rounded-[22px] p-7 sm:p-8"
               >
                 <span
                   className={
@@ -252,17 +247,17 @@ const Home = () => {
                     }
                   />
                 </span>
-                <h2 className="text-lg font-semibold tracking-tight text-white">
+                <h2 className="text-[1.375rem] font-semibold tracking-tight text-white">
                   {workspace.title}
                 </h2>
-                <p className="text-sm leading-relaxed text-secondary-text">{workspace.blurb}</p>
+                <p className="text-[0.9375rem] leading-relaxed text-secondary-text">{workspace.blurb}</p>
                 <motion.button
                   type="button"
                   onClick={() => openWorkspace(workspace.key)}
                   whileHover={{ x: 3 }}
                   whileTap={{ scale: 0.97 }}
                   transition={springHover}
-                  className="gradient-btn mt-3 flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold"
+                  className="gradient-btn mt-3 flex items-center gap-2 rounded-full px-6 py-3 text-[0.9375rem] font-semibold"
                 >
                   Open Workspace
                   <ArrowRight className="h-4 w-4" />
@@ -280,32 +275,34 @@ const Home = () => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: '-80px' }}
         transition={{ duration: 0.7 }}
-        className="relative mx-auto w-full max-w-5xl px-6 pb-20"
+        className="relative mx-auto w-full max-w-6xl px-6 pb-20"
       >
-        <div className="hero-glass rounded-[22px] p-7 sm:p-9">
+        <div className="hero-glass rounded-[22px] p-8 sm:p-10">
           <p className="micro-label mb-3">About Querya AI</p>
-          <h2 className="text-xl font-semibold tracking-tight text-white">
-            A retrieval-grounded assistant for enterprise documents
+          <h2 className="text-[1.375rem] sm:text-2xl font-semibold tracking-tight text-white">
+            Enterprise Intelligence, Grounded in Evidence
           </h2>
-          <p className="mt-3 max-w-3xl text-sm leading-relaxed text-secondary-text">
-            Querya AI indexes your corpus once, then answers each question from the passages it
-            actually retrieved and cites the file, page or line range behind every claim — so an
-            answer can be checked in seconds instead of taken on trust.
+          <p className="mt-3 max-w-3xl text-[0.9375rem] sm:text-base leading-relaxed text-secondary-text">
+            Querya AI transforms complex enterprise knowledge into actionable intelligence through
+            a retrieval-augmented generation framework engineered for accuracy, traceability, and
+            contextual understanding. It connects heterogeneous organizational data, retrieves the
+            most relevant evidence, and generates responses that remain anchored to verifiable
+            source material.
           </p>
-          <div className="mt-7 grid gap-4 sm:grid-cols-3">
+          <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {HIGHLIGHTS.map((item) => (
-              <div key={item.title} className="glass-raised rounded-2xl p-4">
-                <div className="mb-2 flex items-center gap-2">
-                  <item.icon className="h-4 w-4 text-glow" />
-                  <p className="text-sm font-semibold text-white">{item.title}</p>
+              <div key={item.title} className="glass-raised rounded-2xl p-5">
+                <div className="mb-2.5 flex items-center gap-2.5">
+                  <item.icon className="h-4 w-4 shrink-0 text-glow" />
+                  <p className="text-[1.0625rem] font-semibold text-white leading-snug">{item.title}</p>
                 </div>
-                <p className="text-xs leading-relaxed text-muted">{item.body}</p>
+                <p className="text-sm leading-relaxed text-muted">{item.body}</p>
               </div>
             ))}
           </div>
         </div>
 
-        <p className="mt-7 text-center text-[11px] text-muted">
+        <p className="mt-7 text-center text-[0.8125rem] text-muted">
           Workspaces require a signed-in account. Seeded development accounts are provisioned from{' '}
           <code className="font-mono text-glow/70">data/seed_users.json</code>.
         </p>

@@ -1,4 +1,7 @@
 import time
+import uuid
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -8,6 +11,14 @@ from backend.services import connector_service
 from backend.services.pinecone_service import upload_chunks
 from backend.services.security_service import create_access_token
 from backend.services.storage_service import storage
+
+RUN_SUFFIX = uuid.uuid4().hex[:8]
+
+
+@pytest.fixture(autouse=True)
+def allow_tmp_connector_root(tmp_path, monkeypatch):
+    patched = replace(settings, connector_allowed_roots=[str(tmp_path)])
+    monkeypatch.setattr(connector_service, "settings", patched)
 
 
 def test_scan_folder_filters_extensions_and_excluded(tmp_path):
@@ -36,7 +47,7 @@ def test_collect_local_folder(tmp_path):
     files, base = connector_service.collect_source_files(
         "c1", "local_folder", {"path": str(tmp_path)}
     )
-    assert base == tmp_path
+    assert base == tmp_path.resolve()
     assert any(file.name == "doc.md" for file in files)
 
 
@@ -71,7 +82,7 @@ def test_connector_synchronous_run_success(tmp_path, monkeypatch):
     )
 
     connector = storage.create_connector(
-        name=f"test-sync-{tmp_path.name}",
+        name=f"test-sync-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(folder)},
         workspace="enterprise",
@@ -105,7 +116,7 @@ def test_connector_background_job_lifecycle(tmp_path, monkeypatch):
     )
 
     connector = storage.create_connector(
-        name=f"test-bg-{tmp_path.name}",
+        name=f"test-bg-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(folder)},
         workspace="enterprise",
@@ -138,7 +149,7 @@ def test_duplicate_run_prevents_concurrent_jobs(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.services.connector_service.generate_embeddings", slow_embeddings)
 
     connector = storage.create_connector(
-        name=f"test-concurrent-{tmp_path.name}",
+        name=f"test-concurrent-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(folder)},
         workspace="enterprise",
@@ -159,7 +170,7 @@ def test_duplicate_run_prevents_concurrent_jobs(tmp_path, monkeypatch):
 
 def test_real_ingestion_exception_marks_failed(tmp_path):
     connector = storage.create_connector(
-        name=f"test-fail-{tmp_path.name}",
+        name=f"test-fail-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(tmp_path / "non_existent_folder")},
         workspace="enterprise",
@@ -177,7 +188,7 @@ def test_real_ingestion_exception_marks_failed(tmp_path):
 
 def test_startup_resets_stale_running_connectors(tmp_path):
     connector = storage.create_connector(
-        name=f"test-stale-{tmp_path.name}",
+        name=f"test-stale-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(tmp_path)},
         workspace="enterprise",
@@ -206,7 +217,7 @@ def test_connector_progress_tracking(tmp_path, monkeypatch):
     )
 
     connector = storage.create_connector(
-        name=f"test-progress-{tmp_path.name}",
+        name=f"test-progress-{RUN_SUFFIX}",
         connector_type="local_folder",
         config={"path": str(folder)},
         workspace="enterprise",
@@ -242,7 +253,7 @@ def test_connector_router_endpoints(tmp_path, monkeypatch):
     create_res = client.post(
         "/connectors",
         json={
-            "name": f"test-api-{tmp_path.name}",
+            "name": f"test-api-{RUN_SUFFIX}",
             "connector_type": "local_folder",
             "config": {"path": str(folder)},
             "workspace": "enterprise",
